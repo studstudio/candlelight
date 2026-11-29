@@ -12,6 +12,12 @@
     --line: rgba(240, 224, 190, 0.12);
     --ember: #e8823c;
     --ember-dim: rgba(232, 130, 60, 0.55);
+    /* page text + dashboard border, built from the map's own colours:
+       text and border in the sage of the received squares, ticker marks drawn
+       like the map markers (lime ring / sage square with lime edge) */
+    --text: #78875c;           /* the sage of the received squares (--lightgreen2), deepened so it reads on the beige */
+    --text-dim: rgba(120, 135, 92, 0.55);
+    --dash-border: #dbbd7e; /* warm beige, a shade deeper than --land */
     --cream: #f2e9d8;
     --cream-dim: rgba(242, 233, 216, 0.55);
     /* single vivid water color for the 2D azimuthal (docked + undocked) and
@@ -21,7 +27,8 @@
     --lightgreen2: #b6c59b; /* sage olive used for received squares */
     --lightgreen: #b5fb00; /* yellow-lime (sampled from the reference slice): sent / received markers + route */
     --ocean: #69cef1;
-    --land: #ecd191;
+    --land: #ecd191;        /* land on the 2D map */
+    --page: #ecd191;        /* the page itself — the original beige (same as the land) */
     --land-line: #b08a4a;
     --water: #8fc3d6;
     --river: #4f9fc0;
@@ -41,7 +48,7 @@
   main {
     position: relative; flex: 1 1 auto; min-height: 0;
     overflow: hidden; /* popups that slide off the top / bottom are clipped here, never drawn over the dashboard */
-    background: var(--land);
+    background: var(--page);
     /* Second independent guarantee, alongside #dashboard's fixed height:
        nothing inside main (terrainMap, canvas, any future overlay) can
        affect main's OWN box size — that's governed purely by the flex
@@ -54,7 +61,7 @@
     position: absolute; left: 50%; top: 8%; transform: translateX(-50%);
     width: 78vmin; height: 78vmin; max-width: 96vw; max-height: 64vh;
     border-radius: 50%;
-    background: var(--land); /* matches main's background exactly — invisible, geometry still drives the dock math */
+    background: var(--page); /* matches main's background exactly — invisible, geometry still drives the dock math */
     pointer-events: none; z-index: 0;
   }
   #transitionFade {
@@ -97,7 +104,7 @@
     font-size: 12px; line-height: 1.5; color: var(--cream); display: none;
     max-width: 220px; box-shadow: 0 6px 20px rgba(0,0,0,0.4); z-index: 5;
   }
-  #tooltip b { color: var(--ember); }
+  #tooltip b { color: var(--text); }
   /* the dashboard is a real flex sibling below main, not an overlay inside
      it — that's what guarantees it can never end up covered by the map
      canvas or the 3D terrain view, unlike absolute positioning would */
@@ -123,9 +130,12 @@
     overflow: hidden;
     flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
     gap: 12px; padding: 10px 16px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-    background: var(--land); border-top: 1px solid var(--land-line); z-index: 10;
+    background: var(--land); border-top: 0; z-index: 10; /* no line: the data bars are the divider */
   }
-  #legend { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #4a3a22; }
+  #legend { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #4a3a22; text-decoration: none; cursor: pointer; touch-action: manipulation; }
+  #legend .row { display: flex; align-items: center; gap: 7px; }
+  #legend .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+  #legend, #zoomReadout { flex: 1 1 0; min-width: 0; } /* equal side columns keep the location centred */
   #location { text-align: center; font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; color: #4a3a22; }
   #locationCity { font-size: 12px; font-weight: 500; letter-spacing: 0.03em; }
   #locationCoords {
@@ -134,8 +144,6 @@
   }
   #locationCoords:hover, #locationCoords:focus-visible { opacity: 1; text-decoration: underline; }
   #locationWeather { font-size: 10px; font-weight: 300; letter-spacing: 0.04em; opacity: 0.65; margin-top: 2px; min-height: 12px; }
-  #legend .row { display: flex; align-items: center; gap: 7px; }
-  #legend .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
   /* Debug/tuning readout — zoom/elevation only mean anything in 3D, so this
      reads "–" otherwise. Deliberately small/light now, not the visually
      dominant bold readout it was before — it's a debug aid, not a primary
@@ -158,7 +166,7 @@
     padding: 7px 11px; font-size: 11px; color: var(--cream-dim);
     transition: color 0.15s ease, border-color 0.15s ease;
   }
-  .layerToggle.active { color: var(--ember); border-color: var(--ember-dim); }
+  .layerToggle.active { color: var(--text); border-color: var(--text-dim); }
   #terrainMap {
     position: absolute; inset: 0; opacity: 0; pointer-events: none;
     transition: opacity 0.6s ease; z-index: 1;
@@ -252,17 +260,17 @@
   #eventCard.grouped #ecRecvGroup > .ecRoute, #eventCard.grouped #ecMeta { display: none; }
   #ecDestList .dt { color: var(--cream-dim); }
   #routeStyleBtn, #mockRateBtn, #spotsBtn {
-    position: absolute; left: 12px; bottom: 12px; z-index: 5; padding: 6px 10px;
+    position: absolute; left: 12px; bottom: 32px; z-index: 5; padding: 6px 10px;
     background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px;
     font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace;
     touch-action: manipulation; cursor: pointer;
   }
   /* sits directly above the route button, same look */
-  #mockRateBtn { bottom: 44px; }
+  #mockRateBtn { bottom: 64px; }
   /* test spots: above the new-light button, list opens upward */
-  #spotsBtn { bottom: 76px; }
+  #spotsBtn { bottom: 96px; }
   #spotsPanel {
-    position: absolute; left: 12px; bottom: 108px; z-index: 6; display: none; flex-direction: column;
+    position: absolute; left: 12px; bottom: 128px; z-index: 6; display: none; flex-direction: column;
     max-height: 55vh; overflow-y: auto; touch-action: pan-y; min-width: 190px;
     background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 0;
     font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; font-weight: 300; font-size: 11px;
@@ -273,25 +281,42 @@
   #spotsPanel .spot { background: none; border: 0; color: var(--cream); text-align: left; padding: 6px 12px; font: inherit; cursor: pointer; touch-action: manipulation; }
   #solarOverlay { position: absolute; inset: 0; z-index: 3; pointer-events: none; cursor: default; }
   /* ticker under the docked globe: fills the space down to the buttons, newest
-     row on top, fading out toward the bottom. Delicate ember type. */
+     row on top, fading out toward the bottom. Delicate sage type. */
   #galleryBelow {
-    position: absolute; left: 50%; transform: translateX(-50%); z-index: 3; pointer-events: none; overflow: hidden;
+    position: absolute; left: 50%; transform: translateX(-50%); z-index: 3;
+    /* scrollable: a vertical swipe here scrolls back through the last TICKER_MAX ticks */
+    overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    touch-action: pan-y; scrollbar-width: none;
     -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 70%, transparent 100%);
             mask-image: linear-gradient(to bottom, #000 0, #000 70%, transparent 100%);
     font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; font-size: 10px; font-weight: 300;
-    letter-spacing: 0.06em; color: var(--ember);
+    letter-spacing: 0.06em; color: var(--text);
   }
   #galleryBelow.hidden { display: none; }
+  #galleryBelow::-webkit-scrollbar { display: none; }
+  #galleryBelow * { touch-action: pan-y; } /* the page-wide touch-action:none on every element would otherwise block the scroll */
+  #tickerList { padding-bottom: 40px; } /* lets the last rows scroll up out of the bottom fade */
   #tickerList { display: flex; flex-direction: column; row-gap: 9px; }
   /* a new row grows in at the top, easing the rest down one place */
   .tickerRow.enter { animation: tickerIn 0.45s ease-out; overflow: hidden; }
   @keyframes tickerIn { from { max-height: 0; opacity: 0; margin-top: -9px; } to { max-height: 16px; opacity: 0.85; margin-top: 0; } }
-  .tickerRow { display: flex; align-items: center; gap: 8px; min-width: 0; opacity: 0.85; }
-  .tickerRow .txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* marks echo the legend's shapes, drawn as fine ember outlines to match the type */
-  .tmark { flex: 0 0 auto; width: 6px; height: 6px; box-sizing: border-box; border: 1px solid var(--ember); }
-  .tmark.flight { border-radius: 50%; border-style: dashed; }
-  .tmark.recv { border-radius: 1px; background: rgba(232,130,60,0.35); }
+  /* two staggered columns at the left: in flight first, received one step in, every
+     tick on its own row (a staggered trickle). Icons only; tapping one unfolds its
+     text to the right. */
+  .tickerRow { display: flex; opacity: 0.85; padding: 0 16px; }
+  .tickerRow .cell { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%;
+                     padding: 5px 0; margin: -5px 0; /* bigger tap area without moving anything */
+                     cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .tickerRow.recv .cell { margin-left: 16px; max-width: calc(100% - 16px); } /* the received column, one step in */
+  /* text is always laid out (so revealing it moves nothing): only opacity + a small slide animate */
+  .tickerRow .txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; letter-spacing: 0.03em;
+                    opacity: 0; transform: translateX(-6px); transition: opacity 0.22s ease, transform 0.22s ease; }
+  .tickerRow.open .txt { opacity: 1; transform: none; }
+  /* marks echo the map's marker shapes, drawn as fine outlines to match the type */
+  .tmark { flex: 0 0 auto; width: 6px; height: 6px; box-sizing: border-box; border: 1px solid var(--lightgreen); }
+  .tmark.flight { border-radius: 50%; } /* hollow circle */
+  .tmark.recv { border-radius: 1px; background: var(--lightgreen2); }
+  .tmark.recv.self { border-radius: 50%; } /* sent to themselves: round */
   #map { transition: opacity 0.6s ease; }
   #map.faded { opacity: 0; pointer-events: none; }
   #backBtn {
@@ -311,6 +336,21 @@
     flex-direction: column; gap: 6px; color: var(--cream-dim); font-size: 13px; text-align: center; padding: 20px;
     pointer-events: none;
   }
+</style>
+<style>
+  #dashboard > * { position: relative; z-index: 1; }
+  /* DATA BARS: three thin segmented bars that are the divider between page and dashboard
+     (reach · tally · last 24 hours, top to bottom) */
+  #dataBars { position: absolute; left: 0; right: 0; width: 100%; bottom: 0; height: 37px; /* full width (margins are drawn inside); explicit width: a canvas would otherwise size itself from its pixel buffer */ z-index: 4; pointer-events: none; } /* 16px of bars + room for hour labels underneath */
+  /* swipe sideways on the bars to scroll the reach and timeline bars back and forth */
+  #barsHit { position: absolute; left: 0; right: 0; bottom: 2px; height: 34px; z-index: 4; touch-action: none; cursor: ew-resize; }
+  /* hide-toggles button: tucks every control button away (tap again to bring them back) */
+  #togglesBtn { position: absolute; right: 12px; bottom: 36px; z-index: 6; width: 26px; height: 26px; padding: 0;
+    border: 0; border-radius: 50%; background: rgba(29,22,16,0.55); color: var(--cream); font-size: 12px; line-height: 26px;
+    text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  #app.toggles-hidden #togglesBtn { background: rgba(29,22,16,0.12); color: rgba(74,58,34,0.45); }
+  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn,
+  #app.toggles-hidden #spotsPanel, #app.toggles-hidden #layerToggles { display: none !important; }
 </style>
 </head>
 <body>
@@ -364,11 +404,12 @@
     </div>
   </main>
   <div id="dashboard">
-    <div id="legend">
+    <!-- tapping the legend opens the main editor (the site's index.html, one folder up from /gallery) in a new tab -->
+    <a id="legend" href="../index.html" target="_blank" rel="noopener" title="open the editor">
       <div class="row"><span class="dot" style="background:var(--lightgreen)"></span> sent</div>
-      <div class="row"><span class="dot" style="background:var(--lightgreen2);border-radius:2px"></span> received</div>
       <div class="row"><span class="dot" style="background:transparent;border:1.5px solid var(--lightgreen);opacity:0.7"></span> in flight</div>
-    </div>
+      <div class="row"><span class="dot" style="background:var(--lightgreen2);border-radius:2px"></span> received</div>
+    </a>
     <div id="location">
       <div id="locationCity"></div>
       <a id="locationCoords" href="#" target="_blank" rel="noopener noreferrer"></a>
@@ -999,6 +1040,56 @@ function drawSolarOverlay() {
   drawSolar(sctx);
 }
 
+// CENTRE ON A LIGHT: picking a light in the ticker turns the globe (re-centres the
+// azimuthal projection) so that light's icon sits in the middle of the map.
+const CENTRE_MS = 1300;
+let projAnim = null; // { from: [λ, φ, γ], to: [λ, φ, γ], t0 }
+function centreProjectionOn(lonLat) {
+  if (!lonLat) return;
+  const from = projection.rotate(), to = [-lonLat[0], -lonLat[1], 0];
+  while (to[0] - from[0] > 180) to[0] -= 360; // turn the short way round
+  while (to[0] - from[0] < -180) to[0] += 360;
+  projAnim = { from, to, t0: performance.now() };
+  wake();
+}
+function stepProjAnim(now) {
+  if (!projAnim) return;
+  const u = Math.min(1, (now - projAnim.t0) / CENTRE_MS), e = d3.easeCubicInOut(u);
+  projection.rotate(projAnim.from.map((v, i) => v + (projAnim.to[i] - v) * e));
+  if (u >= 1) projAnim = null;
+}
+const dockBaseCv = document.createElement('canvas'), dockBaseCtx = dockBaseCv.getContext('2d');
+let dockBaseKey = '';
+// draws the cached docked base map (rotated) onto the main canvas; false if it can't (falls back to live drawing)
+function drawDockedBase(rect) {
+  if (!land) return false;
+  const css = getComputedStyle(document.documentElement);
+  const oceanColor = css.getPropertyValue('--ocean').trim(), landColor = css.getPropertyValue('--land').trim();
+  const W = Math.round(rect.width * dpr), H = Math.round(rect.height * dpr);
+  const key = [W, H, dpr, transform.k, transform.x, transform.y, oceanColor, landColor, !!lakes, projection.rotate().join(',')].join('|');
+  if (key !== dockBaseKey) { // (re)build the picture, unrotated, exactly as the live code would draw it
+    dockBaseKey = key;
+    dockBaseCv.width = W; dockBaseCv.height = H;
+    const c = dockBaseCtx;
+    c.setTransform(transform.k * dpr, 0, 0, transform.k * dpr, transform.x * dpr, transform.y * dpr);
+    const pth = d3.geoPath(projection, c);
+    const grad = c.createRadialGradient(discCenter.x, discCenter.y, discRadius * 0.92, discCenter.x, discCenter.y, discRadius);
+    const [or, og, ob] = hexToRgb(oceanColor);
+    grad.addColorStop(0, oceanColor); grad.addColorStop(1, `rgba(${or}, ${og}, ${ob}, 0)`);
+    c.beginPath(); pth(sphere); c.fillStyle = grad; c.fill();
+    c.beginPath(); pth(land); c.fillStyle = landColor; c.fill();
+    if (lakes) { c.beginPath(); pth(lakes); c.fillStyle = oceanColor; c.fill(); }
+  }
+  // rotate the picture about the disc centre (in screen space), then restore the map transform for the live layers
+  const cx = (transform.x + transform.k * discCenter.x) * dpr, cy = (transform.y + transform.k * discCenter.y) * dpr;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.translate(cx, cy); ctx.rotate(rotationGamma * Math.PI / 180); ctx.translate(-cx, -cy);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(dockBaseCv, 0, 0);
+  ctx.restore();
+  return true;
+}
 function draw() {
   const rect = canvas.parentElement.getBoundingClientRect();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1019,6 +1110,19 @@ function draw() {
 
   const lw = (px) => px / transform.k; // keep stroke widths visually constant across zoom levels
   const pr = (px) => px / transform.k; // same for point radii
+
+  // DOCKED: the ocean/land/lakes never change while docked, only their angle,
+  // so they're drawn once into a hidden canvas and that picture is just
+  // rotated each frame (much cheaper than re-tracing every coastline while
+  // spinning). Lights and the sun/moon are still drawn live on top.
+  if (docked && !transitioning && drawDockedBase(rect)) {
+    drawSolarOverlay();
+    updateGalleryBelow();
+    drawEvents(lw, pr);
+    if (in3D) syncLights3D();
+    updateLocationReadout();
+    return;
+  }
 
   // ocean fades to transparent near the disc's outer edge, so it blends
   // softly into the beige page background instead of a hard circular border
@@ -1057,6 +1161,7 @@ function draw() {
   if (in3D) syncLights3D();
   updateLocationReadout();
 }
+
 
 // ============================================================
 // LIGHTS: sent = green circle, received = green square, route = thin green
@@ -1101,6 +1206,11 @@ function groupKeyOf(ev) {
 const groupEvents = (g) => events.filter(e => groupKeyOf(e) === g);
 const newestFirst = (a, b) => (evSentMs(b) || 0) - (evSentMs(a) || 0);
 // is this light part of the current selection (its route / square get highlighted)?
+// SELF-SEND: a photo the sender sent to themselves. No trip, so no route — its received
+// marker is a filled circle (sage, lime edge) instead of the square. Recognised from an
+// explicit flag, or a recipient id equal to the sender id, whichever the worker provides.
+const SELF_SENDS = false; // switched off for now: self-sends are treated as ordinary sends, and the mock makes none
+const isSelfSend = (ev) => SELF_SENDS && !!(ev && (ev.selfSend || ev.toSelf || ((ev.recipientId || ev.receiverId) && (ev.recipientId || ev.receiverId) === ev.senderId)));
 const isSelectedLight = (ev) => selectedGroup ? groupKeyOf(ev) === selectedGroup : evKey(ev) === selectedKey;
 // the group whose sent circle is highlighted (the open group, or the selected light's own group)
 function selectedCircleGroup() {
@@ -1120,29 +1230,19 @@ function selectedCircleGroup() {
 //      math sequence. MOTION is a second code: every beam flows sent → received at `tempo`, and
 //      the slower the delivery the more the flow turns from a smooth glide into a ticking ratchet
 //      (it waits, then jumps — like a clock hand). ──
-//   fibonacci : dash k is F(k) long followed by a gap of F(n-1-k): the beam swells from fine dust
+//   fib styles: dash k is F(k) long followed by a gap of F(n-1-k), so the beam swells from fine dust
 //               to long strokes and back. Number of terms n = 4 (fast) … 10 (slow).
-//               Motion: unhurried drift + the whole beam slowly breathing + a faint shimmer.
-//   fib-slide : the same beam, but its terms very slowly slide one step along the sequence
-//               (F(k) → F(k+1)) and back — the dashes grow along the golden ratio, ~90 s a cycle
-//   fib-swell : a soft pulse of brightness travels sent → received every ~24 s, as if the beam breathes
-//   fib-golden: every route breathes at its own phase, offset from the next by the golden angle (137.5°),
-//               so the whole map ripples without anything ever syncing
-//   fib-settle: a delivery lands with a brief swell (brighter, bolder, glowing) that eases away over ~25 s
-//               into the resting beam
 //   fib-mirror: no one-way flow; the dashes drift out toward the receiver, then ease back — an exhale and
 //               an inhale (slower deliveries breathe more slowly)
-//   cantor    : the Cantor middle-thirds set, a self-similar beam of dashes within dashes,
-//               very slowly breathing. Depth = 2 (fast) … 5 (slow)
 //   plain     : just the steady line
 // ============================================================
-const ROUTE_STYLE_NAMES = ['fibonacci', 'fib-slide', 'fib-swell', 'fib-golden', 'fib-settle', 'fib-mirror', 'cantor', 'plain'];
+const ROUTE_STYLE_NAMES = ['fib-mirror', 'plain'];
 // every route motion runs on this slowed clock (1 = the old speed). Lower = slower.
 const ROUTE_TIME = 0.22;
 let routeStyle = (() => {
   let v = new URLSearchParams(location.search).get('route');
   if (!v) { try { v = localStorage.getItem('routeStyle'); } catch (e) {} }
-  return ROUTE_STYLE_NAMES.includes(v) ? v : 'fibonacci';
+  return ROUTE_STYLE_NAMES.includes(v) ? v : 'fib-mirror';
 })();
 let mapPxG = (px) => px; // screen px → map units, refreshed every frame in drawEvents
 const TAU_ = Math.PI * 2;
@@ -1178,66 +1278,15 @@ function drawBeam({ from, to, pattern, unit, offsetUnit, offsetUnits, wpx, alpha
   ctx.shadowColor = rgba(0.7); ctx.shadowBlur = GLOW * 0.55 * (glowMul || 1);
   if (alphaAt) { // brightness varying along the beam (u = 0 at sent … 1 at received)
     const a = projection(from), b = projection(to), g = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
-    for (let i = 0; i <= 16; i++) g.addColorStop(i / 16, rgba(alpha * alphaAt(i / 16)));
+    for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, rgba(alpha * alphaAt(i / 8)));
     ctx.strokeStyle = g;
   } else ctx.strokeStyle = rgba(alpha);
   ctx.lineWidth = lw(wpx); ctx.stroke();
   ctx.restore();
 }
 const FIB = [1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89];
-function cantorPattern(depth) { // on/off lengths of the Cantor set at `depth`, in units of the smallest piece
-  let iv = [[0, 1]];
-  for (let d = 0; d < depth; d++) iv = iv.flatMap(([a, b]) => { const t = (b - a) / 3; return [[a, a + t], [b - t, b]]; });
-  const sz = Math.pow(3, depth), pat = []; let cur = 0;
-  for (const [a, b] of iv) { const A = Math.round(a * sz), B = Math.round(b * sz); if (pat.length) pat[pat.length - 1] += A - cur; pat.push(B - A, 0); cur = B; }
-  pat[pat.length - 1] = Math.pow(3, Math.max(0, depth - 1)); // closing gap before the pattern repeats
-  return pat;
-}
 const ROUTE_STYLES = {
   plain: null,
-
-  // understated motion: a very slow drift, the whole beam gently breathing (±6 %), and a faint shimmer
-  // in brightness. All on the slowed route clock — nothing ever moves fast.
-  fibonacci({ from, to, T, dk, rgba, A_MAIN, lw, x, tempo, seed, GLOW }) {
-    const n = 4 + Math.round(x * 6), pat = [], s = seed * TAU_;
-    for (let i = 0; i < n; i++) pat.push(FIB[i], FIB[n - 1 - i]);
-    const base = mapPxG(dk ? 0.85 : 1.35), breath = 1 + 0.06 * Math.sin(T * TAU_ / 16 + s);
-    const shimmer = 0.9 + 0.1 * Math.sin(T * TAU_ / 9 + s * 1.618);
-    drawBeam({ from, to, pattern: pat, unit: base * breath, offsetUnit: base, offsetUnits: flowUnits(T, tempo, x, seed, 3, 21), wpx: dk ? 0.85 : 1.3, alpha: A_MAIN * shimmer, rgba, lw, dk, GLOW });
-  },
-
-  // the terms slowly slide one step along the sequence and back: dash i grows F(i) → F(i+1) while its gap shrinks
-  'fib-slide'({ from, to, Tr, dk, rgba, A_MAIN, lw, x, tempo, seed, GLOW }) {
-    const n = 4 + Math.round(x * 6), pat = [], s = 0.5 - 0.5 * Math.cos(Tr * TAU_ / 90 + seed * TAU_);
-    for (let i = 0; i < n; i++) pat.push(lerp(FIB[i], FIB[i + 1], s), lerp(FIB[n - 1 - i], FIB[Math.max(0, n - 2 - i)], s));
-    const base = mapPxG(dk ? 0.85 : 1.35);
-    drawBeam({ from, to, pattern: pat, unit: base, offsetUnits: flowUnits(Tr * ROUTE_TIME, tempo, x, seed, 1.2, 21), wpx: dk ? 0.85 : 1.3, alpha: A_MAIN, rgba, lw, dk, GLOW });
-  },
-
-  // a soft bump of brightness travels sent → received (~24 s per pass, each route on its own phase)
-  'fib-swell'({ from, to, Tr, dk, rgba, A_MAIN, lw, x, tempo, seed, GLOW }) {
-    const n = 4 + Math.round(x * 6), pat = [];
-    for (let i = 0; i < n; i++) pat.push(FIB[i], FIB[n - 1 - i]);
-    const c = -0.25 + 1.5 * (((Tr / 24 + seed) % 1 + 1) % 1);
-    const alphaAt = (u) => 0.42 + 0.58 * Math.exp(-Math.pow((u - c) / 0.17, 2));
-    drawBeam({ from, to, pattern: pat, unit: mapPxG(dk ? 0.85 : 1.35), offsetUnits: flowUnits(Tr * ROUTE_TIME, tempo, x, seed, 1.2, 21), wpx: dk ? 0.85 : 1.3, alpha: A_MAIN, rgba, lw, dk, GLOW, alphaAt });
-  },
-
-  // each route breathes (size + brightness) at a phase one golden angle past the previous light's
-  'fib-golden'({ from, to, Tr, dk, rgba, A_MAIN, lw, x, tempo, seed, gidx, GLOW }) {
-    const n = 4 + Math.round(x * 6), pat = [], ph = gidx * 2.399963229728653; // 137.5° in radians
-    for (let i = 0; i < n; i++) pat.push(FIB[i], FIB[n - 1 - i]);
-    const base = mapPxG(dk ? 0.85 : 1.35), w = Math.sin(Tr * TAU_ / 40 + ph);
-    drawBeam({ from, to, pattern: pat, unit: base * (1 + 0.09 * w), offsetUnit: base, offsetUnits: flowUnits(Tr * ROUTE_TIME, tempo, x, seed, 1.2, 21), wpx: dk ? 0.85 : 1.3, alpha: A_MAIN * (0.82 + 0.18 * w), rgba, lw, dk, GLOW });
-  },
-
-  // landing: brighter, bolder and glowing for a moment, easing (over ~25 s) down to the resting beam
-  'fib-settle'({ from, to, Tr, dk, rgba, A_MAIN, lw, x, tempo, seed, ageMs, GLOW }) {
-    const n = 4 + Math.round(x * 6), pat = [], e = ageMs == null ? 0 : Math.exp(-ageMs / 9000);
-    for (let i = 0; i < n; i++) pat.push(FIB[i], FIB[n - 1 - i]);
-    const base = mapPxG(dk ? 0.85 : 1.35);
-    drawBeam({ from, to, pattern: pat, unit: base * (1 + 0.22 * e), offsetUnit: base, offsetUnits: flowUnits(Tr * ROUTE_TIME, tempo, x, seed, 1.2, 21), wpx: (dk ? 0.85 : 1.3) * (1 + 0.7 * e), alpha: Math.min(1, A_MAIN * (0.9 + 0.4 * e)), rgba, lw, dk, GLOW, glowMul: 1 + 2.2 * e });
-  },
 
   // exhale / inhale: the dashes drift out toward the receiver, then ease back (slower deliveries breathe slower)
   'fib-mirror'({ from, to, Tr, dk, rgba, A_MAIN, lw, x, seed, GLOW }) {
@@ -1247,12 +1296,6 @@ const ROUTE_STYLES = {
     drawBeam({ from, to, pattern: pat, unit: mapPxG(dk ? 0.85 : 1.35), offsetUnits: off, wpx: dk ? 0.85 : 1.3, alpha: A_MAIN, rgba, lw, dk, GLOW });
   },
 
-  // very slow: the flow is crawling and the breathing takes minutes
-  cantor({ from, to, T, dk, rgba, A_MAIN, lw, x, tempo, seed, GLOW }) {
-    const depth = 2 + Math.round(x * 3), pat = cantorPattern(depth), breathe = 1 + 0.12 * Math.sin(T * tempo * 0.17 + seed * TAU_);
-    const base = mapPxG((dk ? 1.0 : 1.5) * (5 / depth) ** 0.5); // keep the whole motif a sensible size at every depth
-    drawBeam({ from, to, pattern: pat, unit: base * breathe, offsetUnit: base, offsetUnits: flowUnits(T, tempo, x, seed, 1.2, Math.pow(3, depth - 1)), wpx: dk ? 0.85 : 1.3, alpha: A_MAIN, rgba, lw, dk, GLOW });
-  },
 };
 
 // TEMPORARY dev aid (like eruda): tap to cycle route animation styles
@@ -1273,6 +1316,62 @@ const ROUTE_STYLES = {
 
 const routeSeed = (k) => { let h = 7; for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) | 0; return (h >>> 0) / 4294967296; }; // 0..1, stable per light
 
+// SPIN GLOW: routes glow while the map spins, more the faster it turns. Measured
+// from how far the map actually rotated since the last frame (so it covers finger
+// spins and momentum alike), eased so it swells and fades smoothly.
+const SPIN_GLOW_FULL = 3;   // degrees per frame (60fps) that gives the full glow (lower = full glow at a gentler spin)
+const SPIN_GLOW_STRENGTH = 1.0; // overall brightness of the glow (0.6 = barely there, 1.5 = bold)
+const SPIN_GLOW_EASE = 90;  // ms to catch up with a change in speed
+let spinGlow = 0, spinGlowGamma = null, spinGlowAt = 0;
+const SPIN_GLOW_RGB = '235,255,40'; // neon lemon yellow the routes shift toward while spinning (the selected route stays warm yellow)
+// route line colour: green, blending toward neon yellow with the spin glow
+const SPIN_G = LIGHT_GREEN_RGB.split(',').map(Number), SPIN_Y = SPIN_GLOW_RGB.split(',').map(Number);
+function spinLineColour(glow, alpha) {
+  const m = Math.min(1, glow * 1.2);
+  return `rgba(${SPIN_G.map((v, i) => Math.round(v + (SPIN_Y[i] - v) * m)).join(',')},${alpha})`;
+}
+// per-route pulse while spinning: 0.25..1, each route with its own speed and starting point
+const SPIN_PULSE_MIN_S = 0.5, SPIN_PULSE_MAX_S = 1.8; // shortest / longest pulse period, seconds
+const spinPulseSeed = new Map();
+function spinPulse(key, T) {
+  let sd = spinPulseSeed.get(key);
+  if (!sd) {
+    let h = 2166136261; const k = String(key);
+    for (let i = 0; i < k.length; i++) { h ^= k.charCodeAt(i); h = Math.imul(h, 16777619); }
+    const u = (h >>> 0) / 4294967296, v = ((Math.imul(h, 2654435761) >>> 0) / 4294967296);
+    sd = { w: 2 * Math.PI / (SPIN_PULSE_MIN_S + (SPIN_PULSE_MAX_S - SPIN_PULSE_MIN_S) * u), ph: v * 2 * Math.PI };
+    if (spinPulseSeed.size > 600) spinPulseSeed.clear();
+    spinPulseSeed.set(key, sd);
+  }
+  return 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(T * sd.w + sd.ph));
+}
+// ROUTE DRAW-OUT (flat map): a route that appears while the page is open grows
+// from the sender to the destination over ROUTE_DRAW_MS instead of popping in;
+// the received square shows when it arrives. Routes already there on load just show.
+const ROUTE_DRAW_MS = 1600;
+const routeBornAt = new Map(); // route key -> performance.now() when first seen
+let routeBornSeeded = false, routeDrawUntil = 0;
+function routeDrawProgress(key) {
+  const now = performance.now();
+  let t0 = routeBornAt.get(key);
+  if (t0 === undefined) {
+    t0 = routeBornSeeded ? now : -Infinity;
+    routeBornAt.set(key, t0);
+    if (routeBornSeeded) routeDrawUntil = Math.max(routeDrawUntil, now + ROUTE_DRAW_MS);
+  }
+  const u = (now - t0) / ROUTE_DRAW_MS;
+  return u >= 1 ? 1 : 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, u)); // soft ease in and out
+}
+function updateSpinGlow() {
+  const now = performance.now();
+  const dt = spinGlowAt ? Math.min(100, now - spinGlowAt) : 16.667;
+  const speed = spinGlowGamma == null ? 0 : Math.abs(rotationGamma - spinGlowGamma) / Math.max(dt, 1) * 16.667; // deg per 60fps-frame
+  spinGlowGamma = rotationGamma; spinGlowAt = now;
+  const target = Math.min(1, speed / SPIN_GLOW_FULL);
+  spinGlow += (target - spinGlow) * (1 - Math.exp(-dt / SPIN_GLOW_EASE));
+  if (spinGlow < 0.005) spinGlow = 0;
+  return Math.sqrt(spinGlow); // a gentle spin already shows a little glow
+}
 function drawEvents(lw, pr) {
   const now = Date.now();
   // the docked inlay is meant to be dainty: tiny icons, hairline routes, a
@@ -1280,7 +1379,7 @@ function drawEvents(lw, pr) {
   const dk = docked;
   if (dk && selectedKey) closeCard(); // undocked 2D and 3D both keep the card
   positionCard();
-  const R_DOT = dk ? 1.9 : 3.4, SQ = 2 * R_DOT + (dk ? 1.6 : 2.6), LINE_W = dk ? 0.6 : 0.9, HALO_W = dk ? 0 : 3;
+  const R_DOT0 = dk ? 1.9 : 3.4, R_DOT = R_DOT0, SQ = 2 * R_DOT0 + (dk ? 1.6 : 2.6), LINE_W = dk ? 0.6 : 0.9, HALO_W = dk ? 0 : 3;
   const GLOW = (dk ? 2.5 : 6) * dpr;
   // marker fill: soft radial glow, pale yellow in the middle easing out to lime
   // (colors sampled from the reference lime slice), translucent so the map shows through
@@ -1302,59 +1401,156 @@ function drawEvents(lw, pr) {
   mapPxG = mapPx;
   const rgba = (a) => `rgba(${LIGHT_GREEN_RGB},${a})`;
   const A_MAIN = dk ? 0.62 : 0.8;
-  for (const { ev, from, to, key } of pts) {
-    if (!(from && to)) continue;
-    const sel = !dk && isSelectedLight(ev);
-    ctx.beginPath(); path({ type: 'LineString', coordinates: [from, to] });
-    ctx.strokeStyle = sel ? SELECTED_ROUTE_COLOR : rgba(routeStyle === 'plain' ? (dk ? 0.5 : 0.6) : (dk ? 0.20 : 0.26));
-    ctx.lineWidth = lw(sel ? 1.7 : (routeStyle === 'plain' ? (dk ? 0.6 : 0.9) : (dk ? 0.5 : 0.7))); ctx.stroke();
+  const glow = updateSpinGlow(); // 0..1, follows how fast the map is spinning
+  const drawn = new Map(); // key -> 0..1 how much of the route has drawn out (new routes grow from the sender)
+  for (const { ev, from, to, key } of pts) if (from && to && !isSelfSend(ev)) drawn.set(key, routeDrawProgress(key));
+  // routes entirely off screen are skipped (zoomed in, most of them are): a route's
+  // dashed beam costs the same whether you can see it or not
+  const Mx = ctx.getTransform(), VW = canvas.width, VH = canvas.height, VM = 40 * dpr;
+  const onScreen = (from, to) => {
+    const gi = d3.geoInterpolate(from, to);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i <= 8; i++) {
+      const q = projection(gi(i / 8)); if (!q) continue;
+      const X = Mx.a * q[0] + Mx.c * q[1] + Mx.e, Y = Mx.b * q[0] + Mx.d * q[1] + Mx.f;
+      if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
+    }
+    return x1 >= -VM && x0 <= VW + VM && y1 >= -VM && y0 <= VH + VM;
+  };
+  // the selected route is drawn last, so no other route crosses over it
+  const routeOrder = [...pts].sort((a, b) => (dk ? a.key === tickerOpenKey : isSelectedLight(a.ev)) - (dk ? b.key === tickerOpenKey : isSelectedLight(b.ev)));
+  for (const { ev, from, to, key } of routeOrder) {
+    if (!(from && to) || isSelfSend(ev)) continue; // a self-send has no trip to draw
+    const sel = dk ? key === tickerOpenKey : isSelectedLight(ev); // docked: the light picked in the ticker
+    if (!dk && !sel && !onScreen(from, to)) continue;
+    const prog = drawn.get(key);
+    const end = prog < 1 ? d3.geoInterpolate(from, to)(prog) : to;
+    ctx.beginPath(); path({ type: 'LineString', coordinates: [from, end] });
+    // spin glow: each route pulses at its own rate and phase while spinning
+    const pg = glow > 0.02 ? glow * spinPulse(key, T) : 0;
+    if (pg > 0.02) {
+      ctx.strokeStyle = `rgba(${SPIN_GLOW_RGB},${SPIN_GLOW_STRENGTH * 0.12 * pg})`; ctx.lineWidth = lw(2 + 3.5 * pg); ctx.stroke(); // outer, wider and fainter
+      ctx.strokeStyle = `rgba(${SPIN_GLOW_RGB},${SPIN_GLOW_STRENGTH * 0.24 * pg})`; ctx.lineWidth = lw(1.2 + 1.8 * pg); ctx.stroke();
+    }
+    // a selected route isn't a separate highlight line: the route itself just turns yellow
+    // (same line, same width, same animated style — only the colour changes)
+    const baseA = Math.min(1, (routeStyle === 'plain' ? (dk ? 0.5 : 0.6) : (dk ? 0.20 : 0.26)) + SPIN_GLOW_STRENGTH * 0.3 * pg);
+    ctx.strokeStyle = sel ? `rgba(255,221,0,${Math.min(1, baseA * 1.6)})` : spinLineColour(pg, baseA);
+    ctx.lineWidth = lw(routeStyle === 'plain' ? (dk ? 0.6 : 0.9) : (dk ? 0.5 : 0.7)); ctx.stroke();
+    if (prog < 1) continue; // just the line while it draws; the animated route style starts once it's complete
     const fn = ROUTE_STYLES[routeStyle];
     if (!fn) continue;
+    const rgbaSel = (a) => `rgba(255,221,0,${a})`; // the selected route's animated style, in yellow
     {
       const secs = deliverySecs(ev), x = deliveryX(secs);
-      fn({ seed: routeSeed(key), T: T * ROUTE_TIME, Tr: T, gidx: Number.isFinite(+ev.id) ? +ev.id : routeSeed(key) * 1000, ageMs: ev.downloadedAt ? now - toMs(ev.downloadedAt) : null, dk, kz, mapPx, rgba, A_MAIN, lw, pr, lightFill, from, to, secs, x, GLOW, tempo: 1.9 - 1.5 * x });
+      fn({ seed: routeSeed(key), T: T * ROUTE_TIME, Tr: T, gidx: Number.isFinite(+ev.id) ? +ev.id : routeSeed(key) * 1000, ageMs: ev.downloadedAt ? now - toMs(ev.downloadedAt) : null, dk, kz, mapPx, rgba: sel ? rgbaSel : rgba, A_MAIN, lw, pr, lightFill, from, to, secs, x, GLOW, tempo: 1.9 - 1.5 * x });
     }
   }
 
   // one sent circle per sender group (all of a group's lights share the spot);
   // it pulses if ANY of the group's lights is still in flight
-  const selCircle = dk ? null : selectedCircleGroup();
+  const tickEv = dk && tickerOpenKey ? events.find(e => evKey(e) === tickerOpenKey) : null;
+  const selCircle = dk ? (tickEv ? groupKeyOf(tickEv) : null) : selectedCircleGroup();
   const groupInFlight = new Set(), drawnCircle = new Set();
   for (const { ev } of pts) if (!ev.downloadedAt) groupInFlight.add(groupKeyOf(ev));
-  for (const { ev, from, to, key } of pts) {
-    const sel = !dk && isSelectedLight(ev);
+  // CROWDING (open flat map): icons shrink as their nearest neighbour gets close — down to
+  // two-thirds of their normal size. Any that would still overlap are nudged apart just enough to
+  // sit side by side, packed around where they really are. The nudge is measured on screen,
+  // so as you zoom in and they truly spread out, it shrinks away and every icon settles
+  // onto its real spot. (Routes keep their true ends; the small offset is accepted.)
+  const iconScale = new Map(), iconOff = new Map();
+  if (!dk) {
+    const k = transform.k, D = ICON_FOOTPRINT_PX, minS = ICON_MIN_SCALE, gap = D * minS;
+    const items = []; const seenG = new Set();
+    for (const { ev, from, to, key } of pts) {
+      const g = groupKeyOf(ev);
+      if (from && !seenG.has(g)) { seenG.add(g); const p = projection(from); if (p) items.push({ id: 's|' + g, x: p[0] * k, y: p[1] * k }); }
+      if (to && !(drawn.get(key) < 1)) { const p = projection(to); if (p) items.push({ id: 'r|' + key, x: p[0] * k, y: p[1] * k }); }
+    }
+    const cell = D, ck = (cx, cy) => cx + ',' + cy;
+    const buildGrid = (xs) => { const g = new Map(); xs.forEach((it, i) => { const c = ck(Math.floor(it.px / cell), Math.floor(it.py / cell)); (g.get(c) || g.set(c, []).get(c)).push(i); }); return g; };
+    for (const it of items) { it.px = it.x; it.py = it.y; }
+    // size from the nearest neighbour (true positions)
+    let grid = buildGrid(items);
+    items.forEach((it, i) => {
+      let nn = Infinity; const cx = Math.floor(it.x / cell), cy = Math.floor(it.y / cell);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of grid.get(ck(cx + dx, cy + dy)) || []) if (j !== i) nn = Math.min(nn, Math.hypot(items[j].x - it.x, items[j].y - it.y));
+      iconScale.set(it.id, Math.max(minS, Math.min(1, nn / D)));
+    });
+    // nudge apart whatever still overlaps at the smallest size (a few relaxation passes)
+    const hash = (str) => { let h = 2166136261; for (let q = 0; q < str.length; q++) { h ^= str.charCodeAt(q); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+    for (let pass = 0; pass < 6; pass++) {
+      grid = buildGrid(items); let moved = false;
+      items.forEach((it, i) => {
+        const cx = Math.floor(it.px / cell), cy = Math.floor(it.py / cell);
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of grid.get(ck(cx + dx, cy + dy)) || []) {
+          if (j <= i) continue;
+          const o = items[j]; let vx = o.px - it.px, vy = o.py - it.py, d = Math.hypot(vx, vy);
+          if (d >= gap) continue;
+          if (d < 1e-3) { const a = hash(it.id + o.id) * Math.PI * 2; vx = Math.cos(a); vy = Math.sin(a); d = 1; } else { vx /= d; vy /= d; }
+          const push = (gap - (d < 1e-3 ? 0 : d)) / 2;
+          it.px -= vx * push; it.py -= vy * push; o.px += vx * push; o.py += vy * push; moved = true;
+        }
+      });
+      if (!moved) break;
+    }
+    for (const it of items) { const ox = it.px - it.x, oy = it.py - it.y; if (ox || oy) iconOff.set(it.id, [ox, oy]); }
+  }
+  lightIconOffsets = iconOff; // for taps
+  const offP = (id, p) => { const o = iconOff.get(id); return o ? [p[0] + o[0] / transform.k, p[1] + o[1] / transform.k] : p; };
+  const sc = (id) => iconScale.get(id) || 1;
+  // the highlighted light (and its sender's circle) are drawn last, so a neighbour sitting
+  // close by can never cover its icon and leave the highlight looking out of line
+  const isPicked = (q) => (dk ? q.key === tickerOpenKey : isSelectedLight(q.ev)) || groupKeyOf(q.ev) === selCircle;
+  const ptsOrdered = [...pts].sort((a, b) => isPicked(a) - isPicked(b));
+  for (const { ev, from, to, key } of ptsOrdered) {
+    const sel = dk ? key === tickerOpenKey : isSelectedLight(ev);
     const g = groupKeyOf(ev);
     if (from && !drawnCircle.has(g)) {
       drawnCircle.add(g);
-      const p = projection(from);
+      const p0 = projection(from), p = p0 && offP('s|' + g, p0); // nudged aside if crowded
       const sel = g === selCircle;
+      const ks = sc('s|' + g), R_DOT = R_DOT0 * ks; // shrunk when crowded
       if (p) {
         if (groupInFlight.has(g)) { // in flight: slow expanding ring
           const ph = (now / 1800 + (p[0] * 0.013)) % 1;
           ctx.beginPath(); ctx.arc(p[0], p[1], pr(R_DOT + (dk ? 5 : 10) * ph), 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},${0.5 * (1 - ph)})`; ctx.lineWidth = lw(dk ? 0.9 : 1.4); ctx.stroke();
         }
-        if (sel) { ctx.beginPath(); ctx.arc(p[0], p[1], pr(8.5), 0, Math.PI * 2); ctx.strokeStyle = LIGHT_GREEN; ctx.lineWidth = lw(1.5); ctx.stroke(); }
+        if (sel) { ctx.beginPath(); ctx.arc(p[0], p[1], pr((dk ? 4.6 : 8.5) * ks), 0, Math.PI * 2); ctx.strokeStyle = dk ? SELECTED_ROUTE_COLOR : LIGHT_GREEN; ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.stroke(); }
         ctx.beginPath(); ctx.arc(p[0], p[1], pr(R_DOT), 0, Math.PI * 2);
         ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW;
         ctx.fillStyle = lightFill(p[0], p[1], pr(R_DOT)); ctx.fill(); ctx.shadowBlur = 0;
       }
     }
-    if (to) {
-      const p = projection(to);
+    if (to && !(drawn.get(key) < 1)) { // the received square shows once the route has reached it
+      const p0 = projection(to), p = p0 && offP('r|' + key, p0); // nudged aside if crowded
+      const ks = sc('r|' + key); // shrunk when crowded
       if (p) {
-        const side = pr(SQ);
-        if (sel) { const o = pr(12.5); ctx.lineWidth = lw(1.5); ctx.strokeStyle = LIGHT_GREEN; ctx.strokeRect(p[0] - o / 2, p[1] - o / 2, o, o); }
+        const side = pr(SQ * ks);
+        if (isSelfSend(ev)) { // self-send: a filled sage circle with a lime edge
+          if (sel) { ctx.beginPath(); ctx.arc(p[0], p[1], pr(dk ? 4.6 : 8.5), 0, Math.PI * 2); ctx.strokeStyle = dk ? SELECTED_ROUTE_COLOR : LIGHT_GREEN; ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.stroke(); }
+          const rr = side / 2, ow = lw(dk ? 0.9 : 1.3);
+          ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, Math.PI * 2); ctx.fillStyle = 'rgba(182,197,155,0.95)'; ctx.fill();
+          ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * 0.7;
+          ctx.beginPath(); ctx.arc(p[0], p[1], rr - ow / 2, 0, Math.PI * 2); ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; ctx.lineWidth = ow; ctx.stroke(); ctx.shadowBlur = 0;
+          continue;
+        }
+        if (sel) { const o = pr((dk ? 9 : 12.5) * ks); ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.strokeStyle = dk ? SELECTED_ROUTE_COLOR : LIGHT_GREEN; ctx.strokeRect(p[0] - o / 2, p[1] - o / 2, o, o); }
         // matte sage-olive square (color sampled from the reference swatch) with a lime outline
         ctx.fillStyle = 'rgba(182,197,155,0.95)'; ctx.fillRect(p[0] - side / 2, p[1] - side / 2, side, side);
-        const ow = lw(dk ? 0.9 : 1.3); // outline drawn inset so the square keeps its overall size
+        const ow = lw((dk ? 0.9 : 1.3) * Math.max(0.6, ks)); // outline drawn inset so the square keeps its overall size
         ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * 0.7;
         ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; ctx.lineWidth = ow;
         ctx.strokeRect(p[0] - side / 2 + ow / 2, p[1] - side / 2 + ow / 2, side - ow, side - ow); ctx.shadowBlur = 0;
       }
     }
   }
+  if (events.length) routeBornSeeded = true; // from here on, newly seen routes draw out
 }
+const ICON_FOOTPRINT_PX = 11; // an icon's normal footprint on screen (px): neighbours closer than this make it shrink
+const ICON_MIN_SCALE = 2 / 3;  // icons shrink no smaller than this; closer than that, they're nudged apart
+let lightIconOffsets = new Map(); // crowded icons' on-screen nudges (px, before the map's spin), for taps
 
 // ---- pan / pinch-zoom, plus two-finger twist-to-spin read from the same
 // gesture — d3.zoom suppresses propagation of the raw touch events it
@@ -1398,7 +1594,7 @@ function updatePanBounds() {
   ]);
 }
 const zoomBehavior = d3.zoom()
-  .scaleExtent([0.25, 10])
+  .scaleExtent([0.25, 28])
   .on('zoom', (event) => {
     const se = event.sourceEvent;
     wake();
@@ -1417,9 +1613,9 @@ const zoomBehavior = d3.zoom()
           let delta = angle - swipe.prevAngle;
           if (delta > 180) delta -= 360;
           if (delta < -180) delta += 360;
-          const dt = Math.max(now - swipe.lastTime, 1);
+          const dt = Math.max(now - swipe.lastTime, 8);
           const MOMENTUM_MULT = 1.5; // same flick boost as the two-finger spin
-          spinVelocity = (delta / dt) * 16 * MOMENTUM_MULT;
+          spinVelocity = spinVelocity * 0.5 + (delta / dt) * 16 * MOMENTUM_MULT * 0.5; // smoothed over recent moves, so one jittery event can't set the flick speed
           rotationGamma += delta; // 1:1 — the map stays under the fingertip
         } else if (!swipe) {
           spinVelocity = 0; // grabbing it fresh stops any residual momentum spin
@@ -1433,16 +1629,17 @@ const zoomBehavior = d3.zoom()
           let delta = angle - twist.prevAngle;
           if (delta > 180) delta -= 360; // shortest-path across the atan2 wrap point
           if (delta < -180) delta += 360;
-          const dt = Math.max(now - twist.lastTime, 1);
+          const dt = Math.max(now - twist.lastTime, 8);
           const SPIN_MULT = -2; // spins twice as fast as the raw finger angle, reversed direction
           const MOMENTUM_MULT = 1.5; // extra boost to how much velocity a flick imparts
-          spinVelocity = (delta / dt) * 16 * SPIN_MULT * MOMENTUM_MULT;
+          spinVelocity = spinVelocity * 0.5 + (delta / dt) * 16 * SPIN_MULT * MOMENTUM_MULT * 0.5; // smoothed over recent moves
           rotationGamma += delta * SPIN_MULT;
         } else {
           spinVelocity = 0; // grabbing it fresh stops any residual momentum spin
         }
         twist = { prevAngle: angle, lastTime: now };
       } else if (twist) {
+        if (performance.now() - twist.lastTime > 100) spinVelocity = 0; // fingers paused before lifting: no stale fling
         twist = null; // dropped below 2 touches — momentum takes over in tick()
       }
       transform = { k: DOCK_K, x: dockTransform.x, y: dockTransform.y }; // locked in place regardless of the gesture
@@ -1492,12 +1689,17 @@ canvas.addEventListener('click', (e) => {
   // card open, a tap on empty map just closes it instead of zooming
   // (docked view is look-only: a tap there just pops the map out, as before)
   if (!docked) {
-    const hit = hitTestEvents(e.clientX - rect.left, e.clientY - rect.top);
-    if (hit) { openCard(hit.ev, hit.part, e.clientX - rect.left, e.clientY - rect.top); return; }
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const hit = hitTestEvents(mx, my);
+    if (hit) { openCard(hit.ev, hit.part, mx, my); return; }
     if (cardEl.classList.contains('open')) { closeCard(); return; }
   }
+  if (docked) { // a tap on the blank page around the globe lets go of whatever is highlighted
+    const bx = (e.clientX - rect.left - transform.x) / transform.k, by = (e.clientY - rect.top - transform.y) / transform.k;
+    if (Math.hypot(bx - discCenter.x, by - discCenter.y) > discRadius) { clearTickerSelection(); return; }
+  }
   const lonlat = lonLatAtScreenPoint(e.clientX - rect.left, e.clientY - rect.top);
-  if (!lonlat) return;
+  if (!lonlat) { if (docked) clearTickerSelection(); return; }
   if (docked) {
     undockWithFade(lonlat[0], lonlat[1]);
   } else if (!in3D) {
@@ -1995,7 +2197,7 @@ toggleStreetsBtn.onclick = () => {
 // where the difference between azimuthal equidistant and a standard
 // projection becomes visually irrelevant anyway.
 // ============================================================
-const HANDOFF_K = 5; // d3 zoom scale that triggers the crossfade into 3D
+const HANDOFF_K = 16;// d3 zoom scale that triggers the crossfade into 3D
 let in3D = false;
 
 // inverse of screenPointFor(): given a screen pixel, find the lon/lat
@@ -3292,6 +3494,11 @@ async function resolveSeascapeRasterTemplate() {
 const DEPTH_QUERY_ZOOM = 8;
 const depthTileCache = new Map(); // "z/x/y" -> {data, size} | null (null = fetched but no data there)
 const depthTileInFlight = new Set();
+const DEPTH_TILE_MAX = 24; // each tile holds its pixels (~0.25–1 MB), so keep only the most recent few
+function rememberDepthTile(key, v) {
+  depthTileCache.delete(key); depthTileCache.set(key, v);
+  while (depthTileCache.size > DEPTH_TILE_MAX) depthTileCache.delete(depthTileCache.keys().next().value);
+}
 
 function lngLatToTileXYZ(lng, lat, z) {
   const n = Math.pow(2, z);
@@ -3306,10 +3513,10 @@ async function ensureDepthTileLoading(key, z, x, y) {
   depthTileInFlight.add(key);
   try {
     const template = await resolveSeascapeRasterTemplate();
-    if (!template) { depthTileCache.set(key, null); return; }
+    if (!template) { rememberDepthTile(key, null); return; }
     const url = template.replace('{z}', z).replace('{x}', x).replace('{y}', y);
     const res = await fetch(url);
-    if (!res.ok) { depthTileCache.set(key, null); return; }
+    if (!res.ok) { rememberDepthTile(key, null); return; }
     const bitmap = await createImageBitmap(await res.blob());
     const size = bitmap.width;
     const canvas = document.createElement('canvas');
@@ -3317,9 +3524,9 @@ async function ensureDepthTileLoading(key, z, x, y) {
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(bitmap, 0, 0);
     if (bitmap.close) bitmap.close();
-    depthTileCache.set(key, { data: ctx.getImageData(0, 0, size, size).data, size });
+    rememberDepthTile(key, { data: ctx.getImageData(0, 0, size, size).data, size });
   } catch {
-    depthTileCache.set(key, null);
+    rememberDepthTile(key, null);
   } finally {
     depthTileInFlight.delete(key);
   }
@@ -4006,28 +4213,33 @@ backBtn.onclick = exit3D;
 // so coastal cities don't put posts out at sea.
 const SPREAD_STEP_KM = 0.6; // ~25 posts within 3 km, ~100 within 6 km. Tune once we know the worker's real precision.
 const GOLDEN_ANGLE = 2.399963229728653; // 137.5° in radians
-const spreadSlots = new Map(); // city cluster key -> next free slot
+const spreadSlots = new Map(); // city cluster key -> Set of slots in use
 const spreadPos = new Map();   // light key + part -> [lon, lat]
+const spreadSlotOf = new Map(); // light key + part -> [cluster key, slot] (so the slot can be freed when the light goes)
 function spreadLonLat(geo, key) {
   if (spreadPos.has(key)) return spreadPos.get(key);
   const p = project(geo);
   if (!p) return null;
   const clusterKey = p[1].toFixed(2) + ',' + p[0].toFixed(2); // ~1 km bins: same city centroid = same cluster
-  let n = spreadSlots.get(clusterKey) || 0;
+  let used = spreadSlots.get(clusterKey);
+  if (!used) { used = new Set(); spreadSlots.set(clusterKey, used); }
+  let n = 0, slot = -1;
   // only use the land check if the city centre itself is on land at this
   // coastline resolution (otherwise a coastal centroid could reject every slot)
   const useLand = !!land && d3.geoContains(land, p);
   const cosLat = Math.max(0.05, Math.cos(p[1] * Math.PI / 180));
   let out = p;
-  for (let tries = 0; tries < 40; tries++, n++) {
+  for (let tries = 0; tries < 40; n++) {
+    if (used.has(n)) continue; // taken by a light that's still on the map
+    tries++;
     let cand = p;
     if (n > 0) {
       const r = SPREAD_STEP_KM * Math.sqrt(n), th = n * GOLDEN_ANGLE;
       cand = [p[0] + (r * Math.cos(th)) / (111.32 * cosLat), p[1] + (r * Math.sin(th)) / 111.32];
     }
-    if (!useLand || d3.geoContains(land, cand)) { out = cand; n++; break; }
+    if (!useLand || d3.geoContains(land, cand)) { out = cand; slot = n; break; }
   }
-  spreadSlots.set(clusterKey, n);
+  if (slot >= 0) { used.add(slot); spreadSlotOf.set(key, [clusterKey, slot]); }
   spreadPos.set(key, out);
   return out;
 }
@@ -4038,6 +4250,21 @@ function lightLonLat(ev, part) {
   return ev.downloadGeo ? spreadLonLat(ev.downloadGeo, evKey(ev) + '|r') : null;
 }
 // same, as a {lat, lon} object for helpers that take geo objects (screenPointFor)
+// forget positions (and free slots) of lights that have left the map, so a page
+// left open for hours doesn't keep growing — and new lights reuse the inner slots
+function pruneLightMemory() {
+  const live = new Set(), liveEv = new Set();
+  for (const ev of events) { live.add(groupKeyOf(ev) + '|s'); live.add(evKey(ev) + '|r'); liveEv.add(evKey(ev)); }
+  for (const key of spreadPos.keys()) {
+    if (live.has(key)) continue;
+    spreadPos.delete(key);
+    const cs = spreadSlotOf.get(key);
+    if (cs) { const u = spreadSlots.get(cs[0]); if (u) { u.delete(cs[1]); if (!u.size) spreadSlots.delete(cs[0]); } spreadSlotOf.delete(key); }
+  }
+  for (const k of tickerSeenSent) if (!liveEv.has(k)) tickerSeenSent.delete(k);
+  for (const k of routeBornAt.keys()) if (!liveEv.has(k)) routeBornAt.delete(k);
+  for (const k of tickerSeenLanded) if (!liveEv.has(k)) tickerSeenLanded.delete(k);
+}
 function lightGeo(ev, part) { const ll = lightLonLat(ev, part); return ll ? { lon: ll[0], lat: ll[1] } : null; }
 
 // ---- marker images: drawn with the same look as the flat map's markers ----
@@ -4064,6 +4291,12 @@ function addLightImages(map) {
     c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; c.shadowBlur = 6 * S * 0.7;
     c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; c.lineWidth = ow;
     c.strokeRect(cx - side / 2 + ow / 2, cy - side / 2 + ow / 2, side - ow, side - ow);
+  }));
+  add('light-self', lightImage(40, 40, (c, cx, cy) => { // self-send: the received marker as a filled circle
+    const rr = (2 * 3.4 + 2.6) * S / 2, ow = 1.3 * S;
+    c.beginPath(); c.arc(cx, cy, rr, 0, Math.PI * 2); c.fillStyle = 'rgba(182,197,155,0.95)'; c.fill();
+    c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; c.shadowBlur = 6 * S * 0.7;
+    c.beginPath(); c.arc(cx, cy, rr - ow / 2, 0, Math.PI * 2); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; c.lineWidth = ow; c.stroke();
   }));
   add('light-inflight', lightImage(48, 48, (c, cx, cy) => { // static stand-in for the flat map's pulsing ring
     c.beginPath(); c.arc(cx, cy, 8 * S, 0, Math.PI * 2);
@@ -4106,13 +4339,13 @@ function addLightLayers3D() {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': `rgb(${LIGHT_GREEN_RGB})`, 'line-width': LIGHT_LINE_W, 'line-opacity': 0.75 } });
   map.addLayer({ id: 'lights-routes-selected', type: 'line', source: 'lights-routes', filter: ['==', ['get', 'key'], ''],
-    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' }, // unused: a selected route now just turns yellow (below)
     paint: { 'line-color': SELECTED_ROUTE_COLOR, 'line-width': lightLineW(1.9) } });
   map.addLayer({ id: 'lights-markers', type: 'symbol', source: 'lights-markers',
     layout: { ...MARKER_LAYOUT, 'icon-image': ['get', 'icon'], 'symbol-sort-key': ['get', 'z'] } });
   map.addLayer({ id: 'lights-markers-selected', type: 'symbol', source: 'lights-markers',
     filter: ['==', ['get', 'key'], ''],
-    layout: { ...MARKER_LAYOUT, 'icon-image': ['concat', 'light-sel-', ['get', 'part']] } });
+    layout: { ...MARKER_LAYOUT, 'icon-image': ['get', 'selIcon'] } }); // ring for circles (sent, self-send), square for received
   lightLayersReady = true;
   lights3DEventsRef = null; lights3DSelected = undefined; // force a full sync on the next frame
 }
@@ -4129,7 +4362,7 @@ function syncLights3D() {
     for (const ev of events) {
       const key = evKey(ev), group = groupKeyOf(ev);
       const s = lightLonLat(ev, 'sent'), r = lightLonLat(ev, 'received');
-      if (s && r) {
+      if (s && r && !isSelfSend(ev)) {
         // street route out of the sender's city (if fetched), then a straight
         // Mercator line to the destination, taking the short way across the 180° line
         const street = streetRouteFor(s, r);
@@ -4140,11 +4373,11 @@ function syncLights3D() {
       }
       if (s && !circles.has(group)) circles.set(group, { key, s }); // one sent circle per sender group
       if (!ev.downloadedAt) inFlight.add(group);
-      if (r) markers.push({ type: 'Feature', properties: { key, group, part: 'received', icon: 'light-received', z: 1 }, geometry: { type: 'Point', coordinates: r } });
+      if (r) markers.push({ type: 'Feature', properties: { key, group, part: 'received', icon: isSelfSend(ev) ? 'light-self' : 'light-received', selIcon: isSelfSend(ev) ? 'light-sel-sent' : 'light-sel-received', z: 1 }, geometry: { type: 'Point', coordinates: r } });
     }
     for (const [group, { key, s }] of circles) {
       if (inFlight.has(group)) markers.push({ type: 'Feature', properties: { key, group, part: 'inflight', icon: 'light-inflight', z: 0 }, geometry: { type: 'Point', coordinates: s } });
-      markers.push({ type: 'Feature', properties: { key, group, part: 'sent', icon: 'light-sent', z: 2 }, geometry: { type: 'Point', coordinates: s } });
+      markers.push({ type: 'Feature', properties: { key, group, part: 'sent', icon: 'light-sent', selIcon: 'light-sel-sent', z: 2 }, geometry: { type: 'Point', coordinates: s } });
     }
     map.getSource('lights-routes').setData({ type: 'FeatureCollection', features: routes });
     map.getSource('lights-markers').setData({ type: 'FeatureCollection', features: markers });
@@ -4157,6 +4390,13 @@ function syncLights3D() {
     const routeCond = selectedGroup ? ['==', ['get', 'group'], selectedGroup] : ['==', ['get', 'key'], selectedKey || ''];
     const circleG = selectedCircleGroup() || '';
     map.setFilter('lights-routes-selected', routeCond);
+    // like the flat map: the selected route itself turns yellow (same line, same width), drawn above the others
+    try {
+      map.setPaintProperty('lights-routes', 'line-color', ['case', routeCond, 'rgb(255,221,0)', `rgb(${LIGHT_GREEN_RGB})`]);
+      map.setPaintProperty('lights-routes-glow', 'line-color', ['case', routeCond, 'rgb(255,221,0)', `rgb(${LIGHT_GREEN_RGB})`]);
+      map.setLayoutProperty('lights-routes', 'line-sort-key', ['case', routeCond, 1, 0]);
+      map.setLayoutProperty('lights-routes-glow', 'line-sort-key', ['case', routeCond, 1, 0]);
+    } catch (e) {}
     map.setFilter('lights-markers-selected', ['any',
       ['all', ['==', ['get', 'part'], 'sent'], ['==', ['get', 'group'], circleG]],
       ['all', ['==', ['get', 'part'], 'received'], routeCond]]);
@@ -4173,7 +4413,8 @@ function syncLights3D() {
 // Requests only happen in your browser while the page is open, and only:
 //   - in 3D, zoomed in to ROUTE_MIN_ZOOM or closer (where streets are visible)
 //   - for lights that start inside the current view
-//   - once per route: results are kept in this browser (localStorage)
+//   - once per route per visit: results are kept in memory only (never saved
+//     on the device) and capped at ROUTE_MEMORY_MAX, oldest dropped first
 //   - at most ROUTE_MAX_PER_VISIT per page load, one at a time
 // If anything fails (quota, network), lights just keep their straight lines.
 // ============================================================
@@ -4182,12 +4423,16 @@ const ROUTE_COSTING = 'pedestrian'; // Valhalla profile: 'pedestrian' (walking s
 const ROUTE_EXIT_KM = 10;          // how far out of the city the street part runs
 const ROUTE_MIN_ZOOM = 11;
 const ROUTE_MAX_PER_VISIT = 80;
-const ROUTE_CACHE_KEY = 'gallery.streetRoutes.v1';
-let routeCache = {}; // key -> encoded polyline (precision 6), or '' for "no route"
-try { routeCache = JSON.parse(localStorage.getItem(ROUTE_CACHE_KEY) || '{}') || {}; } catch (e) { routeCache = {}; }
+const ROUTE_MEMORY_MAX = 200;
+// earlier versions saved routes on the device — clear that copy out
+try { localStorage.removeItem('gallery.streetRoutes.v1'); } catch (e) {}
+const routeCache = new Map(); // key -> encoded polyline (precision 6), or '' for "no route" — memory only
 const routeDecoded = new Map(), routePending = new Set();
 let routeQueue = [], routeBusy = false, routeRequested = 0, routeStopped = false;
-function saveRouteCache() { try { localStorage.setItem(ROUTE_CACHE_KEY, JSON.stringify(routeCache)); } catch (e) {} }
+function rememberRoute(key, enc) {
+  routeCache.set(key, enc);
+  while (routeCache.size > ROUTE_MEMORY_MAX) { const old = routeCache.keys().next().value; routeCache.delete(old); routeDecoded.delete(old); }
+}
 // Google/Valhalla encoded polyline → [[lon, lat], ...]
 function decodePolyline(str, precision = 6) {
   const out = [], f = Math.pow(10, precision); let i = 0, lat = 0, lon = 0;
@@ -4219,7 +4464,7 @@ function streetRouteFor(s, r) {
   if (!STREET_ROUTES) return null;
   const key = routeKey(s, r);
   if (routeDecoded.has(key)) return routeDecoded.get(key);
-  const enc = routeCache[key];
+  const enc = routeCache.get(key);
   if (enc === undefined || enc === '') return null;
   const pts = decodePolyline(enc); routeDecoded.set(key, pts);
   return pts;
@@ -4227,13 +4472,13 @@ function streetRouteFor(s, r) {
 // queue routes for lights starting inside the view (called when the 3D view settles)
 function requestStreetRoutes() {
   const map = terrainMapInstance;
-  if (!STREET_ROUTES || routeStopped || !in3D || !map || map.getZoom() < ROUTE_MIN_ZOOM) return;
+  if (!STREET_ROUTES || routeStopped || document.hidden || !in3D || !map || map.getZoom() < ROUTE_MIN_ZOOM) return;
   const b = map.getBounds();
   for (const ev of events) {
     const s = lightLonLat(ev, 'sent'), r = lightLonLat(ev, 'received');
     if (!s || !r || !b.contains(s)) continue;
     const key = routeKey(s, r);
-    if (key in routeCache || routePending.has(key)) continue;
+    if (routeCache.has(key) || routePending.has(key)) continue;
     routePending.add(key); routeQueue.push({ key, s, r });
   }
   pumpRouteQueue();
@@ -4241,7 +4486,7 @@ function requestStreetRoutes() {
 async function pumpRouteQueue() {
   if (routeBusy) return;
   routeBusy = true;
-  while (routeQueue.length && !routeStopped) {
+  while (routeQueue.length && !routeStopped && !document.hidden) {
     if (routeRequested >= ROUTE_MAX_PER_VISIT) { console.log('gallery: street routes — per-visit cap reached'); routeStopped = true; break; }
     const { key, s, r } = routeQueue.shift();
     const { to } = routeTarget(s, r);
@@ -4254,14 +4499,13 @@ async function pumpRouteQueue() {
       if (res.status === 401 || res.status === 403 || res.status === 429) { console.warn('gallery: street routes stopped (HTTP ' + res.status + ')'); routeStopped = true; routePending.delete(key); break; }
       const data = res.ok ? await res.json() : null;
       const shape = data && data.trip && data.trip.legs && data.trip.legs[0] && data.trip.legs[0].shape;
-      routeCache[key] = shape || ''; // '' = no road route here (e.g. island, no streets): keep the straight line, don't ask again
+      rememberRoute(key, shape || ''); // '' = no road route here (e.g. island, no streets): keep the straight line, don't ask again
     } catch (err) {
       console.warn('gallery: street route failed', err); routePending.delete(key); // network hiccup: may retry on a later view
       await new Promise(rs => setTimeout(rs, 1500));
       continue;
     }
     routePending.delete(key);
-    saveRouteCache();
     lights3DEventsRef = null; // redraw the 3D routes with the new street part
     await new Promise(rs => setTimeout(rs, 300)); // gentle pacing
   }
@@ -4329,12 +4573,14 @@ function hitTestEvents(mx, my) {
   let best = null, bestScore = Infinity;
   for (const ev of events) {
     const sp = screenPointFor(lightGeo(ev, 'sent')), rp = screenPointFor(lightGeo(ev, 'received'));
-    for (const [pt, part] of [[sp, 'sent'], [rp, 'received']]) {
+    // icons nudged aside when crowded are tapped where they're drawn
+    const rad = rotationGamma * Math.PI / 180, nudge = (pt, id) => { const o = lightIconOffsets.get(id); return pt && o ? [pt[0] + o[0] * Math.cos(rad) - o[1] * Math.sin(rad), pt[1] + o[0] * Math.sin(rad) + o[1] * Math.cos(rad)] : pt; };
+    for (const [pt, part] of [[nudge(sp, 's|' + groupKeyOf(ev)), 'sent'], [nudge(rp, 'r|' + evKey(ev)), 'received']]) {
       if (!pt) continue;
       const d = Math.hypot(pt[0] - mx, pt[1] - my);
       if (d < MARK_R && d < bestScore) { bestScore = d; best = { ev, part }; }
     }
-    if (sp && rp) {
+    if (sp && rp && !isSelfSend(ev)) {
       const a = lightLonLat(ev, 'sent'), b = lightLonLat(ev, 'received'), interp = d3.geoInterpolate(a, b);
       let prev = sp;
       for (let i = 1; i <= 24; i++) {
@@ -4631,8 +4877,11 @@ function layoutGalleryBelow() {
   const mainRect = canvas.parentElement.getBoundingClientRect();
   const inlay = document.getElementById('mapInlay').getBoundingClientRect();
   galleryBelowEl.style.top = (inlay.bottom - mainRect.top + 16) + 'px';
-  galleryBelowEl.style.bottom = '116px'; // clear of the route / new-light / test-spots buttons
-  galleryBelowEl.style.width = Math.min(inlay.width, mainRect.width - 24) + 'px';
+  galleryBelowEl.style.bottom = '30px'; // runs down to just above the data bars
+  // the scroll area spans the full width (easy to catch with a thumb); the rows stay lined up under the globe
+  const fullW = mainRect.width; // edge to edge: each half has room for its line
+  galleryBelowEl.style.width = fullW + 'px';
+  tickerListEl.style.paddingLeft = tickerListEl.style.paddingRight = '0px'; // the two columns meet at the centre
   if (tickerStarted) trimTicker();
 }
 
@@ -4646,12 +4895,12 @@ function fmtAgo(ms) {
 }
 function tickerText(ev) {
   if (!ev.downloadedAt) return `${placeName(ev.sentGeo)} · in flight ${fmtAgo(Date.now() - (evSentMs(ev) || Date.now()))}`;
-  const sentMs = evSentMs(ev), gotMs = toMs(ev.downloadedAt);
-  const dur = ev.deliveryMs != null ? ev.deliveryMs : (sentMs && gotMs ? gotMs - sentMs : null);
-  return `${placeName(ev.sentGeo)} → ${placeName(ev.downloadGeo)}${dur != null ? ' · ' + fmtDelta(dur) : ''}`;
+  if (isSelfSend(ev)) return `${placeName(ev.sentGeo)} · to self`;
+  return `${placeName(ev.sentGeo)} → ${placeName(ev.downloadGeo)}`;
 }
 function fillTickerRow(row, ev) {
-  row.querySelector('.tmark').className = 'tmark ' + (ev.downloadedAt ? 'recv' : 'flight');
+  row.querySelector('.tmark').className = 'tmark ' + (ev.downloadedAt ? 'recv' : 'flight') + (isSelfSend(ev) ? ' self' : '');
+  row.classList.toggle('recv', !!ev.downloadedAt); // which column it sits in
   const t = row.querySelector('.txt'), text = tickerText(ev);
   if (t.textContent !== text) t.textContent = text;
 }
@@ -4659,19 +4908,45 @@ function makeTickerRow(ev, animate) {
   const row = document.createElement('div');
   row.className = 'tickerRow' + (animate ? ' enter' : '');
   row.dataset.key = evKey(ev);
-  row.innerHTML = '<span class="tmark"></span><span class="txt"></span>';
+  row.innerHTML = '<span class="cell"><span class="tmark"></span><span class="txt"></span></span>';
+  if (row.dataset.key === tickerOpenKey) row.classList.add('open'); // a row that moves up keeps its text showing
   fillTickerRow(row, ev);
   return row;
 }
-// how many rows fit, plus one spare that sits in the bottom fade
-function tickerCapacity() {
-  const first = tickerListEl.firstElementChild;
-  const rowH = first && !first.classList.contains('enter') ? first.offsetHeight + 9 : 21; // 9 = row gap
-  return Math.ceil(galleryBelowEl.clientHeight / rowH) + 1;
+// tap an icon to show its text; tap it again (or another icon) to hide it
+let tickerOpenKey = null;
+// let go of the highlighted light (ticker row, route, icons, bar outlines)
+function clearTickerSelection() {
+  if (!tickerOpenKey) return;
+  for (const r of tickerListEl.children) r.classList.remove('open');
+  tickerOpenKey = null; wake();
 }
+// a tap on the blank page itself (outside the globe's clipped canvas, so it lands on main)
+document.querySelector('main').addEventListener('click', (e) => { if (e.target === e.currentTarget && docked) clearTickerSelection(); });
+// a tap on the blank part of the ticker area counts as a tap on the blank page
+galleryBelowEl.addEventListener('click', (e) => { if (!e.target.closest('.cell')) { e.stopPropagation(); clearTickerSelection(); } });
+document.getElementById('tickerList').addEventListener('click', (e) => {
+  const row = e.target.closest('.cell') && e.target.closest('.tickerRow');
+  if (!row) return;
+  e.stopPropagation();
+  const opening = !row.classList.contains('open');
+  for (const r of row.parentElement.children) r.classList.remove('open');
+  if (opening) row.classList.add('open');
+  tickerOpenKey = opening ? row.dataset.key : null;
+  if (opening) { // turn the globe so the picked light's icon is in the middle: the square if it has landed, else its sent circle
+    const ev = events.find(e => evKey(e) === row.dataset.key);
+    if (ev) centreProjectionOn(lightLonLat(ev, ev.downloadedAt ? 'received' : 'sent'));
+  }
+  wake(); // redraw the map so its route and icons light up
+});
+// how many rows fit, plus one spare that sits in the bottom fade
+const TICKER_MAX = 50; // rows kept (scroll back through them)
+function tickerCapacity() { return TICKER_MAX; }
 function trimTicker() {
   const cap = tickerCapacity();
   while (tickerListEl.children.length > cap) tickerListEl.lastElementChild.remove();
+  // the picked row scrolled away: let go of its highlight
+  if (tickerOpenKey && ![...tickerListEl.children].some(r => r.dataset.key === tickerOpenKey)) { tickerOpenKey = null; wake(); }
 }
 const activityMs = (ev) => toMs(ev.downloadedAt) || evSentMs(ev) || 0; // landing time, or send time while in flight
 
@@ -4696,8 +4971,12 @@ function syncTicker() {
   fresh.sort((a, b) => activityMs(a) - activityMs(b)); // oldest first, so the newest ends up on top
   for (const ev of fresh) {
     const old = [...tickerListEl.children].find(r => r.dataset.key === evKey(ev));
+    const scrolled = galleryBelowEl.scrollTop > 2; // reading further down: add without animation and keep the view still
+    const oldAbove = old && old.offsetTop < galleryBelowEl.scrollTop; // its removal and the new row cancel out
     if (old) old.remove(); // a landing moves its row up to the top
-    tickerListEl.prepend(makeTickerRow(ev, true));
+    const row = makeTickerRow(ev, !scrolled);
+    tickerListEl.prepend(row);
+    if (scrolled && !oldAbove) galleryBelowEl.scrollTop += row.offsetHeight + 9; // 9 = row gap
   }
   if (fresh.length) trimTicker();
 }
@@ -4852,9 +5131,33 @@ function mockSend(ageMs, inFlightFor) { // ageMs = how long ago it was sent; inF
   }
   return out;
 }
+// NEARBY SENDS: most deliveries (about 7 in 10) land close to the sender — a few miles,
+// tens of miles, or a few hundred — so short trips show up as well as the long hauls.
+const MOCK_NEAR_SHARE = 0.72; // most sends stay within a region / city
+function mockNearbyGeo(from) {
+  const band = Math.random(), lo = band < 0.34 ? 1 : band < 0.67 ? 10 : 100; // 1–9 · 10–99 · 100–999 mi
+  const d = Math.exp(Math.log(lo) + Math.random() * Math.log(10)), b = Math.random() * 2 * Math.PI;
+  const lat = from[3] + (d / 69) * Math.cos(b), lon = from[4] + (d / (69 * Math.cos(from[3] * Math.PI / 180))) * Math.sin(b);
+  // name it honestly: within ~30 mi it's the sender's own metro area; further out, the
+  // nearest sample city if one is genuinely close (≤ 40 mi); otherwise we don't know the
+  // town, so it's just the country (real data from the worker has real place names)
+  if (d <= 30) return { city: from[0], region: from[1], country: from[2], lat, lon };
+  let best = null, bd = Infinity;
+  for (const c of MOCK_CITIES) { if (c === from) continue; const dd = d3.geoDistance([lon, lat], [c[4], c[3]]) * 3959; if (dd < bd) { bd = dd; best = c; } }
+  if (best && bd <= 40) return { city: best[0], region: best[1], country: best[2], lat, lon };
+  return { city: '', region: '', country: from[2], lat, lon };
+}
+const MOCK_SELF_SHARE = SELF_SENDS ? 0.07 : 0; // a few photos sent to oneself (off while SELF_SENDS is off)
 function mockDeliver(ev, at) { // delivery time is log-uniform 8 s … 36 h so every route looks different (sentAt is back-dated to match)
-  const to = mockPick(ev._from), dur = Math.exp(Math.log(8e3) + Math.random() * (Math.log(36 * 3600e3) - Math.log(8e3)));
-  ev.downloadGeo = mockGeo(to); ev.downloadedAt = at; ev.sentAt = at - dur; ev.deliveryMs = dur; ev._dueAt = 0;
+  if (Math.random() < MOCK_SELF_SHARE) { // to themselves: lands where it was sent from
+    const dur = Math.exp(Math.log(8e3) + Math.random() * (Math.log(4 * 3600e3) - Math.log(8e3)));
+    ev.selfSend = true; ev.recipientId = ev.senderId;
+    ev.downloadGeo = mockGeo(ev._from); ev.downloadedAt = at; ev.sentAt = at - dur; ev.deliveryMs = dur; ev._dueAt = 0;
+    return;
+  }
+  const near = Math.random() < MOCK_NEAR_SHARE;
+  const to = near ? null : mockPick(ev._from), dur = Math.exp(Math.log(8e3) + Math.random() * (Math.log(36 * 3600e3) - Math.log(8e3)));
+  ev.downloadGeo = near ? mockNearbyGeo(ev._from) : mockGeo(to); ev.downloadedAt = at; ev.sentAt = at - dur; ev.deliveryMs = dur; ev._dueAt = 0;
 }
 // how many sample lights the map holds at once: 100 x the golden ratio (162)
 const MOCK_MAX_LIGHTS = Math.round(100 * (1 + Math.sqrt(5)) / 2);
@@ -4895,16 +5198,18 @@ function startMock() {
   mountMockRateBtn();
   emptyEl.style.display = 'none';
   setInterval(() => {
+    if (document.hidden) return; // nothing runs while the page is in the background
     const now = Date.now(); let changed = false;
     for (const ev of events) if (ev._dueAt && now >= ev._dueAt) { mockDeliver(ev, now); changed = true; }
     if (now >= mockNextSpawn) { events.push(...mockSend(0, 10e3 + Math.random() * 12e3)); mockNextSpawn = now + mockGap(); changed = true; }
     while (events.length > MOCK_MAX_LIGHTS) { const i = events.findIndex(e => !e._dueAt); if (i < 0) break; events.splice(i, 1); changed = true; }
-    if (changed) { events = events.slice(); wake(); if (cardEl.classList.contains('open')) renderCard(); }
+    if (changed) { events = events.slice(); pruneLightMemory(); nudge(); if (cardEl.classList.contains('open')) renderCard(); }
   }, 1000);
 }
 
 async function poll() {
   if (USE_MOCK) return; // sample lights are driven by startMock() instead
+  if (document.hidden) return; // no fetching in the background — catches up on return
   try {
     const res = await fetch(`${WORKER_BASE_URL}/gallery/events?limit=200`);
     if (!res.ok) {
@@ -4914,7 +5219,8 @@ async function poll() {
     }
     const data = await res.json();
     events = data.events || [];
-    wake();
+    pruneLightMemory();
+    nudge();
     if (cardEl.classList.contains('open')) renderCard();
     emptyEl.style.display = events.length === 0 ? 'flex' : 'none';
     statusEl.textContent = 'live';
@@ -4937,34 +5243,60 @@ let lastActivity = performance.now();
 let lastDrawAt = 0;
 let lastDrawErrorAt = 0;
 const IDLE_AFTER_MS = 1500, IDLE_DRAW_MS = 1000;
-const wake = () => { lastActivity = performance.now(); };
+const wake = () => { lastActivity = performance.now(); if (typeof barsKick === 'function') barsKick(false); }; // touches: let the bars catch up (e.g. a new selection) at their normal pace
+// new data (not a touch): redraw on the next frame, without switching to full frame rate
+let drawSoon = false;
+const nudge = () => { drawSoon = true; if (typeof barsKick === 'function') barsKick(); }; // the bars update on the same frame as the ticker
 ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'touchend',
  'mousedown', 'mousemove', 'wheel', 'keydown', 'visibilitychange']
   .forEach(t => document.addEventListener(t, wake, { capture: true, passive: true }));
 function isIdle(now) {
   return docked && !in3D && !transitioning && !twist && !swipe
+    && !projAnim
     && Math.abs(spinVelocity) <= 0.01
     && now - lastActivity > IDLE_AFTER_MS;
 }
 
+let lastTickAt = 0;
 function tick() {
-  if (!twist && !swipe && Math.abs(spinVelocity) > 0.01) {
-    rotationGamma += spinVelocity;
-    spinVelocity *= 0.976; // friction, decay rate reduced 2.5x from before — spins longer before settling
-  }
   const now = performance.now();
+  // momentum is time-based (velocity is in degrees per 60fps-frame), so the spin
+  // keeps an even speed even when a frame runs long, instead of stuttering
+  const steps = lastTickAt ? Math.min(4, (now - lastTickAt) / 16.667) : 1;
+  lastTickAt = now;
+  stepProjAnim(now);
+  if (!twist && !swipe && Math.abs(spinVelocity) > 0.01) {
+    rotationGamma += spinVelocity * steps;
+    spinVelocity *= Math.pow(0.976, steps); // friction, decay rate reduced 2.5x from before — spins longer before settling
+  }
   // quiet + nothing animating → ~1/sec; quiet but lights are animating (slinky
   // routes, pulsing rings) → ~30/sec; anything else (touch, spin, undocked, 3D…) → every frame
   const animating = events.some(ev => project(ev.sentGeo));
-  const gap = !isIdle(now) ? 0 : (animating ? 33 : IDLE_DRAW_MS);
+  const gap = !isIdle(now) ? 0 : ((animating || now < routeDrawUntil) ? 33 : IDLE_DRAW_MS); // a route drawing out is slow: 30 fps is plenty
   // a thrown error must never stop the loop — that would freeze the flat map
   // for good (it only redraws from here). Log it (at most once a second) and carry on.
-  if (now - lastDrawAt >= gap) {
-    lastDrawAt = now;
+  if (now - lastDrawAt >= gap || drawSoon) {
+    lastDrawAt = now; drawSoon = false;
     try { draw(); } catch (err) { if (now - lastDrawErrorAt > 1000) { lastDrawErrorAt = now; console.error('gallery: draw() failed —', err); } }
   }
+  if (document.hidden) { tickStopped = true; return; } // fully stop in the background (restarted on return)
   requestAnimationFrame(tick);
 }
+let tickStopped = false;
+// BACKGROUND: when the tab is hidden (switched away, phone locked) the page does
+// no work at all — no drawing, no mock lights, no polling, no route requests,
+// and the 3D map is frozen. On return everything picks up where it was.
+document.addEventListener('visibilitychange', () => {
+  const map = terrainMapInstance;
+  if (document.hidden) {
+    try { if (map) map.stop(); } catch (e) {}
+    return;
+  }
+  lastTickAt = 0; spinVelocity = 0; // no catch-up spin after being away
+  if (tickStopped) { tickStopped = false; requestAnimationFrame(tick); }
+  if (USE_MOCK) mockNextSpawn = Math.max(mockNextSpawn, Date.now() + 2000); else poll();
+  try { if (map) { map.triggerRepaint(); requestStreetRoutes(); } } catch (e) {}
+});
 
 (async function init() {
   window.addEventListener('resize', resize);
@@ -5031,6 +5363,478 @@ function mountSpotsBtn() {
   main.append(btn, panel);
 }
 mountSpotsBtn();
+
+// HIDE TOGGLES: one small round button tucks all the control buttons away
+(function setupTogglesBtn() {
+  const app = document.getElementById('app');
+  const btn = document.createElement('button'); btn.id = 'togglesBtn';
+  const apply = (hidden) => { app.classList.toggle('toggles-hidden', hidden); btn.textContent = hidden ? '◌' : '●'; btn.title = hidden ? 'show controls' : 'hide controls'; };
+  btn.addEventListener('click', (e) => { e.stopPropagation(); apply(!app.classList.contains('toggles-hidden')); });
+  apply(false); document.querySelector('main').appendChild(btn);
+})();
+
+// ============================================================
+// DATA BARS — three stacked segmented bars, the divider between page and
+// dashboard, live and smooth. Lime = in flight / sent, sage = received.
+//   1 · REACH: the 7 most recent arrivals, newest on the LEFT, each a sage segment
+//       whose width is how far it travelled, with a thin lime line through its middle
+//       that draws slowly across once the segment is in. A selected one shows its
+//       distance in small text above it.
+//   2 · TALLY: one equal cell per light — in-flight cells on the left (newest
+//       first), received on the right (latest arrival nearest the boundary). When a
+//       photo lands its cell turns sage and slides across the boundary.
+//   3 · LAST 24 HOURS: a timeline, now at the left edge, 24 h ago at the right.
+//       Each send is a lime tick at its time, each arrival a sage tick; they drift
+//       right as time passes. Arrivals bunch up at the devices' sync times.
+// Everything eases (grows in, shrinks out, slides, changes colour) and updates on
+// the same frame as the ticker; on first open the segments fill in one by one.
+// ============================================================
+const BARS_H = 4, BARS_GAP = 2, BARS_N = 3;  // each bar's height, gap between bars (px)
+const BARS_TICK_PX = 1.5;                  // width of a thin tick (reach in-flight, timeline marks) (px)
+const BARS_EASE_MS = 2200;                 // how long a change takes to settle (roughly) — slow and calm
+const BARS_INTRO_MS = 4000;                // first open: the segments fill in one by one over this long
+const TALLY_INTRO_MS = 2000;               // tally, first open: counting all the cells in takes this long — one swift sweep
+const TALLY_DELAY_MS = 1800;               // …starting this long after the other bars begin (the top bar is mostly in by then)
+const TALLY_POP_MS = 380;                  // tally, first open: how long each counted-in cell takes to pop up
+const BARS_INTRO_SEG_MS = 1100;            // first open: how long each single segment takes to unfold
+const BARS_INTRO_DELAY_MS = 1350;          // …starting this long after the first data arrives
+const TIMELINE_H = 12;                     // hours shown across one screen width on the timeline bar
+const TIMELINE_MAX_H = 24;                 // the whole timeline: 24 h = two screen widths, scroll for the older 12 h
+const BARS_PAD = 11;                       // room above the top bar for a selection outline + its distance labels
+const BARS_LABEL_H = 10;                   // room under the bars for the hour labels shown while scrolling
+const REACH_END_MARGIN = 7;                // left margin of all three bars, and the tally's right margin (px); the reach bar and timeline run off the right edge
+const REACH_RATIO = 7;                     // reach: the longest trip on the bar is drawn this many times wider than the shortest (self-adjusting log scale)
+const REACH_VISIBLE = 7;                   // reach: trips shown across one screen width (scroll for older ones)
+const REACH_N = 21;                         // reach: how many of the most recent arrivals it shows
+const REACH_INTRO_MS = 1300;               // reach: first open spreads out from the centre over this long (swifter than the other bars)
+const REACH_FILL_MS = 1000;                // reach: a new segment's colour opens from its centre over this long, once its space is made
+const REACH_LINE_MS = 2600;                // reach: how long the lime line takes to draw across a segment once it's in
+const SAGE = [182, 197, 155], LIME = [181, 251, 0], FAINT = [222, 196, 140];
+const rgbC = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const barsCv = document.createElement('canvas'); barsCv.id = 'dataBars';
+document.querySelector('main').appendChild(barsCv);
+const barsCtx = barsCv.getContext('2d');
+
+// sideways scrolling: the reach bar and the timeline scroll independently — whichever
+// one the finger lands on (upper part of the bars → reach, lower → timeline). Tally always fits.
+const scR = { s: 0, v: 0, max: 0, ret: 0 }, scL = { s: 0, v: 0, max: 0, ret: 0 };
+let barsDrag = null, barsScrolledAt = -1e9, barsLabelA = 0;
+const barsHit = document.createElement('div'); barsHit.id = 'barsHit';
+document.querySelector('main').appendChild(barsHit);
+const scrollerAt = (clientY) => { const r = barsHit.getBoundingClientRect(); return clientY < r.top + r.height * 0.5 ? scR : scL; };
+const clampSc = (sc, v) => Math.max(0, Math.min(sc.max, v));
+barsHit.addEventListener('pointerdown', (e) => { e.stopPropagation(); barsHit.setPointerCapture(e.pointerId); const sc = scrollerAt(e.clientY); sc.goal = null; barsDrag = { sc, x: e.clientX, t: performance.now(), x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0 }; sc.v = 0; sc.ret = 0; });
+barsHit.addEventListener('pointermove', (e) => {
+  if (!barsDrag) return;
+  const now = performance.now(), dx = e.clientX - barsDrag.x, sc = barsDrag.sc;
+  sc.v = sc.v * 0.6 + (-dx / Math.max(8, now - barsDrag.t)) * 16 * 0.4; // px per frame
+  barsDrag.x = e.clientX; barsDrag.t = now; barsDrag.moved = Math.max(barsDrag.moved, Math.abs(e.clientX - barsDrag.x0));
+  if (barsDrag.moved < 6) return; // could still be a tap
+  sc.s = clampSc(sc, sc.s - dx); barsScrolledAt = now; barsKick();
+});
+const endBarsDrag = (e) => {
+  if (!barsDrag) return;
+  const d = barsDrag, now = performance.now();
+  if (now - d.t > 100) d.sc.v = 0;
+  barsDrag = null;
+  if (e && e.type === 'pointerup' && d.moved < 6 && now - d.t0 < 500) { d.sc.v = 0; tapBars(e.clientX, e.clientY); } // a tap, not a scroll
+  barsKick();
+};
+barsHit.addEventListener('pointerup', endBarsDrag); barsHit.addEventListener('pointercancel', endBarsDrag);
+// TAP A SEGMENT: selects that light everywhere (route, icons, ticker, bars). Tap it again to let go.
+let barsHitRects = []; // [x0, x1, row, key] in canvas px, filled in each draw (row: 0 reach, 1 tally, 2 timeline)
+function tapBars(clientX, clientY) {
+  const r = barsCv.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top - BARS_PAD;
+  const rowMid = (i) => i * (BARS_H + BARS_GAP) + BARS_H / 2;
+  let row = 0, bd = Infinity;
+  for (let i = 0; i < BARS_N; i++) { const dd = Math.abs(y - rowMid(i)); if (dd < bd) { bd = dd; row = i; } }
+  let best = null, bx = 6; // forgiving: within 6px of a segment counts
+  for (const [x0, x1, rw, key] of barsHitRects) {
+    if (rw !== row) continue;
+    const dd = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
+    if (dd < bx) { bx = dd; best = key; }
+  }
+  if (best) selectLightByKey(best);
+}
+// open (undocked) map: glide so the light is in the middle, keeping the current zoom
+function panMapToLight(ll) {
+  if (!ll) return;
+  if (in3D && terrainMapInstance) { try { terrainMapInstance.easeTo({ center: ll, duration: 1100 }); } catch (e) {} return; }
+  const base = projection(ll); if (!base) return;
+  const k = transform.k, rad = rotationGamma * Math.PI / 180;
+  const dx = base[0] - discCenter.x, dy = base[1] - discCenter.y;
+  const rx = dx * Math.cos(rad) - dy * Math.sin(rad) + discCenter.x;
+  const ry = dx * Math.sin(rad) + dy * Math.cos(rad) + discCenter.y;
+  const rect = canvas.getBoundingClientRect();
+  const target = d3.zoomIdentity.translate(rect.width / 2 - k * rx, rect.height * 0.42 - k * ry).scale(k); // a little above centre, clear of the bars
+  d3.select(canvas).interrupt().transition().duration(1100).ease(d3.easeCubicInOut).call(zoomBehavior.transform, target);
+}
+function selectLightByKey(key) {
+  const ev = events.find(e => evKey(e) === key);
+  if (!ev) return;
+  if (docked) { // like tapping its ticker icon
+    const opening = tickerOpenKey !== key;
+    for (const rr of tickerListEl.children) rr.classList.toggle('open', opening && rr.dataset.key === key);
+    tickerOpenKey = opening ? key : null;
+    if (opening) centreProjectionOn(lightLonLat(ev, ev.downloadedAt ? 'received' : 'sent'));
+  } else { // like tapping it on the map — and the map glides over to it
+    if (selectedKey === key && cardEl.classList.contains('open')) closeCard();
+    else { openCard(ev, ev.downloadedAt ? 'received' : 'sent', 0, 0); panMapToLight(lightLonLat(ev, ev.downloadedAt ? 'received' : 'sent')); }
+  }
+  wake();
+}
+barsHit.addEventListener('wheel', (e) => { const sc = scrollerAt(e.clientY), d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; sc.s = clampSc(sc, sc.s + d); sc.ret = 0; barsScrolledAt = performance.now(); barsKick(); e.preventDefault(); }, { passive: false });
+barsHit.addEventListener('click', (e) => e.stopPropagation());
+const reachState = new Map(); // key -> { v, w, col, tcol, t, from, tick }
+const tallyState = new Map(); // key -> { p (eased slot), slot, s (eased size 0..1), alive, col, tcol, from }
+const lineState = new Map();  // tick key -> { a (eased 0..1), alive, t (ms), col }
+let barsLastT = 0, barsIntroAt = 0, barsIntroDone = false;
+const sentMsOf = (e) => toMs(e.sentAt || e.createdAt) || 0;
+
+function updateTargets(now) {
+  const evs = events.filter(e => e.sentGeo);
+  const miles = evs.map(e => e.downloadGeo && !isSelfSend(e) ? d3.geoDistance([e.sentGeo.lon, e.sentGeo.lat], [e.downloadGeo.lon, e.downloadGeo.lat]) * 3959 : null);
+  const live = new Set();
+  const order = evs.map((e, i) => i).sort((a, b) => sentMsOf(evs[b]) - sentMsOf(evs[a])); // newest first
+  // reach: the REACH_N most recent arrivals, newest on the left, width = distance
+  const recent = evs.map((e, i) => i).filter(i => miles[i] != null)
+    .sort((a, b) => (toMs(evs[b].downloadedAt) || 0) - (toMs(evs[a].downloadedAt) || 0)).slice(0, REACH_N);
+  const reachLive = new Set();
+  // SELF-ADJUSTING SCALE: widths are set from the trips actually on the bar. The shortest of
+  // them gets 1 part, the longest REACH_RATIO parts, and the rest fall in between on a log
+  // scale — so a bar of all short city hops still shows their differences, and a mix of
+  // hops and long hauls keeps the hops comfortably tappable.
+  const lm = recent.map(i => Math.log(Math.max(0.5, miles[i])));
+  const lmLo = Math.min(...lm), lmSpan = Math.max(...lm) - lmLo;
+  const scaleOf = (mi) => 100 * (1 + (REACH_RATIO - 1) * (lmSpan > 1e-6 ? (Math.log(Math.max(0.5, mi)) - lmLo) / lmSpan : 0.5));
+  recent.forEach((i, rank) => {
+    const e = evs[i], key = evKey(e), w = scaleOf(miles[i]);
+    reachLive.add(key); live.add(key);
+    let st = reachState.get(key);
+    if (!st) {
+      st = { key, v: barsIntroDone ? 0 : w, w, col: SAGE.slice(), tcol: SAGE, t: toMs(e.downloadedAt) || 0,
+             i0: barsIntroDone ? -1 : Math.min(1, Math.abs(rank - (Math.min(REACH_VISIBLE, recent.length) - 1) / 2) / Math.max(1, Math.min(REACH_VISIBLE, recent.length) / 2)) }; // first open: from the middle of the visible ones outward
+      // first its blank space opens (or, on first open, is already there), then its colour
+      // opens out from the centre, then its lime line draws out from the centre
+      st.fillAt = barsIntroDone ? now + BARS_EASE_MS * 0.35 : barsIntroAt + st.i0 * REACH_INTRO_MS;
+      st.lineAt = st.fillAt + REACH_FILL_MS * 0.9;
+      reachState.set(key, st);
+    }
+    st.w = w; st.mi = miles[i]; st.tick = false; // mi: the true distance (w has a small floor so it can still be seen)
+  });
+  for (const e of evs) live.add(evKey(e));
+  for (const [key, st] of reachState) if (!reachLive.has(key)) { if (st.w > 0) st.v0 = st.v; st.w = 0; } // v0: size when it started leaving
+
+  // tally: in flight (newest first) | received (latest arrival first, i.e. nearest the boundary)
+  const fl = evs.filter(e => !e.downloadedAt).sort((a, b) => sentMsOf(b) - sentMsOf(a));
+  const rc = evs.filter(e => e.downloadedAt).sort((a, b) => (toMs(b.downloadedAt) || 0) - (toMs(a.downloadedAt) || 0));
+  [...fl, ...rc].forEach((e, slot) => {
+    const key = evKey(e), tcol = e.downloadedAt ? SAGE : LIME;
+    let st = tallyState.get(key);
+    if (!st) { st = { key, p: slot, s: barsIntroDone ? 0 : 1, col: tcol.slice(), i0: barsIntroDone ? -1 : slot / Math.max(1, fl.length + rc.length) }; tallyState.set(key, st); }
+    st.slot = slot; st.tcol = tcol; st.alive = true;
+  });
+  for (const [key, st] of tallyState) if (!live.has(key)) st.alive = false;
+  // timeline ticks: sends (lime) and arrivals (sage) within the window
+  const nowMs = Date.now(), span = TIMELINE_H * 3600e3, maxSpan = TIMELINE_MAX_H * 3600e3, seen = new Set();
+  for (const e of evs) {
+    const k = evKey(e), sm = sentMsOf(e), rm = toMs(e.downloadedAt);
+    const marks = [[k + '|s', sm, LIME]];
+    if (rm) marks.push([k + '|r', rm, SAGE]);
+    for (const [mk, t, col] of marks) {
+      const age = nowMs - t;
+      if (!(age >= 0 && age <= maxSpan)) continue;
+      seen.add(mk);
+      let st = lineState.get(mk);
+      if (!st) { st = { a: barsIntroDone ? 0 : 1, col, i0: barsIntroDone ? -1 : Math.min(1, age / span) }; lineState.set(mk, st); }
+      st.t = t; st.alive = true;
+    }
+  }
+  for (const [mk, st] of lineState) if (!seen.has(mk)) st.alive = false;
+}
+
+// critically damped spring: starts from rest (a gentle, gathering start), glides in
+// without overshoot. Settles in about BARS_EASE_MS. Returns true while still moving.
+const BARS_W = 6.6 / (BARS_EASE_MS / 1000);
+function spr(o, key, target, dtS, eps) {
+  const x = o[key], v = o[key + 'V'] || 0;
+  const a = BARS_W * BARS_W * (target - x) - 2 * BARS_W * v;
+  const nv = v + a * dtS, nx = x + nv * dtS;
+  if (Math.abs(target - nx) < eps && Math.abs(nv) < eps * 4) { o[key] = target; o[key + 'V'] = 0; return false; }
+  o[key] = nx; o[key + 'V'] = nv; return true;
+}
+const mixCol = (m) => LIME.map((v, i) => v + (SAGE[i] - v) * m); // 0 = lime … 1 = sage
+let barsTrackA = 0, barsReturnV = 0, barsWaitFrom = 0, barsSmoothRun = 0, barsSelSig = '';
+// FIRST OPEN: everything is laid out in its final place straight away, and each segment
+// unfolds from its left edge in turn, left → right along the whole bar (its turn comes
+// at i0 × BARS_INTRO_MS; each takes BARS_INTRO_SEG_MS, easing in and out). Neighbours
+// never move during it, and the layout is already the final one, so nothing re-arranges
+// when it ends.
+function introGrow(st, now) {
+  if (barsIntroDone || st.i0 == null || st.i0 < 0) return 1;
+  const u = (now - barsIntroAt - st.i0 * BARS_INTRO_MS) / BARS_INTRO_SEG_MS;
+  if (u <= 0) return 0; if (u >= 1) return 1;
+  return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+}
+function drawBars(now) {
+  const r = barsCv.getBoundingClientRect(), W = Math.round(r.width), H = BARS_PAD + BARS_H * BARS_N + BARS_GAP * (BARS_N - 1) + BARS_LABEL_H;
+  if (!W) return false;
+  if (barsCv.width !== W * dpr || barsCv.height !== H * dpr) { barsCv.width = W * dpr; barsCv.height = H * dpr; }
+  const dt = barsLastT ? Math.min(100, now - barsLastT) : 16; barsLastT = now;
+  const dtS = dt / 1000;
+  // wait for data, then a beat — and for the page to have settled (a run of smooth frames),
+  // so the opening animation doesn't stutter while the map and everything else start up
+  if (!barsIntroAt) {
+    if (!events.length) return true;
+    if (!barsWaitFrom) barsWaitFrom = now;
+    const settled = barsSmoothRun >= 15 && now - barsWaitFrom >= BARS_INTRO_DELAY_MS;
+    if (!settled && now - barsWaitFrom < BARS_INTRO_DELAY_MS + 3000) return true;
+    barsIntroAt = now;
+  }
+  updateTargets(now);
+  if (!barsIntroDone && now >= barsIntroAt + BARS_INTRO_MS + BARS_INTRO_SEG_MS) barsIntroDone = true;
+  const c = barsCtx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); c.translate(0, BARS_PAD);
+  // the light selected on the map (docked: the one picked in the ticker; open map: the tapped light / group)
+  const selSet = new Set();
+  for (const e of events) if (docked ? evKey(e) === tickerOpenKey : isSelectedLight(e)) selSet.add(evKey(e));
+  // yellow outline around a segment. Where the segment runs under a margin, that end is
+  // left open (the outline is cut flush with the segment) rather than closing up early.
+  const outline = (x, y, w, a = 1) => {
+    if (a < 0.02) return;
+    const L = REACH_END_MARGIN, R = y === 0 ? W : W - REACH_END_MARGIN; // the top bar runs off the right edge (it scrolls)
+    const x0 = x - 1, x1 = x + w + 1, y0 = y - 1, y1 = y + BARS_H + 1;
+    const cutL = x < L - 0.25, cutR = x + w > R + 0.25;
+    const a0 = cutL ? L : x0, a1 = cutR ? R : x1;
+    if (a1 <= a0) return;
+    c.strokeStyle = `rgba(255,221,0,${0.95 * a})`; c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(a0, y0 + 0.5); c.lineTo(a1, y0 + 0.5); // top
+    c.moveTo(a0, y1 - 0.5); c.lineTo(a1, y1 - 0.5); // bottom
+    if (!cutL) { c.moveTo(x0 + 0.5, y0); c.lineTo(x0 + 0.5, y1); } // left end
+    if (!cutR) { c.moveTo(x1 - 0.5, y0); c.lineTo(x1 - 0.5, y1); } // right end
+    c.stroke();
+  };
+  const outlines = [];
+  barsHitRects = [];
+  let selReach = null, selLine = null; // where the highlighted light sits on the scrolling bars (content coords)
+  const reachLabels = []; // distance labels for the reach segments (where, how wide, how far, selected?)
+  let moving = !barsIntroDone; // keep drawing through the first unfolding
+  // labels (hours under the timeline, distances over the reach bar) show while scrolling
+  const scrolling = barsDrag || Math.abs(scR.v) > 0.2 || Math.abs(scL.v) > 0.2 || now - barsScrolledAt < 1400;
+  const la = barsLabelA + ((scrolling ? 1 : 0) - barsLabelA) * Math.min(1, dt / 220);
+  barsLabelA = Math.abs(la - (scrolling ? 1 : 0)) < 0.01 ? (scrolling ? 1 : 0) : la;
+  if (barsLabelA !== (scrolling ? 1 : 0) || scrolling) moving = true;
+  // once scrolling has stopped and the labels have faded, glide back to now (the live view)
+  // …except a bar holding the highlighted light stays put until it falls off that bar
+  const holdReach = [...reachState.values()].some(st => st.w > 0 && selSet.has(st.key));
+  const holdLine = [...lineState.entries()].some(([mk, st]) => st.alive && selSet.has(mk.slice(0, -2)));
+  for (const sc of [scR, scL]) {
+    if (sc.goal != null) { // gliding to show a newly highlighted segment
+      const o = { v: sc.s, vV: sc.ret };
+      const still = spr(o, 'v', sc.goal, dtS, 0.3);
+      sc.s = clampSc(sc, o.v); sc.ret = o.vV; moving = true;
+      if (!still) { sc.goal = null; sc.ret = 0; }
+      continue;
+    }
+    if ((sc === scR && holdReach) || (sc === scL && holdLine)) { sc.ret = 0; continue; }
+    if (!scrolling && barsLabelA === 0 && sc.s > 0.3) {
+      const o = { v: sc.s, vV: sc.ret };
+      spr(o, 'v', 0, dtS, 0.3);
+      sc.s = Math.max(0, o.v); sc.ret = o.vV; moving = true;
+      if (sc.s <= 0.3) { sc.s = 0; sc.ret = 0; }
+    } else if (scrolling) sc.ret = 0;
+  }
+  if (barsIntroDone && barsTrackA < 1) { barsTrackA = Math.min(1, barsTrackA + dt / 1500); moving = true; }
+  const track = (y, x1 = W, x0 = 0) => { if (barsTrackA > 0) { c.fillStyle = rgbC(FAINT, 0.5 * barsTrackA); c.fillRect(x0, y, x1 - x0, BARS_H); } };
+
+  // --- 1 · reach
+  const segs = [];
+  for (const [key, st] of reachState) {
+    if (st.cm == null) st.cm = st.tick ? 0 : 1;
+    const mv1 = spr(st, 'v', st.w, dtS, st.tick ? 0.005 : Math.max(0.3, (st.w || st.v) * 0.002));
+    const mv2 = spr(st, 'cm', st.tick ? 0 : 1, dtS, 0.004);
+    st.col = mixCol(st.cm);
+    if (st.w === 0 && st.v < (st.tick ? 0.02 : 0.5)) { reachState.delete(key); continue; }
+    if (mv1 || mv2) moving = true;
+    segs.push(st);
+  }
+  segs.sort((a, b) => b.t - a.t);
+  // Space is only ever made by a segment as it grows: everything below is measured
+  // from the CURRENT (eased) sizes, so neighbours slide over exactly as fast as the
+  // new colour fills in — no empty gap opens first. (During the first build-up the
+  // final layout is used instead, so the bar fills left → right without stretching.)
+  const all = [...reachState.values()];
+  const grown = (st) => (st.tick ? Math.min(1, st.v) : Math.min(1, st.v / Math.max(1, st.w || st.v))); // 0..1 how much of it is in
+  // space is only ever made by a segment as it grows: measured from the CURRENT sizes
+  const total = segs.reduce((a, st) => a + (st.tick ? 0 : st.v), 0) || 1;
+  const g = 2; // a clear gap between the trips
+  track(0, W, REACH_END_MARGIN);
+  const VW = W - REACH_END_MARGIN; // the visible stretch: from the left margin off the right edge (it scrolls, like the timeline)
+  const nEff = segs.reduce((a, st) => a + grown(st), 0);
+  const CW = VW * Math.max(1, nEff / REACH_VISIBLE); // REACH_VISIBLE trips per screen; older ones scroll in from the right
+  scR.max = CW - VW;
+  const offR = Math.min(scR.s, scR.max);
+  c.save(); c.beginPath(); c.rect(REACH_END_MARGIN, -BARS_PAD, VW, BARS_PAD + BARS_H + 1); c.clip(); // scrolls under its margins
+  const avail = CW - segs.reduce((a, st) => a + g * grown(st) + (st.tick ? BARS_TICK_PX * Math.min(1, st.v) : 0), 0) + g;
+  let x = REACH_END_MARGIN - offR; // inset from the left margin
+  for (const st of segs) {
+    const w = st.tick ? BARS_TICK_PX * Math.min(1, st.v) : (st.v / total) * avail;
+    // colour opens out from the centre of its (already made) space
+    const fu = st.fillAt == null ? 1 : (now - st.fillAt) / REACH_FILL_MS;
+    const fe = fu <= 0 ? 0 : fu >= 1 ? 1 : 1 - Math.pow(1 - fu, 3); // ease out: moves the moment it starts, no hesitation
+    if (fu < 1) moving = true;
+    const cxm = x + w / 2, wd = w * fe;
+    if (st.w > 0 && selSet.has(st.key)) selReach = { x: x + offR - REACH_END_MARGIN, w, vw: VW };
+    if (wd > 0.05 && x + w > 0 && x < W) {
+      c.fillStyle = rgbC(st.col); c.fillRect(cxm - wd / 2, 0, wd, BARS_H);
+      // the trip: a thin lime line through the middle, drawing slowly outward from the centre
+      const lu = (now - st.lineAt) / REACH_LINE_MS;
+      if (lu > 0) {
+        const le = lu >= 1 ? 1 : 1 - Math.pow(1 - lu, 3); // ease out: quick start, long gentle finish
+        if (lu < 1) moving = true;
+        const lh = 2 / dpr; // two screen pixels: between the hairline and the thicker stripe
+        const ll = wd * le;
+        c.fillStyle = rgbC(LIME, 0.95); c.fillRect(cxm - ll / 2, BARS_H / 2 - lh / 2, ll, lh);
+      } else moving = true;
+      if (st.w > 0) barsHitRects.push([Math.max(REACH_END_MARGIN, x), Math.min(W, x + w), 0, st.key]);
+      const isSel = selSet.has(st.key);
+      if (isSel) outlines.push([x, 0, w, st.w > 0 ? fe : Math.min(1, st.v / (st.v0 || st.v || 1))]); // fades as it vanishes
+      if (fe > 0.6 && st.w > 0 && cxm > REACH_END_MARGIN && cxm < W) reachLabels.push({ cx: cxm, w, mi: st.mi != null ? st.mi : st.w, sel: isSel });
+    }
+    x += w + g * grown(st);
+  }
+  c.restore();
+
+  // --- 2 · tally
+  const y2 = BARS_H + BARS_GAP;
+  const M = REACH_END_MARGIN, WT = W - 2 * M; // tally: inset by the same margin at both ends, like the reach bar
+  track(y2, W - M, M);
+  // step the springs first, then lay out from the current sizes (same rule as above)
+  for (const [key, st] of tallyState) {
+    const ts = st.alive ? 1 : 0, tm = st.tcol === SAGE ? 1 : 0;
+    if (st.cm == null) st.cm = tm;
+    const m1 = spr(st, 's', ts, dtS, 0.004), m2 = spr(st, 'p', st.slot, dtS, 0.004), m3 = spr(st, 'cm', tm, dtS, 0.004);
+    st.col = mixCol(st.cm);
+    if (!st.alive && st.s < 0.02) { tallyState.delete(key); continue; }
+    if (m1 || m2 || m3) moving = true;
+  }
+  const tl = [...tallyState.values()];
+  const nT = Math.max(0.5, tl.reduce((a, st) => a + st.s, 0));
+  const g2 = tl.length > 60 ? 1 / dpr : 1, slotW = (WT + g2) / nT; // each cell = slotW − gap
+  for (const st of tl) {
+    const cw = Math.max(0, slotW - g2) * st.s;
+    // first open: the cells are counted in one by one, left → right, starting slowly and
+    // speeding up like a tally being counted; each pops up from a line through its middle
+    let ch = BARS_H, ca = 1;
+    if (!barsIntroDone && st.i0 >= 0) {
+      const u = (now - (barsIntroAt + TALLY_DELAY_MS) - Math.sqrt(st.i0) * TALLY_INTRO_MS) / TALLY_POP_MS;
+      const e = u <= 0 ? 0 : u >= 1 ? 1 : 1 - Math.pow(1 - u, 3);
+      ch = BARS_H * e; ca = e;
+      if (e <= 0) continue;
+    }
+    // grows from its left edge, while the cells after it slide right on the same spring: no gap
+    if (cw > 0.05 && st.alive) barsHitRects.push([M + st.p * slotW, M + st.p * slotW + cw, 1, st.key]);
+    if (cw > 0.05) { c.fillStyle = rgbC(st.col, ca); c.fillRect(M + st.p * slotW, y2 + (BARS_H - ch) / 2, cw, ch); if (selSet.has(st.key)) outlines.push([M + st.p * slotW, y2, cw, st.alive ? ca : st.s * st.s]); }
+  }
+
+  for (const [ox, oy, ow, oa] of outlines) outline(ox, oy, ow, oa); // open-ended where a segment runs under a margin // on top, so neighbours never cover them
+  // distances, in the same small type as the hour labels, just above the reach bar:
+  // every segment's while scrolling (where it fits), and the selected one's always.
+  // Labels never touch: the selected one is placed first, then the rest left → right,
+  // and any that would collide with one already placed (3px apart) are left out.
+  c.font = '300 6px "SF Mono", Menlo, "Courier New", monospace'; c.textAlign = 'center'; c.textBaseline = 'bottom';
+  const placed = [];
+  const ordered = [...reachLabels].sort((a, b) => (b.sel - a.sel) || (a.cx - b.cx));
+  for (const lb of ordered) {
+    const a = lb.sel ? 1 : barsLabelA;
+    if (a < 0.01) continue;
+    const num = Math.max(1, Math.round(lb.mi)).toLocaleString('en-US');
+    let txt = num + ' mi', tw = c.measureText(txt).width;
+    if (tw > lb.w + 6 && !lb.sel) { txt = num; tw = c.measureText(txt).width; } // too narrow for "mi": just the number
+    if (!lb.sel && tw > lb.w + 6) continue;                                     // too narrow even for that
+    const cx = Math.max(REACH_END_MARGIN + tw / 2, Math.min(W - tw / 2, lb.cx));
+    const x0 = cx - tw / 2, x1 = cx + tw / 2;
+    if (placed.some(([p0, p1]) => x0 < p1 + 3 && x1 > p0 - 3)) continue;       // would touch another label
+    placed.push([x0, x1]);
+    c.fillStyle = `rgba(168,137,79,${a})`;
+    c.fillText(txt, cx, -2);
+  }
+  // --- 3 · last 24 hours
+  const y3 = (BARS_H + BARS_GAP) * 2;
+  const X0 = REACH_END_MARGIN; // starts at the same left margin, runs right off the edge (it scrolls)
+  track(y3, W, X0);
+  const pxPerMs = (W - X0 - BARS_TICK_PX) / (TIMELINE_H * 3600e3), nowMs3 = Date.now();
+  scL.max = (TIMELINE_MAX_H / TIMELINE_H - 1) * (W - X0 - BARS_TICK_PX); // always the full 24 h: two screen widths
+  const offL = Math.min(scL.s, scL.max);
+  for (const [mk, st] of lineState) {
+    const ta = st.alive ? 1 : 0;
+    const m4 = spr(st, 'a', ta, dtS, 0.004);
+    if (!st.alive && st.a < 0.02) { lineState.delete(mk); continue; }
+    if (m4) moving = true;
+    const tx = X0 + (nowMs3 - st.t) * pxPerMs - offL;
+    if (st.alive && selSet.has(mk.slice(0, -2)) && (!selLine || mk.endsWith('|r'))) selLine = { x: tx + offL - X0, vw: W - X0 };
+    if (tx < X0 - 0.5) continue; // scrolled past the left margin
+    if (tx < -BARS_TICK_PX || tx > W) continue;
+    const ig = introGrow(st, now); if (ig <= 0) continue;
+    const aa = st.a * ig;
+    if (st.alive) barsHitRects.push([tx - 1, tx + BARS_TICK_PX + 1, 2, mk.slice(0, -2)]);
+ // its light's key (mark key minus '|s' / '|r')
+    c.fillStyle = rgbC(st.col, aa); c.fillRect(tx, y3 + BARS_H * (1 - aa) / 2, BARS_TICK_PX, BARS_H * aa); // ticks grow from their middle
+    if (selSet.has(mk.slice(0, -2))) { // highlighted light: a teeny yellow dot just under its tick
+      c.fillStyle = `rgba(255,221,0,${0.95 * aa})`;
+      c.beginPath(); c.arc(tx + BARS_TICK_PX / 2, y3 + BARS_H + 2.2, 1, 0, Math.PI * 2); c.fill();
+    }
+  }
+
+  // a newly highlighted light that's scrolled out of view on a bar: glide that bar to show it
+  const selSig = [...selSet].sort().join(',');
+  if (selSig !== barsSelSig) {
+    barsSelSig = selSig;
+    const reveal = (sc, p, w = 2) => {
+      if (!p) return;
+      const pad = 16, cur = Math.min(sc.s, sc.max);
+      if (p.x < cur + pad || p.x + w > cur + p.vw - pad) { sc.goal = clampSc(sc, p.x + w / 2 - p.vw / 2); sc.ret = 0; moving = true; }
+    };
+    if (selSig) { reveal(scR, selReach, selReach && selReach.w); reveal(scL, selLine); }
+  }
+  // hour labels (24-hour clock, local time) under the timeline, only while scrolling
+  if (barsLabelA > 0.01) {
+    const yl = y3 + BARS_H + 2;
+    c.font = '300 7px "SF Mono", Menlo, "Courier New", monospace'; c.textAlign = 'center'; c.textBaseline = 'top';
+    const hour = 3600e3, first = Math.floor(nowMs3 / hour) * hour;
+    for (let t = first; nowMs3 - t <= TIMELINE_MAX_H * hour; t -= hour) {
+      const d = new Date(t), h = d.getHours();
+      const lx = X0 + (nowMs3 - t) * pxPerMs - offL + BARS_TICK_PX / 2;
+      if (lx < X0) continue;
+      if (lx < -20 || lx > W + 20) continue;
+      c.fillStyle = `rgba(168,137,79,${0.55 * barsLabelA})`; c.fillRect(Math.round(lx), y3 + BARS_H, 1 / dpr, 2); // a hairline mark every hour
+      if (h % 2 || lx < X0 + 10 || lx > W - 11) continue; // labels every 2 hours (none half cut off at the edges)
+      c.fillStyle = `rgba(168,137,79,${barsLabelA})`;
+      c.fillText(String(h).padStart(2, '0') + ':00', lx, yl);
+    }
+  }
+  return moving;
+}
+// redraw every frame (≤ 30 fps) while anything is easing; new data kicks it at once
+// (barsKick, from nudge) so it moves with the ticker; otherwise a check once a second
+// keeps the timeline drifting.
+let barsAnim = false;
+let barsDrawnAt = 0, barsForce = false;
+function barsKick(force = true) { if (force) barsForce = true; if (!barsAnim) { barsAnim = true; requestAnimationFrame(barsLoop); } }
+let barsPrevFrame = 0;
+function barsLoop(now) {
+  if (document.hidden) { barsAnim = false; barsLastT = 0; return; }
+  if (!barsIntroAt) { barsSmoothRun = barsPrevFrame && now - barsPrevFrame < 40 ? barsSmoothRun + 1 : 0; barsPrevFrame = now; } // frame pacing before the opening
+  if (now - barsDrawnAt < 32 && !barsForce) { requestAnimationFrame(barsLoop); return; }
+  barsForce = false;
+  barsDrawnAt = now;
+  let gliding = false;
+  for (const sc of [scR, scL]) if (!(barsDrag && barsDrag.sc === sc) && Math.abs(sc.v) > 0.2) { sc.s = clampSc(sc, sc.s + sc.v * 2); sc.v *= 0.9; gliding = true; } // fling glide (frames here are ~30 fps)
+  barsAnim = drawBars(now) || gliding;
+  if (barsAnim) requestAnimationFrame(barsLoop); else barsLastT = 0;
+}
+setInterval(() => { if (!document.hidden && !barsAnim) { barsAnim = true; requestAnimationFrame(barsLoop); } }, 1000);
+requestAnimationFrame(barsLoop);
 </script>
 </body>
 </html>

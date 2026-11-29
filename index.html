@@ -1320,6 +1320,18 @@ html, body { background-color: #fdd48d; background-image: none; }
 
 <script>
 const WORKER_BASE_URL = "https://candlelight.daniloinfinite.workers.dev";
+// CURATOR MODE (index.html?curator=1): the Gallery page loads this editor invisibly to dress each new
+// sample photo, and tools/curate-images.mjs drives it headlessly. In that mode the page never talks to
+// the worker (no status checks, no sends) and never writes to storage, so it can't touch your contacts
+// or settings. See curatorRender() at the end of this script.
+const CURATOR_MODE = new URLSearchParams(location.search).has('curator');
+if (CURATOR_MODE) {
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (u, o) => String((u && u.url) || u).startsWith(WORKER_BASE_URL)
+    ? Promise.resolve(new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    : realFetch(u, o);
+  Storage.prototype.setItem = function () {};
+}
 
 const layerTabs = document.getElementById('layerTabs');
 const fileInput = document.getElementById('fileInput');
@@ -6611,6 +6623,13 @@ async function buildChunkedPNG() {
 
 // the real gallery tag this ships with eventually — 'test-gallery' for now
 const GALLERY_UPLOAD_TAG = 'test-gallery';
+// a random id for this browser, made once and kept: the Gallery groups one sender's lights by it (no name, nothing personal)
+function senderDeviceId() {
+  let id = null;
+  try { id = localStorage.getItem('candlelightSenderId'); } catch {}
+  if (!id) { id = 's-' + (crypto.randomUUID ? crypto.randomUUID().slice(0, 12) : Math.random().toString(36).slice(2, 14)); try { localStorage.setItem('candlelightSenderId', id); } catch {} }
+  return id;
+}
 
 // send: a tap fills the whole arrow lime at once while the real send runs; once "sent" shows it holds a beat, then fades back.
 (function () {
@@ -6742,7 +6761,10 @@ sendBtn.onclick = async () => {
   sendBtn.disabled = true;
   try {
     const blob = await buildChunkedPNG();
-    const res = await fetch(`${WORKER_BASE_URL}/lamp/${target.id}/upload`, {
+    // Gallery toggle on: the worker keeps a public copy and links it to this delivery (one request does both)
+    const q = new URLSearchParams({ sender: senderDeviceId() });
+    if (shareToGallery) q.set('share', GALLERY_UPLOAD_TAG);
+    const res = await fetch(`${WORKER_BASE_URL}/lamp/${target.id}/upload?${q}`, {
       method: 'POST', headers: { 'Content-Type': 'image/png' }, body: blob
     });
     if (res.status === 409) {
@@ -6759,20 +6781,13 @@ sendBtn.onclick = async () => {
     }
     if (!res.ok) throw new Error('Upload failed');
 
-    // same composed blob, mirrored to the public gallery when the toggle
-    // is on — a failure here shouldn't read as the whole send having
+    // the gallery copy failing shouldn't read as the whole send having
     // failed, since it already reached the lamp either way
     let galleryNote = '';
     if (shareToGallery) {
-      try {
-        const gRes = await fetch(`${WORKER_BASE_URL}/gallery/${GALLERY_UPLOAD_TAG}/upload`, {
-          method: 'POST', headers: { 'Content-Type': 'image/png' }, body: blob
-        });
-        if (!gRes.ok) throw new Error('gallery upload failed');
-      } catch (err) {
-        console.warn('gallery mirror upload failed —', err.message);
-        galleryNote = ' (gallery share failed)';
-      }
+      let up = {};
+      try { up = await res.json(); } catch {}
+      if (up.galleryShared !== true) { console.warn('gallery copy failed', up); galleryNote = ' (gallery share failed)'; }
     }
 
     sendStatus.textContent = galleryNote ? `sent${galleryNote}` : 'sent ✓'; // just "sent" (plus the red note only if the gallery copy failed)
@@ -6936,6 +6951,58 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
   document.addEventListener('touchend', end, true);
   document.addEventListener('touchcancel', end, true);
 })();
+
+// ---------- curator mode API (see CURATOR_MODE at the top) ----------
+// A random look, the way a person might play with the editor:
+//   tone:    one of the tone-curve steps (vertical scrub), leaning to the soft end the editor starts on
+//   filter:  the colour filter: standard half the time, else red / green / blue
+//   pattern: the dither (floyd–steinberg mostly, atkinson often, ordered sometimes)
+//   sliders: every effect slider gets a roll. Most stay at 0 (each moves with chance SLIDER_ON, so a
+//            typical photo has two or three on, sometimes none), and the ones that move lean gentle:
+//            5 + 95 * u^SLIDER_CURVE, so about half land under 20 and only ~4 % go above 90.
+if (CURATOR_MODE) {
+  const LOOK_SLIDERS = ['gridSlider', 'hatchSlider', 'scanSlider', 'grainSlider', 'chromaSlider', 'reliefSlider', 'outlineSlider', 'dotStippleSlider',
+    'halationSlider', 'engraveSlider', 'tiltshiftSlider', 'wovenSlider', 'solarizeSlider', 'kuwaharaSlider', 'sliceSlider', 'pixelsortSlider',
+    'contourSlider', 'rimSlider', 'radialSlider', 'misregSlider', 'paperSlider', 'raysSlider', 'fogSlider', 'glossSlider'];
+  const SLIDER_ON = 0.1, SLIDER_CURVE = 2.8;
+  window.curatorPickLook = (plain) => {
+    if (plain) return { tone: 0, filter: 'standard', pattern: 'floyd', sliders: {} };
+    const r = Math.random(), pattern = r < 0.5 ? 'floyd' : r < 0.85 ? 'atkinson' : 'ordered';
+    const f = Math.random(), filter = f < 0.5 ? 'standard' : f < 0.67 ? 'red' : f < 0.84 ? 'green' : 'blue';
+    const tone = Math.min(STEPS.length - 1, Math.floor(STEPS.length * Math.random() ** 1.8));
+    const sliders = {};
+    for (const id of LOOK_SLIDERS) if (Math.random() < SLIDER_ON) sliders[id] = Math.round(5 + 95 * Math.random() ** SLIDER_CURVE);
+    return { tone, filter, pattern, sliders };
+  };
+  // applies a look to the photo that's loaded, through the same controls a person would use
+  window.curatorApplyLook = (look) => {
+    for (let i = 0; i < 3 && ditherPattern !== look.pattern; i++) patternBtn.click();
+    stepIndex = Math.max(0, Math.min(STEPS.length - 1, look.tone));
+    filterStepIndex = Math.max(0, FILTER_STEPS.findIndex(s => s.label === look.filter));
+    filterButtons.forEach(b => b.classList.toggle('active', b.dataset.filter === look.filter));
+    updateIndicators();
+    for (const [id, v] of Object.entries(look.sliders)) { const el = document.getElementById(id); if (!el) continue; el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }
+    render();
+  };
+  // one photo (a File / Blob) in, the lamp PNG out — exactly what pressing send would upload.
+  // Load this page fresh for each photo (the Gallery reloads its frame), so nothing carries over.
+  window.curatorRender = async (file, look) => {
+    look = look || window.curatorPickLook();
+    const f = file instanceof File ? file : new File([file], 'photo.jpg', { type: file.type || 'image/jpeg' });
+    const dt = new DataTransfer(); dt.items.add(f);
+    fileInput.files = dt.files;
+    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    const t0 = performance.now();
+    while (!(hasPhoto && liveCanvas._grayCache)) {
+      if (performance.now() - t0 > 15000) throw new Error('the editor never took the photo');
+      await new Promise(r => setTimeout(r, 50));
+    }
+    window.curatorApplyLook(look);
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); // let any slider redraw scheduled for the next frame run
+    render();
+    return { blob: await buildChunkedPNG(), look };
+  };
+}
 </script>
 
 <script>

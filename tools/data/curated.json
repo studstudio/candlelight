@@ -1,0 +1,756 @@
+[
+ {
+  "source": "File:04-09-12-Schaupflügen-Fahrenwalde-RalfR-IMG 1232.jpg",
+  "category": "Featured_pictures_of_people",
+  "file": "data/curated/04-09-12-Schaupfl_gen-Fahrenwalde-RalfR-IMG_1232.png",
+  "itemId": "1795916258671-434868de.png",
+  "title": "04-09-12-Schaupflügen-Fahrenwalde-RalfR-IMG 1232",
+  "artist": "Ralf Roletschek",
+  "license": "CC BY-SA 2.5",
+  "page": "https://commons.wikimedia.org/wiki/File:04-09-12-Schaupfl%C3%BCgen-Fahrenwalde-RalfR-IMG_1232.jpg",
+  "credit": "Ralf Roletschek · CC BY-SA 2.5 · Wikimedia Commons",
+  "look": {
+   "tone": 23,
+   "filter": "green",
+   "pattern": "floyd",
+   "sliders": {
+    "engraveSlider": 46,
+    "wovenSlider": 81,
+    "kuwaharaSlider": 19
+   }
+  }
+ },
+ {
+  "source": "File:Comet-Hale-Bopp-29-03-1997 hires adj.jpg",
+  "category": "Featured_pictures_of_astronomy",
+  "file": "data/curated/Comet-Hale-Bopp-29-03-1997_hires_adj.png",
+  "itemId": "1795916258940-132b4fd4.png",
+  "title": "Comet-Hale-Bopp-29-03-1997 hires adj",
+  "artist": "Philipp Salzgeber",
+  "license": "CC BY-SA 2.0 at",
+  "page": "https://commons.wikimedia.org/wiki/File:Comet-Hale-Bopp-29-03-1997_hires_adj.jpg",
+  "credit": "Philipp Salzgeber · CC BY-SA 2.0 at · Wikimedia Commons",
+  "look": {
+   "tone": 28,
+   "filter": "green",
+   "pattern": "atkinson",
+   "sliders": {
+    "gridSlider": 40,
+    "grainSlider": 6
+   }
+  }
+ },
+ {
+  "source": "File:Cellarius ptolemaic system.jpg",
+  "category": "Featured_pictures_of_astronomy",
+  "file": "data/curated/Cellarius_ptolemaic_system.png",
+  "itemId": "1795916259200-dd6ed8a4.png",
+  "title": "Cellarius ptolemaic system",
+  "artist": "Jan van Loon",
+  "license": "Public domain",
+  "page": "https://commons.wikimedia.org/wiki/File:Cellarius_ptolemaic_system.jpg",
+  "credit": "Jan van Loon · Public domain · Wikimedia Commons",
+  "look": {
+   "tone": 6,
+   "filter": "standard",
+   "pattern": "atkinson",
+   "sliders": {}
+  }
+ },
+ {
+  "source": "File:STS-116 spacewalk 1.jpg",
+  "category": "Featured_pictures_of_people",
+  "file": "data/curated/STS-116_spacewalk_1.png",
+  "itemId": "1795916259385-df97c98c.png",
+  "title": "STS-116 spacewalk 1",
+  "artist": "NASA",
+  "license": "Public domain",
+  "page": "https://commons.wikimedia.org/wiki/File:STS-116_spacewalk_1.jpg",
+  "credit": "NASA · Public domain · Wikimedia Commons",
+  "look": {
+   "tone": 12,
+   "filter": "blue",
+   "pattern": "atkinson",
+   "sliders": {
+    "scanSlider": 8,
+    "chromaSlider": 39,
+    "sliceSlider": 10
+   }
+  }
+ },
+ {
+  "source": "File:Sparkler.JPG",
+  "category": "Featured_pictures_of_objects",
+  "file": "data/curated/Sparkler.png",
+  "itemId": "1795916259638-83d73fc9.png",
+  "title": "Sparkler",
+  "artist": "Gabriel Pollard",
+  "license": "CC BY-SA 2.5",
+  "page": "https://commons.wikimedia.org/wiki/File:Sparkler.JPG",
+  "credit": "Gabriel Pollard · CC BY-SA 2.5 · Wikimedia Commons",
+  "look": {
+   "tone": 0,
+   "filter": "standard",
+   "pattern": "atkinson",
+   "sliders": {
+    "scanSlider": 7,
+    "wovenSlider": 57,
+    "sliceSlider": 79,
+    "misregSlider": 13
+   }
+  }
+ },
+ {
+  "source": "File:AchenseeWinter01.JPG",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/AchenseeWinter01.png",
+  "itemId": "1795916259844-0ad045ad.png",
+  "title": "AchenseeWinter01",
+  "artist": "friedrich",
+  "license": "CC BY-SA 2.5",
+  "page": "https://commons.wikimedia.org/wiki/File:AchenseeWinter01.JPG",
+  "credit": "friedrich · CC BY-SA 2.5 · Wikimedia Commons",
+  "look": {
+   "tone": 13,
+   "filter": "standard",
+   "pattern": "floyd",
+   "sliders": {
+    "outlineSlider": 5,
+    "contourSlider": 12,
+    "glossSlider": 12
+   }
+  }
+ },
+ {
+  "source": "File:CANADAMIKE.jpg",
+  "category": "Featured_pictures_of_people",
+  "file": "data/curated/CANADAMIKE.png",
+  "itemId": "1795916260055-739c78b2.png",
+  "title": "CANADAMIKE",
+  "artist": "Leroy Allen Skalstad",
+  "license": "Public domain",
+  "page": "https://commons.wikimedia.org/wiki/File:CANADAMIKE.jpg",
+  "credit": "Leroy Allen Skalstad · Public domain · Wikimedia Commons",
+  "look": {
+   "tone": 18,
+   "filter": "standard",
+   "pattern": "atkinson",
+   "sliders": {
+    "dotStippleSlider": 39,
+    "engraveSlider": 6,
+    "sliceSlider": 16
+   }
+  }
+ },
+ {
+  "source": "File:Brazil Belém Las Docas 02.jpg",
+  "category": "Featured_pictures_of_architecture",
+  "file": "data/curated/Brazil_Bel_m_Las_Docas_02.png",
+  "itemId": "1795916260274-a956af65.png",
+  "title": "Brazil Belém Las Docas 02",
+  "artist": "Cayambe",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Brazil_Bel%C3%A9m_Las_Docas_02.jpg",
+  "credit": "Cayambe · CC BY-SA 3.0 · Wikimedia Commons",
+  "look": {
+   "tone": 23,
+   "filter": "red",
+   "pattern": "floyd",
+   "sliders": {
+    "chromaSlider": 18,
+    "kuwaharaSlider": 19,
+    "pixelsortSlider": 54
+   }
+  }
+ },
+ {
+  "source": "File:Antwerp Central Station full size.jpg",
+  "category": "Featured_pictures_of_architecture",
+  "file": "data/curated/Antwerp_Central_Station_full_size.png",
+  "itemId": "1795916260483-15e2749d.png",
+  "title": "Antwerp Central Station full size",
+  "artist": "Laurent-Jonathan Meyvaert",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Antwerp_Central_Station_full_size.jpg",
+  "credit": "Laurent-Jonathan Meyvaert · CC BY-SA 3.0 · Wikimedia Commons",
+  "look": {
+   "tone": 1,
+   "filter": "standard",
+   "pattern": "atkinson",
+   "sliders": {
+    "fogSlider": 33
+   }
+  }
+ },
+ {
+  "source": "File:Match and match labels, 100 years ago.jpg",
+  "category": "Featured_pictures_of_objects",
+  "file": "data/curated/Match_and_match_labels_100_years_ago.png",
+  "itemId": "1795916260738-94ff71db.png",
+  "title": "Match and match labels, 100 years ago",
+  "artist": "Takkk",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Match_and_match_labels,_100_years_ago.jpg",
+  "credit": "Takkk · CC BY-SA 3.0 · Wikimedia Commons",
+  "look": {
+   "tone": 2,
+   "filter": "red",
+   "pattern": "atkinson",
+   "sliders": {
+    "outlineSlider": 76,
+    "contourSlider": 7
+   }
+  }
+ },
+ {
+  "source": "File:Venice Carnival - Masked Lovers (2010).jpg",
+  "category": "Featured_pictures_of_people",
+  "file": "data/curated/Venice_Carnival_-_Masked_Lovers_2010_.png",
+  "itemId": "1795916260966-e07d5029.png",
+  "title": "Venice Carnival - Masked Lovers (2010)",
+  "artist": "Frank Kovalchek from Anchorage, Alaska, USA",
+  "license": "CC BY 2.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Venice_Carnival_-_Masked_Lovers_(2010).jpg",
+  "credit": "Frank Kovalchek from Anchorage, Alaska, USA · CC BY 2.0 · Wikimedia Commons",
+  "look": {
+   "tone": 16,
+   "filter": "blue",
+   "pattern": "atkinson",
+   "sliders": {
+    "scanSlider": 6,
+    "rimSlider": 9
+   }
+  }
+ },
+ {
+  "source": "File:L'Umbracle, Valencia, Spain - Jan 2007.jpg",
+  "category": "Featured_pictures_of_architecture",
+  "file": "data/curated/L_Umbracle_Valencia_Spain_-_Jan_2007.png",
+  "itemId": "1795916261160-e713e560.png",
+  "title": "L'Umbracle, Valencia, Spain - Jan 2007",
+  "artist": "Diliff",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:L%27Umbracle,_Valencia,_Spain_-_Jan_2007.jpg",
+  "credit": "Diliff · CC BY-SA 3.0 · Wikimedia Commons",
+  "look": {
+   "tone": 9,
+   "filter": "standard",
+   "pattern": "atkinson",
+   "sliders": {
+    "paperSlider": 45
+   }
+  }
+ },
+ {
+  "source": "File:Patio de los Arrayanes detail Alhambra Granada Spain.jpg",
+  "category": "Featured_pictures_of_architecture",
+  "file": "data/curated/Patio_de_los_Arrayanes_detail_Alhambra_Granada_Spain.png",
+  "itemId": "1795916261368-6ec2e260.png",
+  "title": "Patio de los Arrayanes detail Alhambra Granada Spain",
+  "artist": "Jebulon",
+  "license": "CC0",
+  "page": "https://commons.wikimedia.org/wiki/File:Patio_de_los_Arrayanes_detail_Alhambra_Granada_Spain.jpg",
+  "credit": "Jebulon · CC0 · Wikimedia Commons",
+  "look": {
+   "tone": 15,
+   "filter": "red",
+   "pattern": "floyd",
+   "sliders": {
+    "gridSlider": 5,
+    "dotStippleSlider": 37,
+    "engraveSlider": 7
+   }
+  }
+ },
+ {
+  "source": "File:Pavillon Cour des Lions Alhambra Granada Spain.jpg",
+  "category": "Featured_pictures_of_architecture",
+  "file": "data/curated/Pavillon_Cour_des_Lions_Alhambra_Granada_Spain.png",
+  "itemId": "1795916261569-7110f549.png",
+  "title": "Pavillon Cour des Lions Alhambra Granada Spain",
+  "artist": "Jebulon",
+  "license": "CC0",
+  "page": "https://commons.wikimedia.org/wiki/File:Pavillon_Cour_des_Lions_Alhambra_Granada_Spain.jpg",
+  "credit": "Jebulon · CC0 · Wikimedia Commons",
+  "look": {
+   "tone": 28,
+   "filter": "blue",
+   "pattern": "floyd",
+   "sliders": {
+    "halationSlider": 54
+   }
+  }
+ },
+ {
+  "source": "File:Tuscan Landscape 6.JPG",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Tuscan_Landscape_6.png",
+  "itemId": "1795916261789-d5726017.png",
+  "title": "Tuscan Landscape 6",
+  "artist": "Martin Falbisoner",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Tuscan_Landscape_6.JPG",
+  "credit": "Martin Falbisoner · CC BY-SA 3.0 · Wikimedia Commons",
+  "look": {
+   "tone": 0,
+   "filter": "standard",
+   "pattern": "floyd",
+   "sliders": {
+    "grainSlider": 11,
+    "contourSlider": 42,
+    "rimSlider": 5,
+    "raysSlider": 5
+   }
+  }
+ },
+ {
+  "source": "File:Amboy (California, USA) -- 2012 -- 4.jpg",
+  "category": "Featured_pictures_of_architecture",
+  "file": "data/curated/Amboy_California_USA_--_2012_--_4.png",
+  "itemId": "1795916262018-4e3cbb88.png",
+  "title": "Amboy (California, USA) -- 2012 -- 4",
+  "artist": "Dietmar Rabich",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Amboy_(California,_USA)_--_2012_--_4.jpg",
+  "credit": "Dietmar Rabich · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 0,
+   "filter": "red",
+   "pattern": "atkinson",
+   "sliders": {
+    "outlineSlider": 65
+   }
+  }
+ },
+ {
+  "source": "File:Dülmen, Umland, Sonnenaufgang -- 2012 -- 8084.jpg",
+  "category": "Featured_pictures_of_birds",
+  "file": "data/curated/D_lmen_Umland_Sonnenaufgang_--_2012_--_8084.png",
+  "itemId": "1795916262275-dc7af352.png",
+  "title": "Dülmen, Umland, Sonnenaufgang -- 2012 -- 8084",
+  "artist": "Dietmar Rabich",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:D%C3%BClmen,_Umland,_Sonnenaufgang_--_2012_--_8084.jpg",
+  "credit": "Dietmar Rabich · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 6,
+   "filter": "blue",
+   "pattern": "atkinson",
+   "sliders": {
+    "radialSlider": 54,
+    "raysSlider": 45
+   }
+  }
+ },
+ {
+  "source": "File:Mitterbach Gemeindealpe Panorama West 01.JPG",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Mitterbach_Gemeindealpe_Panorama_West_01.png",
+  "itemId": "1795916262470-89a68cef.png",
+  "title": "Mitterbach Gemeindealpe Panorama West 01",
+  "artist": "Uoaei1",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Mitterbach_Gemeindealpe_Panorama_West_01.JPG",
+  "credit": "Uoaei1 · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 0,
+   "filter": "standard",
+   "pattern": "atkinson",
+   "sliders": {
+    "halationSlider": 8,
+    "engraveSlider": 16,
+    "tiltshiftSlider": 60,
+    "sliceSlider": 31
+   }
+  }
+ },
+ {
+  "source": "File:Guaratiba morning.jpg",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Guaratiba_morning.png",
+  "itemId": "1795916262693-f6b8e9e8.png",
+  "title": "Guaratiba morning",
+  "artist": "Jonathan Wilkins and edited by Poco a poco",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Guaratiba_morning.jpg",
+  "credit": "Jonathan Wilkins and edited by Poco a poco · CC BY-SA 3.0 · Wikimedia Commons",
+  "look": {
+   "tone": 13,
+   "filter": "standard",
+   "pattern": "atkinson",
+   "sliders": {
+    "contourSlider": 58
+   }
+  }
+ },
+ {
+  "source": "File:Berdorf (LU), Hohllay -- 2015 -- 6097-101.jpg",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Berdorf_LU_Hohllay_--_2015_--_6097-101.png",
+  "itemId": "1795916262917-18f93dd1.png",
+  "title": "Berdorf (LU), Hohllay -- 2015 -- 6097-101",
+  "artist": "Dietmar Rabich",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Berdorf_(LU),_Hohllay_--_2015_--_6097-101.jpg",
+  "credit": "Dietmar Rabich · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 0,
+   "filter": "standard",
+   "pattern": "floyd",
+   "sliders": {
+    "gridSlider": 28,
+    "solarizeSlider": 10
+   }
+  }
+ },
+ {
+  "source": "File:Lençóis de Areia.JPG",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Len_is_de_Areia.png",
+  "itemId": "1795916263116-7346e247.png",
+  "title": "Lençóis de Areia",
+  "artist": "Jardelsliumba",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Len%C3%A7%C3%B3is_de_Areia.JPG",
+  "credit": "Jardelsliumba · CC BY-SA 3.0 · Wikimedia Commons",
+  "look": {
+   "tone": 17,
+   "filter": "standard",
+   "pattern": "ordered",
+   "sliders": {
+    "engraveSlider": 22,
+    "kuwaharaSlider": 71
+   }
+  }
+ },
+ {
+  "source": "File:Swedish landscape near Mjölby (by Pudelek) 02.jpg",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Swedish_landscape_near_Mj_lby_by_Pudelek_02.png",
+  "itemId": "1795916263333-301eb086.png",
+  "title": "Swedish landscape near Mjölby (by Pudelek) 02",
+  "artist": "Pudelek",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Swedish_landscape_near_Mj%C3%B6lby_(by_Pudelek)_02.jpg",
+  "credit": "Pudelek · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 0,
+   "filter": "standard",
+   "pattern": "atkinson",
+   "sliders": {
+    "reliefSlider": 58,
+    "dotStippleSlider": 74,
+    "halationSlider": 79,
+    "glossSlider": 20
+   }
+  }
+ },
+ {
+  "source": "File:Sankt Georgen am Laengsee Taggenbrunn 11 Burgruine mit Weinberg 18072015 5993 b&w alt.jpg",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Sankt_Georgen_am_Laengsee_Taggenbrunn_11_Burgruine_mit_Weinberg_18072015_5993_b_.png",
+  "itemId": "1795916263573-e50e0066.png",
+  "title": "Sankt Georgen am Laengsee Taggenbrunn 11 Burgruine mit Weinberg 18072015 5993 b&w alt",
+  "artist": "User:Johann Jaritz converted to black & white by User:Colin. Contrast and exposu",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Sankt_Georgen_am_Laengsee_Taggenbrunn_11_Burgruine_mit_Weinberg_18072015_5993_b%26w_alt.jpg",
+  "credit": "User:Johann Jaritz converted to black & white by User:Colin. Contrast and exposu · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 13,
+   "filter": "red",
+   "pattern": "floyd",
+   "sliders": {
+    "gridSlider": 28
+   }
+  }
+ },
+ {
+  "source": "File:Skjálfandafljót at Route 1.jpg",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Skj_lfandaflj_t_at_Route_1.png",
+  "itemId": "1795916263771-4c249c7a.png",
+  "title": "Skjálfandafljót at Route 1",
+  "artist": "Villy Fink Isaksen",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Skj%C3%A1lfandaflj%C3%B3t_at_Route_1.jpg",
+  "credit": "Villy Fink Isaksen · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 29,
+   "filter": "red",
+   "pattern": "floyd",
+   "sliders": {
+    "grainSlider": 8,
+    "solarizeSlider": 8,
+    "sliceSlider": 24
+   }
+  }
+ },
+ {
+  "source": "File:Odles da Seceda da duman tl nibl Gherdëina.jpg",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Odles_da_Seceda_da_duman_tl_nibl_Gherd_ina.png",
+  "itemId": "1795916263962-83ec698d.png",
+  "title": "Odles da Seceda da duman tl nibl Gherdëina",
+  "artist": "This Photo was taken by Wolfgang Moroder. Feel free to use my photos, but please",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Odles_da_Seceda_da_duman_tl_nibl_Gherd%C3%ABina.jpg",
+  "credit": "This Photo was taken by Wolfgang Moroder. Feel free to use my photos, but please · CC BY-SA 3.0 · Wikimedia Commons",
+  "look": {
+   "tone": 33,
+   "filter": "blue",
+   "pattern": "floyd",
+   "sliders": {
+    "hatchSlider": 19,
+    "scanSlider": 5,
+    "chromaSlider": 55,
+    "rimSlider": 71
+   }
+  }
+ },
+ {
+  "source": "File:Dülmen, Kirchspiel, Oedlerteich -- 2016 -- 1949.jpg",
+  "category": "Featured_pictures_of_plants",
+  "file": "data/curated/D_lmen_Kirchspiel_Oedlerteich_--_2016_--_1949.png",
+  "itemId": "1795916264255-27cceb66.png",
+  "title": "Dülmen, Kirchspiel, Oedlerteich -- 2016 -- 1949",
+  "artist": "Dietmar Rabich",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:D%C3%BClmen,_Kirchspiel,_Oedlerteich_--_2016_--_1949.jpg",
+  "credit": "Dietmar Rabich · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 11,
+   "filter": "green",
+   "pattern": "atkinson",
+   "sliders": {
+    "wovenSlider": 74
+   }
+  }
+ },
+ {
+  "source": "File:Túnel natural, Hartelholz, Múnich, Alemania, 2016-04-03, DD 05.JPG",
+  "category": "Featured_pictures_of_plants",
+  "file": "data/curated/T_nel_natural_Hartelholz_M_nich_Alemania_2016-04-03_DD_05.png",
+  "itemId": "1795916264453-4e10c7b9.png",
+  "title": "Túnel natural, Hartelholz, Múnich, Alemania, 2016-04-03, DD 05",
+  "artist": "Diego Delso",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:T%C3%BAnel_natural,_Hartelholz,_M%C3%BAnich,_Alemania,_2016-04-03,_DD_05.JPG",
+  "credit": "Diego Delso · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 13,
+   "filter": "blue",
+   "pattern": "floyd",
+   "sliders": {
+    "tiltshiftSlider": 84,
+    "wovenSlider": 6,
+    "kuwaharaSlider": 8
+   }
+  }
+ },
+ {
+  "source": "File:Paisajes cerca de Calama, Chile, 2016-02-01, DD 84.JPG",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Paisajes_cerca_de_Calama_Chile_2016-02-01_DD_84.png",
+  "itemId": "1795916264658-9590b898.png",
+  "title": "Paisajes cerca de Calama, Chile, 2016-02-01, DD 84",
+  "artist": "Diego Delso",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Paisajes_cerca_de_Calama,_Chile,_2016-02-01,_DD_84.JPG",
+  "credit": "Diego Delso · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 23,
+   "filter": "green",
+   "pattern": "atkinson",
+   "sliders": {
+    "halationSlider": 62,
+    "solarizeSlider": 18,
+    "kuwaharaSlider": 17,
+    "raysSlider": 21,
+    "glossSlider": 30
+   }
+  }
+ },
+ {
+  "source": "File:Mallnitz Seebachtal 01.jpg",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Mallnitz_Seebachtal_01.png",
+  "itemId": "1795916264855-50884874.png",
+  "title": "Mallnitz Seebachtal 01",
+  "artist": "Uoaei1",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Mallnitz_Seebachtal_01.jpg",
+  "credit": "Uoaei1 · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 31,
+   "filter": "red",
+   "pattern": "floyd",
+   "sliders": {
+    "reliefSlider": 6,
+    "rimSlider": 13,
+    "misregSlider": 6,
+    "fogSlider": 66
+   }
+  }
+ },
+ {
+  "source": "File:Bruggetje in fietspad naar Langweerderwielen. Locatie, Langweerderwielen (Langwarder Wielen) en omgeving 02.jpg",
+  "category": "Featured_pictures_of_plants",
+  "file": "data/curated/Bruggetje_in_fietspad_naar_Langweerderwielen._Locatie_Langweerderwielen_Langward.png",
+  "itemId": "1795916265085-2d767f54.png",
+  "title": "Bruggetje in fietspad naar Langweerderwielen. Locatie, Langweerderwielen (Langwarder Wielen) en omge",
+  "artist": "Dominicus Johannes Bergsma",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Bruggetje_in_fietspad_naar_Langweerderwielen._Locatie,_Langweerderwielen_(Langwarder_Wielen)_en_omgeving_02.jpg",
+  "credit": "Dominicus Johannes Bergsma · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 18,
+   "filter": "standard",
+   "pattern": "atkinson",
+   "sliders": {
+    "dotStippleSlider": 77,
+    "raysSlider": 60
+   }
+  }
+ },
+ {
+  "source": "File:Wandeling over het Hulshorsterzand 018.jpg",
+  "category": "Featured_pictures_of_plants",
+  "file": "data/curated/Wandeling_over_het_Hulshorsterzand_018.png",
+  "itemId": "1795916265291-7a32757e.png",
+  "title": "Wandeling over het Hulshorsterzand 018",
+  "artist": "Agnes Monkelbaan",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Wandeling_over_het_Hulshorsterzand_018.jpg",
+  "credit": "Agnes Monkelbaan · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 3,
+   "filter": "green",
+   "pattern": "floyd",
+   "sliders": {
+    "fogSlider": 58
+   }
+  }
+ },
+ {
+  "source": "File:Mallnitz Stappitzer See Ost 05.jpg",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Mallnitz_Stappitzer_See_Ost_05.png",
+  "itemId": "1795916265517-ced2d1d9.png",
+  "title": "Mallnitz Stappitzer See Ost 05",
+  "artist": "Uoaei1",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Mallnitz_Stappitzer_See_Ost_05.jpg",
+  "credit": "Uoaei1 · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 3,
+   "filter": "red",
+   "pattern": "floyd",
+   "sliders": {
+    "outlineSlider": 5,
+    "glossSlider": 8
+   }
+  }
+ },
+ {
+  "source": "File:Santorin (GR), Exomytis, Vlychada Beach -- 2017 -- 2999 (bw).jpg",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Santorin_GR_Exomytis_Vlychada_Beach_--_2017_--_2999_bw_.png",
+  "itemId": "1795916265693-834216ce.png",
+  "title": "Santorin (GR), Exomytis, Vlychada Beach -- 2017 -- 2999 (bw)",
+  "artist": "Dietmar Rabich",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Santorin_(GR),_Exomytis,_Vlychada_Beach_--_2017_--_2999_(bw).jpg",
+  "credit": "Dietmar Rabich · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 1,
+   "filter": "standard",
+   "pattern": "ordered",
+   "sliders": {
+    "scanSlider": 22,
+    "solarizeSlider": 92,
+    "radialSlider": 17,
+    "raysSlider": 85,
+    "glossSlider": 49
+   }
+  }
+ },
+ {
+  "source": "File:Water reflection of a river bank in Laos.jpg",
+  "category": "Featured_pictures_of_landscapes",
+  "file": "data/curated/Water_reflection_of_a_river_bank_in_Laos.png",
+  "itemId": "1795916265878-1031be9c.png",
+  "title": "Water reflection of a river bank in Laos",
+  "artist": "Basile Morin",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Water_reflection_of_a_river_bank_in_Laos.jpg",
+  "credit": "Basile Morin · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 12,
+   "filter": "standard",
+   "pattern": "floyd",
+   "sliders": {
+    "scanSlider": 19
+   }
+  }
+ },
+ {
+  "source": "File:Ganzenveer bedekt met dauw. (d.j.b.) 02.jpg",
+  "category": "Featured_pictures_of_birds",
+  "file": "data/curated/Ganzenveer_bedekt_met_dauw._d.j.b._02.png",
+  "itemId": "1795916266070-46e4ea6f.png",
+  "title": "Ganzenveer bedekt met dauw. (d.j.b.) 02",
+  "artist": "Dominicus Johannes Bergsma",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Ganzenveer_bedekt_met_dauw._(d.j.b.)_02.jpg",
+  "credit": "Dominicus Johannes Bergsma · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 1,
+   "filter": "red",
+   "pattern": "floyd",
+   "sliders": {
+    "kuwaharaSlider": 24
+   }
+  }
+ },
+ {
+  "source": "File:Ganado, Imehejek, Sudán del Sur, 2024-01-21, DD 10.jpg",
+  "category": "Featured_pictures_of_mammals",
+  "file": "data/curated/Ganado_Imehejek_Sud_n_del_Sur_2024-01-21_DD_10.png",
+  "itemId": "1795916266262-9efa2023.png",
+  "title": "Ganado, Imehejek, Sudán del Sur, 2024-01-21, DD 10",
+  "artist": "Diego Delso",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Ganado,_Imehejek,_Sud%C3%A1n_del_Sur,_2024-01-21,_DD_10.jpg",
+  "credit": "Diego Delso · CC BY-SA 4.0 · Wikimedia Commons",
+  "look": {
+   "tone": 2,
+   "filter": "green",
+   "pattern": "floyd",
+   "sliders": {
+    "outlineSlider": 18,
+    "radialSlider": 6
+   }
+  }
+ },
+ {
+  "source": "File:Erfurt - Thüringer Zoopark - Rhea americana 01.jpg",
+  "category": "Featured_pictures_of_birds",
+  "file": "data/curated/Erfurt_-_Th_ringer_Zoopark_-_Rhea_americana_01.png",
+  "itemId": "1795916266518-59a1cd8f.png",
+  "title": "Erfurt - Thüringer Zoopark - Rhea americana 01",
+  "artist": "H. Zell",
+  "license": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Erfurt_-_Th%C3%BCringer_Zoopark_-_Rhea_americana_01.jpg",
+  "credit": "H. Zell · CC BY-SA 3.0 · Wikimedia Commons",
+  "look": {
+   "tone": 28,
+   "filter": "standard",
+   "pattern": "atkinson",
+   "sliders": {
+    "wovenSlider": 36,
+    "sliceSlider": 7,
+    "pixelsortSlider": 9
+   }
+  }
+ }
+]

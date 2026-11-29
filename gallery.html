@@ -246,8 +246,11 @@
   /* grouped card (tap on a sender's circle when it went to several places):
      the photo + a strip of that sender's other photos, and one row per destination */
   #ecMedia { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; pointer-events: none; }
-  #ecThumbs { display: flex; flex-wrap: wrap; gap: 2px; max-width: 128px; }
+  #ecThumbs { display: flex; flex-wrap: wrap; gap: 2px; max-width: var(--card-w, 128px); }
   #ecThumbs:empty { display: none; }
+  /* who took the photo (curated Commons pictures keep their author + licence) */
+  #ecCredit { max-width: var(--card-w, 128px); font-size: 7px; line-height: 1.3; color: var(--cream-dim); text-align: right; background: var(--panel); border-radius: 2px; padding: 1px 4px; box-sizing: border-box; overflow-wrap: anywhere; }
+  #ecCredit:empty { display: none; }
   #ecThumbs img { display: block; width: 22px; height: 16.5px; object-fit: cover; image-rendering: pixelated; opacity: 0.7; }
   #ecThumbs img.portrait { width: 16.5px; height: 22px; }
   #ecThumbs img.cur { opacity: 1; outline: 1px solid var(--lightgreen); outline-offset: -1px; }
@@ -259,7 +262,7 @@
   #eventCard.grouped #ecDestList { display: flex; }
   #eventCard.grouped #ecRecvGroup > .ecRoute, #eventCard.grouped #ecMeta { display: none; }
   #ecDestList .dt { color: var(--cream-dim); }
-  #routeStyleBtn, #mockRateBtn, #spotsBtn {
+  #routeStyleBtn, #mockRateBtn, #spotsBtn, #cardSizeBtn {
     position: absolute; left: 12px; bottom: 32px; z-index: 5; padding: 6px 10px;
     background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px;
     font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace;
@@ -269,8 +272,10 @@
   #mockRateBtn { bottom: 64px; }
   /* test spots: above the new-light button, list opens upward */
   #spotsBtn { bottom: 96px; }
+  /* card photo size (dev aid): above test spots */
+  #cardSizeBtn { bottom: 128px; }
   #spotsPanel {
-    position: absolute; left: 12px; bottom: 128px; z-index: 6; display: none; flex-direction: column;
+    position: absolute; left: 12px; bottom: 160px; z-index: 6; display: none; flex-direction: column;
     max-height: 55vh; overflow-y: auto; touch-action: pan-y; min-width: 190px;
     background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 0;
     font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; font-weight: 300; font-size: 11px;
@@ -349,7 +354,7 @@
     border: 0; border-radius: 50%; background: rgba(29,22,16,0.55); color: var(--cream); font-size: 12px; line-height: 26px;
     text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   #app.toggles-hidden #togglesBtn { background: rgba(29,22,16,0.12); color: rgba(74,58,34,0.45); }
-  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn,
+  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn,
   #app.toggles-hidden #spotsPanel, #app.toggles-hidden #layerToggles { display: none !important; }
 </style>
 </head>
@@ -384,6 +389,7 @@
       <div id="ecMedia">
         <div id="ecImgWrap"><img id="ecImg" alt=""><span id="ecNoImg">no image</span><canvas id="ecShow" width="128" height="96"></canvas></div>
         <div id="ecThumbs"></div>
+        <div id="ecCredit"></div>
       </div>
       <div id="ecBody">
         <div class="ecGroup" id="ecSentGroup">
@@ -481,6 +487,12 @@ const DEBUG_DISABLE_ANTARCTIC = false;
 
 const WORKER_BASE_URL = "https://candlelight.daniloinfinite.workers.dev"; // keep in sync with index.html
 const POLL_MS = 8000;
+// FREE-TIER GUARD: live polling (?live) only runs while someone is actually looking: never in a
+// background tab, and it pauses after POLL_IDLE_MS with no touch / mouse / key on a page left open.
+// The first touch after that refreshes at once and polling carries on. (Mock mode makes one
+// /gallery/mock-kit request per page load, plus each photo once when a card shows it.)
+const POLL_IDLE_MS = 3 * 60e3;
+let pollPausedIdle = false;
 // Stadia Maps tiles (used for the Stamen Toner labels overlay below) require
 // auth for anything not served from localhost/127.0.0.1 — this site is
 // served from a workers.dev domain, so unauthenticated requests 401 and the
@@ -1172,7 +1184,10 @@ function draw() {
 // field name — see the helpers right below, they're the only place to fix):
 //   id?, sentGeo {lat, lon, city?, region?, country?}, sentAt?,
 //   downloadGeo {…same…} | null, downloadedAt | null, deliveryMs?,
-//   imageUrl? (https or data:image)
+//   imageUrl? (https or data:image), senderId?, imageId?, credit?
+// The worker's /gallery/events now sends senderId / imageId / imageUrl for
+// sends shared to the gallery (and for seeded sample lights), plus credit
+// ("author · licence · Wikimedia Commons") on curated photos.
 // ============================================================
 const LIGHT_GREEN = '#b5fb00', LIGHT_GREEN_RGB = '181,251,0';
 const SELECTED_ROUTE_COLOR = 'rgba(255,221,0,0.95)'; // the tapped light's route (2D + 3D): warm yellow
@@ -1181,7 +1196,7 @@ const evKey = (ev) => ev.id != null ? String(ev.id) : `${ev.sentAt || ev.created
 const evSentMs = (ev) => toMs(ev.sentAt ?? ev.createdAt ?? ev.timestamp);
 const evImageUrl = (ev) => {
   const u = ev.imageUrl || ev.thumbUrl || ev.image;
-  return (typeof u === 'string' && (u.startsWith('https://') || u.startsWith('data:image/'))) ? u : null;
+  return (typeof u === 'string' && (u.startsWith('https://') || u.startsWith('data:image/') || u.startsWith('blob:'))) ? u : null; // blob: = a photo curated live in this page
 };
 let selectedKey = null;
 // SENDER GROUPS: every light from the same sender in the same city shares ONE
@@ -4638,9 +4653,9 @@ function renderThumbs(list, cur) {
   const MAX = 10; let i = 0;
   for (const [k, u] of seen) {
     if (i++ >= MAX) { const m = document.createElement('span'); m.className = 'more'; m.textContent = '+' + (seen.size - MAX); box.appendChild(m); break; }
-    const im = document.createElement('img'); im.src = u; im.alt = '';
+    const im = document.createElement('img'); if (u.startsWith('https://')) im.crossOrigin = 'anonymous'; im.src = u; im.alt = ''; // same CORS mode as the main photo, so the two share one cached copy
     if (k === evImageKey(cur)) im.classList.add('cur');
-    im.onload = () => { if (im.naturalHeight > im.naturalWidth) im.classList.add('portrait'); };
+    im.onload = () => { if (im.naturalHeight > im.naturalWidth) im.classList.add('portrait'); if (im.naturalWidth > 100) im.style.imageRendering = 'auto'; }; // full-size lamp photos: smooth, or the tiny thumb is just static
     const th = document.createElement('span'); th.className = 'th'; th.dataset.imageKey = k;
     th.appendChild(im); box.appendChild(th);
   }
@@ -4686,10 +4701,12 @@ function renderCard() {
   const img = document.getElementById('ecImg'), noImg = document.getElementById('ecNoImg');
   const url = evImageUrl(ev);
   if (url) {
-    if (img.dataset.src !== url) { img.dataset.src = url; img.src = url; }
+    // worker photos load CORS-clean (it allows any origin), so the reveal can read their pixels for its grey haze
+    if (img.dataset.src !== url) { img.dataset.src = url; if (url.startsWith('https://')) img.crossOrigin = 'anonymous'; else img.removeAttribute('crossorigin'); img.src = url; }
     img.style.display = 'block'; noImg.style.display = 'none';
     img.onerror = () => { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = 'image unavailable'; };
   } else { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = 'no image'; img.dataset.src = ''; }
+  document.getElementById('ecCredit').textContent = url && ev.credit ? 'photo: ' + ev.credit : '';
   document.getElementById('ecFrom').textContent = placeName(ev.sentGeo);
   const grouped = !!selectedGroup;
   cardEl.classList.toggle('grouped', grouped);
@@ -4780,23 +4797,47 @@ function positionCard() {
 // Drawn on a canvas (repaints reliably on iOS). Tune the two numbers to taste.
 const REVEAL_DELAY = 0, REVEAL_MS = 1250;
 const recvGroup = document.getElementById('ecRecvGroup'), imgWrap = document.getElementById('ecImgWrap'), imgEl = document.getElementById('ecImg'), showCv = document.getElementById('ecShow'), showCtx = showCv.getContext('2d');
-// photos are 4:3 landscape (400x300) or 3:4 portrait (300x400); the box is 128x96 or 96x128 CSS px and resizes
-// itself to match each photo once it has loaded
-let VW = 128, VH = 96;
+// photos are 4:3 landscape (400x300) or 3:4 portrait (300x400); the box resizes itself to match each photo
+// once it has loaded. Two sizes (the card-size button, remembered between visits):
+//   128x96: the original card. A lamp photo is ~3x bigger, so it's shown as a re-dithered card-sized copy
+//   200x150: on a 2x phone screen that's 400x300 real pixels, so the lamp photo shows 1:1, exactly the dither
+//            the lamp gets (the canvas is drawn at device pixels; on a 1x screen it's re-dithered at 200x150)
+const CARD_SIZES = { '128x96': [128, 96], '200x150': [200, 150] };
+let cardSize = (() => { let v = null; try { v = localStorage.getItem('cardSize'); } catch (e) {} return CARD_SIZES[v] ? v : '128x96'; })();
+let VW = 128, VH = 96, cardCssW = 0, cardCssH = 0; // VW/VH: the canvas's own pixels; cardCss*: its size on the page
 const mk = () => document.createElement('canvas');
 const grayCv = mk(), halfCv = mk(), qCv = mk(), midCv = mk();
 let grayFor = '', revealRaf = 0;
-function sizeReveal(w, h) {
-  VW = w; VH = h; imgWrap.style.width = w + 'px'; imgWrap.style.height = h + 'px';
+function sizeReveal(cssW, cssH) {
+  const k = cssW >= 200 || cssH >= 200 ? Math.min(2, Math.max(1, Math.round(window.devicePixelRatio || 1))) : 1;
+  const w = cssW * k, h = cssH * k;
+  cardCssW = cssW; cardCssH = cssH;
+  VW = w; VH = h; imgWrap.style.width = cssW + 'px'; imgWrap.style.height = cssH + 'px';
+  cardEl.style.setProperty('--card-w', Math.max(cssW, 128) + 'px');
   showCv.width = w; showCv.height = h; grayCv.width = w; grayCv.height = h;
   halfCv.width = midCv.width = w / 2; halfCv.height = midCv.height = h / 2; qCv.width = w / 4; qCv.height = h / 4; grayFor = '';
 }
 function fitImgBox() {
-  if (!(imgEl.complete && imgEl.naturalWidth)) return;
-  const w = imgEl.naturalWidth >= imgEl.naturalHeight ? 128 : 96, h = w === 128 ? 96 : 128;
-  if (w !== VW || h !== VH) sizeReveal(w, h);
+  const [L, S] = CARD_SIZES[cardSize], land = !(imgEl.complete && imgEl.naturalWidth) || imgEl.naturalWidth >= imgEl.naturalHeight;
+  const w = land ? L : S, h = land ? S : L;
+  if (w !== cardCssW || h !== cardCssH) sizeReveal(w, h);
 }
-imgEl.addEventListener('load', fitImgBox); sizeReveal(128, 96);
+imgEl.addEventListener('load', fitImgBox); fitImgBox();
+// TEMPORARY dev aid: switch the card photo between the two sizes
+(function () {
+  const btn = document.createElement('button');
+  btn.id = 'cardSizeBtn';
+  const label = () => { btn.textContent = 'card: ' + cardSize + ' ▸'; };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const keys = Object.keys(CARD_SIZES);
+    cardSize = keys[(keys.indexOf(cardSize) + 1) % keys.length];
+    try { localStorage.setItem('cardSize', cardSize); } catch (err) {}
+    fitImgBox(); label(); wake();
+    if (selectedKey && cardEl.classList.contains('open')) { lastCardPos = ''; if (cardAnchor) cardAnchor.side = null; positionCard(); startReveal(); }
+  });
+  label(); document.querySelector('main').appendChild(btn);
+})();
 const coverRect = () => { const iw = imgEl.naturalWidth, ih = imgEl.naturalHeight, sc = Math.max(VW / iw, VH / ih), sw = VW / sc, sh = VH / sc; return [(iw - sw) / 2, (ih - sh) / 2, sw, sh]; };
 function buildGray() { // area-average the photo down 4x (two exact 2:1 halvings), then smooth it back up
   const [sx, sy, sw, sh] = coverRect(), h = halfCv.getContext('2d'), q = qCv.getContext('2d'), m = midCv.getContext('2d'), g = grayCv.getContext('2d');
@@ -4812,6 +4853,39 @@ function buildGray() { // area-average the photo down 4x (two exact 2:1 halvings
   } catch (e) { /* cross-origin photo: pixels unreadable, so keep the plain grey layer */ }
   grayFor = imgEl.src;
 }
+// Real lamp photos are 400x300, about 3x the card: drawn straight in, their dither aliases into static.
+// So each gets a card-sized copy, made once: area-averaged down to the card (the dither melts back into
+// its tones), then dithered again at the card's own pixel size (Atkinson, like the painted samples):
+// the same crisp black & white look, just smaller. Card-sized pictures are drawn as they are.
+const cardCv = mk(); let cardFor = '';
+function cardImage() {
+  const iw = imgEl.naturalWidth, ih = imgEl.naturalHeight;
+  if (iw <= VW * 1.25 && ih <= VH * 1.25) return null;
+  if (cardFor === imgEl.src + '|' + VW) return cardCv;
+  let [x, y, w, h] = coverRect(), src = imgEl;
+  while (w / 2 >= VW) { // exact halvings first (each one a true 2x2 average), then the last small step
+    const c = mk(); c.width = Math.round(w / 2); c.height = Math.round(h / 2);
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(src, x, y, w, h, 0, 0, c.width, c.height); src = c; x = 0; y = 0; w = c.width; h = c.height;
+  }
+  cardCv.width = VW; cardCv.height = VH;
+  const g = cardCv.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(src, x, y, w, h, 0, 0, VW, VH);
+  try {
+    const im = g.getImageData(0, 0, VW, VH), d = im.data, lum = new Float32Array(VW * VH);
+    for (let i = 0; i < VW * VH; i++) lum[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+    const spread = [[1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [0, 2]];
+    for (let yy = 0; yy < VH; yy++) for (let xx = 0; xx < VW; xx++) {
+      const i = yy * VW + xx, old = lum[i], nv = old < 128 ? 0 : 255, err = (old - nv) / 8;
+      lum[i] = nv;
+      for (const [dx, dy] of spread) { const nx = xx + dx, ny = yy + dy; if (nx >= 0 && nx < VW && ny < VH) lum[ny * VW + nx] += err; }
+    }
+    for (let i = 0; i < VW * VH; i++) { const v = lum[i] > 127 ? 246 : 16; d[i * 4] = v; d[i * 4 + 1] = v; d[i * 4 + 2] = v - (v > 100 ? 4 : 0); d[i * 4 + 3] = 255; }
+    g.putImageData(im, 0, 0);
+  } catch (e) { /* cross-origin photo: pixels unreadable, so the smooth grey copy stands in */ }
+  cardFor = imgEl.src + '|' + VW;
+  return cardCv;
+}
 const ease01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 function drawReveal(t) { // t: 0 → 1
   showCtx.globalAlpha = 1; showCtx.clearRect(0, 0, VW, VH);
@@ -4822,7 +4896,9 @@ function drawReveal(t) { // t: 0 → 1
   const sharp = ease01((t - 0.3) / 0.7); // grey tone fades up first; the real photo resolves out of it
   const [sx, sy, sw, sh] = coverRect();
   showCtx.imageSmoothingEnabled = true; showCtx.globalAlpha = a; showCtx.drawImage(grayCv, 0, 0);
-  showCtx.imageSmoothingEnabled = false; showCtx.globalAlpha = a * sharp; showCtx.drawImage(imgEl, sx, sy, sw, sh, 0, 0, VW, VH);
+  const card = cardImage();
+  showCtx.imageSmoothingEnabled = false; showCtx.globalAlpha = a * sharp;
+  if (card) showCtx.drawImage(card, 0, 0); else showCtx.drawImage(imgEl, sx, sy, sw, sh, 0, 0, VW, VH);
   // the picture comes in as a soft wavefront travelling away from the text: downward if the photo sits below
   // the text, upward if it sits above (the front is wide and feathered, and has passed everything by ~90 %)
   const up = !!(cardAnchor && cardAnchor.imgAbove), FW = 0.6, c = ease01(t / 0.9) * (1 + FW), wave = showCtx.createLinearGradient(0, 0, 0, VH);
@@ -5009,8 +5085,10 @@ canvas.addEventListener('mouseleave', () => { tooltipEl.style.display = 'none'; 
 // SAMPLE LIGHTS (placeholder until the worker is hooked up): a little
 // simulation that keeps the map alive — lights get "sent", pulse in flight
 // for a few seconds, then land somewhere else and draw their route; the
-// oldest drop off. Photos are procedurally generated landscapes. This is ON
-// by default; add ?live=1 to the URL to use the worker's real events instead.
+// oldest drop off. Photos and places come from the worker (see loadMockKit
+// below), with painted landscapes and a built-in city list as the fallback.
+// This is ON by default; add ?live=1 to the URL to use the worker's real
+// events instead (fill those with tools/seed-gallery.mjs).
 // ============================================================
 const USE_MOCK = !new URLSearchParams(location.search).has('live');
 const MOCK_CITIES = [
@@ -5106,23 +5184,171 @@ function mockPhoto(seed) {
   return cv.toDataURL('image/png');
 }
 let mockSeq = 0;
-const mockGeo = (c) => ({ city: c[0], region: c[1], country: c[2], lat: c[3], lon: c[4] });
-const mockPick = (not) => { let c; do { c = MOCK_CITIES[Math.random() * MOCK_CITIES.length | 0]; } while (c === not); return c; };
-// sample senders, each with a home city, so the same person sends again and
-// again from the same place (that's what makes sender groups show up)
+// REAL PHOTOS AND PLACES for the sample lights, from the worker's /gallery/mock-kit:
+//   photos: Wikimedia Commons pictures run through index.html's own editor (tools/curate-images.mjs),
+//           each with its credit line, which the card prints under the photo
+//   places: the geo pool (tools/build-geo-pool.mjs): random real IP addresses geolocated into the
+//           same fields Cloudflare gives the worker for a real send (city, region, country, lat/lon of
+//           the city, timezone), weighted by how many addresses landed there. So sample lights sit
+//           exactly where real lamps would show up, small towns included.
+// If the worker can't be reached, the built-in city list and the painted landscapes stand in.
+let mockPlaces = MOCK_CITIES.map(c => ({ city: c[0], region: c[1], country: c[2], lat: c[3], lon: c[4], n: 1 }));
+let mockPlacesN = mockPlaces.length, mockFromPool = false;
+let mockPhotos = null, mockDeck = [];
+async function loadMockKit() {
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
+    const res = await fetch(`${WORKER_BASE_URL}/gallery/mock-kit`, { signal: ctl.signal });
+    clearTimeout(t);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const kit = await res.json();
+    const geos = (kit.geos || []).filter(g => g && g.city && Number.isFinite(g.lat) && Number.isFinite(g.lon));
+    if (geos.length >= 20) { mockPlaces = geos; mockPlacesN = geos.reduce((n, g) => n + (g.n || 1), 0); mockFromPool = true; }
+    const photos = (kit.images || []).filter(im => evImageUrl(im));
+    if (photos.length) mockPhotos = photos;
+    console.log(`gallery: sample lights use ${mockFromPool ? geos.length + ' real places' : 'the built-in cities'} and ${mockPhotos ? photos.length + ' curated photos' : 'painted photos'}`);
+  } catch (e) { console.warn('gallery: sample kit unavailable, using the built-in cities and painted photos —', e.message); }
+}
+const mockGeo = (p) => { const g = { city: p.city, region: p.region, country: p.country, lat: p.lat, lon: p.lon }; if (p.timezone) g.timezone = p.timezone; if (p.postalCode) g.postalCode = p.postalCode; return g; };
+function mockWeighted(list, total) { let r = Math.random() * total; for (const g of list) { r -= g.n || 1; if (r <= 0) return g; } return list[list.length - 1]; }
+const mockPick = (not) => { let c, tries = 0; do { c = mockWeighted(mockPlaces, mockPlacesN); } while (c === not && ++tries < 30); return c; };
+const mockMiles = (a, b) => d3.geoDistance([a.lon, a.lat], [b.lon, b.lat]) * 3959;
+// the next photo: the curated set dealt like a shuffled deck (no repeats until all have been used), else a painted one
 let mockImageSeq = 0;
-const MOCK_SENDERS = Array.from({ length: 40 }, (_, i) => ({ id: 'sender-' + (i + 1), home: mockPick(), lastImage: null }));
+function mockNextPhoto() {
+  const live = takeLivePhoto();
+  if (live) return live;
+  if (mockPhotos) {
+    if (!mockDeck.length) { mockDeck = mockPhotos.slice(); for (let i = mockDeck.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [mockDeck[i], mockDeck[j]] = [mockDeck[j], mockDeck[i]]; } }
+    const p = mockDeck.pop();
+    return { imageId: p.itemId, imageUrl: p.imageUrl, credit: p.credit || null };
+  }
+  const imageId = 'img-' + (++mockImageSeq);
+  return { imageId, imageUrl: mockPhoto(mockImageSeq), credit: null };
+}
+// ============================================================
+// LIVE CURATION: every NEW sample light gets a photo nobody has seen before — a random, freely
+// licensed Wikimedia Commons featured picture, dressed in index.html's own editor with a random
+// look (tone curve, colour filter, dither, a few gentle sliders). The editor runs invisibly in a
+// frame (index.html?curator=1: it never calls the worker or writes storage), reloaded fresh for
+// each photo. A couple are kept ready ahead of time so a send never waits. Costs the worker
+// nothing: Commons and this browser do all the work, and only while the page is open and in front.
+// Needs the page served over http (GitHub Pages, a local server): opened as a file, the frame
+// can't be reached, and the worker's curated set / painted photos stand in. ?nolive turns it off.
+// ============================================================
+const LIVE_CURATION = !new URLSearchParams(location.search).has('nolive');
+const LIVE_READY = 2; // photos kept ready ahead of the next send
+const COMMONS_CATEGORIES = [['Featured_pictures_of_landscapes', 4], ['Featured_pictures_of_architecture', 1.5], ['Featured_pictures_of_people', 1.2],
+  ['Featured_pictures_of_mammals', 1], ['Featured_pictures_of_birds', 1], ['Featured_pictures_of_plants', 1], ['Featured_pictures_of_objects', 0.8], ['Featured_pictures_of_astronomy', 0.5]];
+const COMMONS_FREE = /^(public domain|pd\b|cc0|cc by(-sa)? ?\d|cc-by(-sa)?-\d)/i;
+const COMMONS_BLOCK = /x-?ray|radiograph|polydactyl|surgery|surgical|autopsy|corpse|cadaver|dead|wound|lesion|disease|tumou?r|skull|skeleton|execution|war\b|weapon|gun|rifle|nude|naked|slaughter|flood|disaster|stranded|carcass|injur|victim|refugee|funeral/i;
+const livePhotos = [], liveUsed = new Set(), liveUrls = new Set();
+let liveBroken = !LIVE_CURATION, liveFilling = false, liveFails = 0, liveFrame = null, commonsLists = null;
+const commonsApi = async (params) => {
+  const u = new URL('https://commons.wikimedia.org/w/api.php');
+  for (const [k, v] of Object.entries({ format: 'json', formatversion: '2', origin: '*', ...params })) u.searchParams.set(k, v);
+  const res = await fetch(u); if (!res.ok) throw new Error('commons ' + res.status); return res.json();
+};
+const stripTags = (h) => { const d = document.createElement('div'); d.innerHTML = String(h || ''); return (d.textContent || '').replace(/\s+/g, ' ').trim(); };
+async function commonsTitles() { // every file in the categories, fetched once per visit (kept for the tab's session)
+  if (commonsLists) return commonsLists;
+  try { const c = JSON.parse(sessionStorage.getItem('commonsLists') || 'null'); if (c && c.length) return (commonsLists = c); } catch (e) {}
+  const lists = [];
+  for (const [cat, w] of COMMONS_CATEGORIES) {
+    const d = await commonsApi({ action: 'query', list: 'categorymembers', cmtitle: 'Category:' + cat, cmtype: 'file', cmlimit: '500' });
+    lists.push({ w, titles: (d.query?.categorymembers || []).map(m => m.title).filter(t => /\.(jpe?g|png)$/i.test(t) && !COMMONS_BLOCK.test(t)) });
+  }
+  commonsLists = lists.filter(l => l.titles.length);
+  try { sessionStorage.setItem('commonsLists', JSON.stringify(commonsLists)); } catch (e) {}
+  return commonsLists;
+}
+async function randomCommonsPhoto() { // a free-licence picture not used yet in this visit: { blob, credit, title }
+  const lists = await commonsTitles(), totalW = lists.reduce((n, l) => n + l.w, 0);
+  for (let tries = 0; tries < 8; tries++) {
+    let r = Math.random() * totalW, list = lists[0];
+    for (const l of lists) { r -= l.w; if (r <= 0) { list = l; break; } }
+    const title = list.titles[Math.random() * list.titles.length | 0];
+    if (liveUsed.has(title)) continue;
+    liveUsed.add(title);
+    const d = await commonsApi({ action: 'query', prop: 'imageinfo', titles: title, iiprop: 'url|size|extmetadata', iiurlwidth: '800' });
+    const ii = d.query?.pages?.[0]?.imageinfo?.[0]; if (!ii) continue;
+    const m = ii.extmetadata || {}, license = stripTags(m.LicenseShortName?.value), ratio = ii.width / ii.height;
+    if (!COMMONS_FREE.test(license) || ratio > 2.1 || ratio < 0.66) continue;
+    const name = stripTags(m.ObjectName?.value) || title.replace(/^File:|\.[a-z]+$/gi, '');
+    if (COMMONS_BLOCK.test(name)) continue;
+    const res = await fetch(ii.thumburl || ii.url); if (!res.ok) continue;
+    const artist = (stripTags(m.Artist?.value) || 'unknown').slice(0, 80);
+    return { blob: await res.blob(), credit: `${artist} · ${license} · Wikimedia Commons`.slice(0, 150), title: name };
+  }
+  throw new Error('no usable picture after 8 tries');
+}
+function freshEditor() { // (re)loads the invisible editor frame and resolves once curatorRender is ready
+  return new Promise((resolve, reject) => {
+    if (!liveFrame) {
+      liveFrame = document.createElement('iframe');
+      liveFrame.setAttribute('aria-hidden', 'true'); liveFrame.tabIndex = -1;
+      // laid out at phone size (the editor measures its crop area), but off screen and invisible
+      liveFrame.style.cssText = 'position:fixed;left:-10000px;top:0;width:420px;height:900px;border:0;opacity:0;pointer-events:none;';
+      document.body.appendChild(liveFrame);
+    }
+    const t = setTimeout(() => reject(new Error('editor frame timed out')), 20000);
+    liveFrame.onload = () => {
+      let tries = 0;
+      const check = () => {
+        try { if (typeof liveFrame.contentWindow.curatorRender === 'function') { clearTimeout(t); resolve(liveFrame.contentWindow); return; } }
+        catch (e) { clearTimeout(t); reject(new Error('editor frame not reachable (open the page over http, not as a file)')); return; }
+        if (++tries > 100) { clearTimeout(t); reject(new Error('editor never got ready')); return; }
+        setTimeout(check, 50);
+      };
+      check();
+    };
+    liveFrame.src = 'index.html?curator=1&n=' + Date.now();
+  });
+}
+async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a time, never in the background
+  if (liveBroken || liveFilling) return;
+  liveFilling = true;
+  try {
+    while (livePhotos.length < LIVE_READY && !document.hidden && mockRate().label !== 'off') {
+      const pic = await randomCommonsPhoto();
+      const ed = await freshEditor();
+      const { blob, look } = await ed.curatorRender(pic.blob);
+      const url = URL.createObjectURL(blob); liveUrls.add(url);
+      livePhotos.push({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, credit: pic.credit, look });
+      liveFails = 0;
+    }
+  } catch (e) {
+    console.warn('gallery: live curation failed —', e.message);
+    if (/not reachable/.test(e.message) || ++liveFails >= 3) { liveBroken = true; console.warn('gallery: live curation off for this visit; using the curated set'); }
+  } finally { liveFilling = false; }
+  if (liveFrame) liveFrame.src = 'about:blank'; // the editor doesn't sit there running between photos
+}
+function takeLivePhoto() {
+  const p = livePhotos.shift();
+  fillLivePhotos();
+  return p ? { imageId: p.imageId, imageUrl: p.imageUrl, credit: p.credit } : null;
+}
+const liveWaiting = () => !liveBroken && !livePhotos.length && liveFilling; // a fresh photo is on its way
+function releaseLiveUrls() { // photos whose lights have all gone are let go
+  const inUse = new Set(events.map(e => e.imageUrl));
+  for (const u of liveUrls) if (!inUse.has(u) && !livePhotos.some(p => p.imageUrl === u)) { URL.revokeObjectURL(u); liveUrls.delete(u); }
+}
+// sample senders, each with a home, so the same person sends again and again
+// from the same place (that's what makes sender groups show up). Made once the
+// kit is in, so homes come from the real places.
+let MOCK_SENDERS = [];
+const makeMockSenders = () => { MOCK_SENDERS = Array.from({ length: 40 }, (_, i) => ({ id: 'sender-' + (i + 1), home: mockPick(), lastImage: null })); };
 // one SEND: a sender picks a photo (usually new, sometimes one they sent
 // before) and sends it to 1–5 places. Each destination is its own light,
 // sharing senderId / imageId / imageUrl, like the real worker's events.
 function mockSend(ageMs, inFlightFor) { // ageMs = how long ago it was sent; inFlightFor = null → already delivered
   const sender = MOCK_SENDERS[Math.random() * MOCK_SENDERS.length | 0], now = Date.now();
-  if (!sender.lastImage || Math.random() < 0.65) { const imageId = 'img-' + (++mockImageSeq); sender.lastImage = { imageId, imageUrl: mockPhoto(mockImageSeq) }; }
+  if (!sender.lastImage || Math.random() < 0.65) sender.lastImage = mockNextPhoto();
   const u = Math.random(), n = u < 0.55 ? 1 : u < 0.8 ? 2 : u < 0.92 ? 3 : 4 + (Math.random() * 2 | 0);
   const out = [];
   for (let k = 0; k < n; k++) {
     const ev = {
-      id: ++mockSeq, senderId: sender.id, imageId: sender.lastImage.imageId, imageUrl: sender.lastImage.imageUrl,
+      id: ++mockSeq, senderId: sender.id, imageId: sender.lastImage.imageId, imageUrl: sender.lastImage.imageUrl, credit: sender.lastImage.credit,
       sentGeo: mockGeo(sender.home), sentAt: now - ageMs, downloadGeo: null, downloadedAt: null, deliveryMs: null,
       _from: sender.home, _dueAt: inFlightFor == null ? 0 : now + inFlightFor * (1 + 0.6 * k), // recipients open it at different times
     };
@@ -5135,17 +5361,26 @@ function mockSend(ageMs, inFlightFor) { // ageMs = how long ago it was sent; inF
 // tens of miles, or a few hundred — so short trips show up as well as the long hauls.
 const MOCK_NEAR_SHARE = 0.72; // most sends stay within a region / city
 function mockNearbyGeo(from) {
-  const band = Math.random(), lo = band < 0.34 ? 1 : band < 0.67 ? 10 : 100; // 1–9 · 10–99 · 100–999 mi
+  const band = Math.random();
+  if (mockFromPool) {
+    // a real place in that distance band (weighted like the pool); with nobody else close by, the
+    // shortest trips stay in the sender's own town, exactly as two lamps in one city would show up
+    const lo = band < 0.34 ? 0 : band < 0.67 ? 10 : 100, hi = band < 0.34 ? 12 : band < 0.67 ? 120 : 1000;
+    const near = mockPlaces.filter(g => g !== from && (() => { const d = mockMiles(from, g); return d >= lo && d <= hi; })());
+    if (near.length) return mockGeo(mockWeighted(near, near.reduce((n, g) => n + (g.n || 1), 0)));
+    return band < 0.34 ? mockGeo(from) : mockGeo(mockPick(from));
+  }
+  const lo = band < 0.34 ? 1 : band < 0.67 ? 10 : 100; // 1–9 · 10–99 · 100–999 mi
   const d = Math.exp(Math.log(lo) + Math.random() * Math.log(10)), b = Math.random() * 2 * Math.PI;
-  const lat = from[3] + (d / 69) * Math.cos(b), lon = from[4] + (d / (69 * Math.cos(from[3] * Math.PI / 180))) * Math.sin(b);
+  const lat = from.lat + (d / 69) * Math.cos(b), lon = from.lon + (d / (69 * Math.cos(from.lat * Math.PI / 180))) * Math.sin(b);
   // name it honestly: within ~30 mi it's the sender's own metro area; further out, the
   // nearest sample city if one is genuinely close (≤ 40 mi); otherwise we don't know the
   // town, so it's just the country (real data from the worker has real place names)
-  if (d <= 30) return { city: from[0], region: from[1], country: from[2], lat, lon };
+  if (d <= 30) return { city: from.city, region: from.region, country: from.country, lat, lon };
   let best = null, bd = Infinity;
-  for (const c of MOCK_CITIES) { if (c === from) continue; const dd = d3.geoDistance([lon, lat], [c[4], c[3]]) * 3959; if (dd < bd) { bd = dd; best = c; } }
-  if (best && bd <= 40) return { city: best[0], region: best[1], country: best[2], lat, lon };
-  return { city: '', region: '', country: from[2], lat, lon };
+  for (const c of mockPlaces) { if (c === from) continue; const dd = mockMiles({ lat, lon }, c); if (dd < bd) { bd = dd; best = c; } }
+  if (best && bd <= 40) return { city: best.city, region: best.region, country: best.country, lat, lon };
+  return { city: '', region: '', country: from.country, lat, lon };
 }
 const MOCK_SELF_SHARE = SELF_SENDS ? 0.07 : 0; // a few photos sent to oneself (off while SELF_SENDS is off)
 function mockDeliver(ev, at) { // delivery time is log-uniform 8 s … 36 h so every route looks different (sentAt is back-dated to match)
@@ -5190,19 +5425,26 @@ function mountMockRateBtn() {
   });
   label(); document.querySelector('main').appendChild(btn);
 }
-function startMock() {
+async function startMock() {
+  await loadMockKit();
+  makeMockSenders();
   events = [];
   for (let i = 0; i < 9; i++) events.push(...mockSend((i + 1) * 4 * 60e3 + Math.random() * 120e3, null));
   events.push(...mockSend(6e3, 9e3), ...mockSend(2e3, 16e3)); // two already in flight
   mockNextSpawn = Date.now() + (mockRate().label === 'fast' ? 7000 : mockGap());
   mountMockRateBtn();
+  fillLivePhotos();
   emptyEl.style.display = 'none';
   setInterval(() => {
     if (document.hidden) return; // nothing runs while the page is in the background
     const now = Date.now(); let changed = false;
     for (const ev of events) if (ev._dueAt && now >= ev._dueAt) { mockDeliver(ev, now); changed = true; }
-    if (now >= mockNextSpawn) { events.push(...mockSend(0, 10e3 + Math.random() * 12e3)); mockNextSpawn = now + mockGap(); changed = true; }
-    while (events.length > MOCK_MAX_LIGHTS) { const i = events.findIndex(e => !e._dueAt); if (i < 0) break; events.splice(i, 1); changed = true; }
+    // a send waits (up to 20 s) for its freshly curated photo rather than reuse an old one
+    if (now >= mockNextSpawn && !(liveWaiting() && now - mockNextSpawn < 20e3)) { events.push(...mockSend(0, 10e3 + Math.random() * 12e3)); mockNextSpawn = now + mockGap(); changed = true; }
+    if (livePhotos.length < LIVE_READY) fillLivePhotos();
+    let dropped = false;
+    while (events.length > MOCK_MAX_LIGHTS) { const i = events.findIndex(e => !e._dueAt); if (i < 0) break; events.splice(i, 1); changed = true; dropped = true; }
+    if (dropped) releaseLiveUrls();
     if (changed) { events = events.slice(); pruneLightMemory(); nudge(); if (cardEl.classList.contains('open')) renderCard(); }
   }, 1000);
 }
@@ -5210,6 +5452,11 @@ function startMock() {
 async function poll() {
   if (USE_MOCK) return; // sample lights are driven by startMock() instead
   if (document.hidden) return; // no fetching in the background — catches up on return
+  if (performance.now() - lastActivity > POLL_IDLE_MS) { // nobody's touched the page for a while: stop asking the worker
+    if (!pollPausedIdle) { pollPausedIdle = true; statusEl.textContent = 'paused (idle) — touch to resume'; statusEl.classList.remove('live'); }
+    return;
+  }
+  pollPausedIdle = false;
   try {
     const res = await fetch(`${WORKER_BASE_URL}/gallery/events?limit=200`);
     if (!res.ok) {
@@ -5243,7 +5490,11 @@ let lastActivity = performance.now();
 let lastDrawAt = 0;
 let lastDrawErrorAt = 0;
 const IDLE_AFTER_MS = 1500, IDLE_DRAW_MS = 1000;
-const wake = () => { lastActivity = performance.now(); if (typeof barsKick === 'function') barsKick(false); }; // touches: let the bars catch up (e.g. a new selection) at their normal pace
+const wake = () => {
+  lastActivity = performance.now();
+  if (pollPausedIdle) { pollPausedIdle = false; poll(); } // back from idle: refresh now rather than wait for the next tick
+  if (typeof barsKick === 'function') barsKick(false);
+}; // touches: let the bars catch up (e.g. a new selection) at their normal pace
 // new data (not a touch): redraw on the next frame, without switching to full frame rate
 let drawSoon = false;
 const nudge = () => { drawSoon = true; if (typeof barsKick === 'function') barsKick(); }; // the bars update on the same frame as the ticker

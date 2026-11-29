@@ -2,6 +2,10 @@
   "name": "candlelight",
   "main": "src/index.js",
   "compatibility_date": "2026-09-18",
+  // once a day, 4:17 UTC: tidyStorage() pushes out old gallery pictures and delivery records
+  "triggers": {
+    "crons": ["17 4 * * *"]
+  },
   "observability": {
     "enabled": true
   },

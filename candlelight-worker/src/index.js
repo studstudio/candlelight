@@ -24,9 +24,16 @@ async function getQueueItems(env, lampId, opts = {}) {
 
 // same lexicographic-sort-doubles-as-chronological trick, for the public
 // image gallery's gallery-images/{galleryId}/{itemId} keys
-async function getGalleryImageItems(env, galleryId) {
-  const listing = await env.LAMP_IMAGES.list({ prefix: `gallery-images/${galleryId}/` });
-  return listing.objects.slice().sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+// (pages through: with metadata included R2 hands back only ~100 per call)
+async function getGalleryImageItems(env, galleryId, opts = {}) {
+  const objects = [];
+  let cursor;
+  do {
+    const page = await env.LAMP_IMAGES.list({ prefix: `gallery-images/${galleryId}/`, cursor, ...opts });
+    objects.push(...page.objects);
+    cursor = page.truncated ? page.cursor : null;
+  } while (cursor);
+  return objects.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 function extFromContentType(ct) {
   if (!ct) return 'png';
@@ -112,13 +119,110 @@ function putEvent(env, key, record) {
   });
 }
 
-async function recordSentEvent(env, lampId, itemId, request, sentAt) {
+// extra = optional {senderId, imageId, imagePath} when the send was shared to
+// the gallery: the event then links to the gallery copy of the picture
+async function recordSentEvent(env, lampId, itemId, request, sentAt, extra = {}) {
   await putEvent(env, eventKeyFor(lampId, itemId, sentAt), {
     lampId, itemId,
     sentAt, sentGeo: geoFromRequest(request),
     downloadedAt: null, downloadGeo: null,
     deliveryMs: null,
+    ...extra,
   });
+}
+
+// ============================================================
+// GALLERY PHOTOS + PLACES for the Gallery page
+//   gallery-images/curated/{itemId}  public-domain / CC photos from Wikimedia
+//     Commons, run through index.html's own pipeline by tools/curate-images.mjs.
+//     customMetadata.meta = JSON {title, artist, license, source, credit, look}
+//   gallery-meta/geo-pool.json  real places, made by tools/build-geo-pool.mjs:
+//     random public IP addresses geolocated (ip-api.com) into the same fields
+//     request.cf gives us, so mock and seeded lights land where real lamps
+//     would show up. Entries {city, region, country, postalCode, timezone, lat, lon, n}
+//     (n = how many sampled addresses fell there: a weight)
+// An event links to its picture with imagePath (a path on this worker); the
+// feed adds imageUrl = origin + imagePath when it's read, so a domain change
+// doesn't break old events.
+// ============================================================
+const CURATED_GALLERY = 'curated';
+const GEO_POOL_KEY = 'gallery-meta/geo-pool.json';
+const GALLERY_RESERVED = ['events', 'cities', 'seed', 'geo-pool', 'mock-kit'];
+const imagePathFor = (galleryId, itemId) => `/gallery/${galleryId}/images/${encodeURIComponent(itemId)}`;
+const safeId = (v, max = 64) => (typeof v === 'string' && new RegExp(`^[\\w-]{1,${max}}$`).test(v) ? v : null);
+function withImageUrl(origin, record) {
+  return record && record.imagePath && !record.imageUrl ? { ...record, imageUrl: origin + record.imagePath } : record;
+}
+function parseMeta(md) {
+  try { return md && md.meta ? JSON.parse(md.meta) : null; } catch { return null; }
+}
+async function readGeoPool(env) {
+  const obj = await env.LAMP_IMAGES.get(GEO_POOL_KEY);
+  return obj ? obj.json().catch(() => []) : [];
+}
+// ============================================================
+// TIDYING (daily cron, see wrangler.jsonc): old pictures and records get
+// pushed out so the bucket never grows without end. Shared galleries (e.g.
+// test-gallery) and the delivery log each keep their newest KEEP_COUNT and
+// nothing older than KEEP_DAYS (the Gallery page only ever reads the newest
+// 200). The curated set is left alone: it's the fallback photo set that
+// tools/curate-images.mjs manages. Cost: a few list calls a day; R2 deletes
+// are free.
+// ============================================================
+const KEEP_COUNT = 500, KEEP_DAYS = 20;
+async function listKeys(env, prefix) {
+  const out = [];
+  let cursor;
+  do {
+    const page = await env.LAMP_IMAGES.list({ prefix, cursor, limit: 1000 });
+    out.push(...page.objects.map(o => o.key));
+    cursor = page.truncated ? page.cursor : null;
+  } while (cursor);
+  return out;
+}
+async function deleteKeys(env, keys) {
+  for (let i = 0; i < keys.length; i += 1000) await env.LAMP_IMAGES.delete(keys.slice(i, i + 1000));
+}
+async function tidyStorage(env) {
+  const cutoff = Date.now() - KEEP_DAYS * 86400e3;
+  const byGallery = new Map();
+  for (const key of await listKeys(env, 'gallery-images/')) {
+    const id = key.split('/')[1];
+    if (id === CURATED_GALLERY) continue;
+    if (!byGallery.has(id)) byGallery.set(id, []);
+    byGallery.get(id).push(key);
+  }
+  const oldImages = [];
+  for (const keys of byGallery.values()) {
+    keys.sort().reverse(); // itemIds start with the upload time in ms: newest first
+    keys.forEach((key, i) => {
+      const at = parseInt(key.split('/')[2], 10);
+      if (i >= KEEP_COUNT || (at && at < cutoff)) oldImages.push(key);
+    });
+  }
+  // event keys sort newest first already: events/{MAX_TS - sentAt}:...
+  const oldEvents = (await listKeys(env, 'events/')).sort().filter((key, i) => {
+    const sentAt = MAX_TS - parseInt(key.slice('events/'.length, 'events/'.length + 14), 10);
+    return i >= KEEP_COUNT || sentAt < cutoff;
+  });
+  await deleteKeys(env, oldImages);
+  await deleteKeys(env, oldEvents);
+  console.log(`tidy: removed ${oldImages.length} old gallery pictures, ${oldEvents.length} old delivery records`);
+  return { images: oldImages.length, events: oldEvents.length };
+}
+
+// every event record, with its R2 key (for the seeded-event cleanup)
+async function listAllEvents(env) {
+  const out = [];
+  let cursor;
+  do {
+    const page = await env.LAMP_IMAGES.list({ prefix: 'events/', cursor, include: ['customMetadata'] });
+    for (const o of page.objects) {
+      try { out.push({ key: o.key, record: JSON.parse(o.customMetadata?.record) }); } catch {}
+    }
+    cursor = page.truncated ? page.cursor : null;
+  } while (cursor);
+  return out;
 }
 
 async function recordDownloadEvent(env, lampId, itemId, request) {
@@ -282,6 +386,42 @@ function resolveGeo(cityName, override) {
   return { ...base, ...(override || {}) };
 }
 
+// one /gallery/seed body -> an event record in the exact shape real ones have.
+// Any of these can combine: a city name fills in city/region/country/timezone
+// as a base, sentGeo/downloadGeo can override any field wholesale, and
+// sentLat/sentLon/downloadLat/downloadLon are a shorthand for just the
+// coordinates. Plus the gallery fields described at the route.
+function buildSeedRecord(body) {
+  const lampId = safeId(body.lampId) || 'test-lamp-1';
+  const sentGeo = resolveGeo(body.sentCity, {
+    ...(body.sentGeo || {}),
+    ...(body.sentLat != null ? { lat: body.sentLat } : {}),
+    ...(body.sentLon != null ? { lon: body.sentLon } : {}),
+  });
+  const inFlight = !!body.inFlight;
+  const downloadGeo = inFlight ? null : resolveGeo(body.downloadCity, {
+    ...(body.downloadGeo || {}),
+    ...(body.downloadLat != null ? { lat: body.downloadLat } : {}),
+    ...(body.downloadLon != null ? { lon: body.downloadLon } : {}),
+  });
+  const deliveryMs = inFlight ? null : body.deliverySeconds != null
+    ? Math.round(body.deliverySeconds * 1000)
+    : Math.round(30000 + Math.random() * 600000); // random 30s-10min if not specified
+  const now = Date.now();
+  // ageSeconds: how long ago it was sent (default: it landed just now)
+  const sentAt = body.ageSeconds != null ? now - Math.round(body.ageSeconds * 1000) : now - (deliveryMs || 0);
+  const downloadedAt = inFlight ? null : Math.min(now, sentAt + deliveryMs);
+  const itemId = `${sentAt}-${crypto.randomUUID().slice(0, 8)}.png`;
+  const record = { lampId, itemId, sentAt, sentGeo, downloadedAt, downloadGeo, deliveryMs: inFlight ? null : downloadedAt - sentAt, seeded: true };
+  const senderId = safeId(body.senderId);
+  if (senderId) record.senderId = senderId;
+  const imageId = typeof body.imageId === 'string' && /^[\w.-]{1,80}$/.test(body.imageId) ? body.imageId : null;
+  if (imageId) { record.imageId = imageId; record.imagePath = imagePathFor(CURATED_GALLERY, imageId); }
+  if (typeof body.imagePath === 'string' && /^\/gallery\/[\w-]+\/images\/[\w.%-]+$/.test(body.imagePath)) record.imagePath = body.imagePath;
+  if (typeof body.credit === 'string' && body.credit) record.credit = body.credit.slice(0, 160);
+  return record;
+}
+
 // What the lamp actually reads from an image PNG is only the signature, the
 // e-ink payload chunks (epRa / epRb) and IEND. The embedded PNG preview
 // (IHDR / IDAT ...) is most of the file and the lamp never decodes it, so the
@@ -314,6 +454,11 @@ function stripForLamp(bytes) {
 }
 
 export default {
+  // daily cron (wrangler.jsonc "triggers"): push out old pictures and records
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(tidyStorage(env));
+  },
+
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: CORS_HEADERS });
@@ -498,9 +643,60 @@ export default {
         cursor = page.truncated ? page.cursor : null;
       } while (cursor && objects.length < limit);
       const events = objects.map(o => {
-        try { return JSON.parse(o.customMetadata?.record); } catch { return null; }
+        try { return withImageUrl(url.origin, JSON.parse(o.customMetadata?.record)); } catch { return null; }
       });
       return json({ events: events.filter(Boolean) });
+    }
+
+    // ---- gallery/events?seeded=1 DELETE: removes every event /gallery/seed
+    // wrote (they carry seeded: true), leaving real deliveries alone ----
+    if (parts[0] === 'gallery' && parts[1] === 'events' && request.method === 'DELETE') {
+      if (url.searchParams.get('seeded') !== '1') return json({ error: 'only ?seeded=1 is supported' }, 400);
+      const seeded = (await listAllEvents(env)).filter(e => e.record && e.record.seeded);
+      for (let i = 0; i < seeded.length; i += 50) {
+        await Promise.all(seeded.slice(i, i + 50).map(e => env.LAMP_IMAGES.delete(e.key)));
+      }
+      return json({ ok: true, deleted: seeded.length });
+    }
+
+    // ---- gallery/geo-pool: GET the real-place pool; PUT replaces it
+    // (body: the JSON array tools/build-geo-pool.mjs writes) ----
+    if (parts[0] === 'gallery' && parts[1] === 'geo-pool' && parts.length === 2) {
+      if (request.method === 'GET') {
+        return new Response(JSON.stringify(await readGeoPool(env)), {
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' },
+        });
+      }
+      if (request.method === 'PUT') {
+        const pool = await request.json().catch(() => null);
+        if (!Array.isArray(pool) || pool.length > 20000) return json({ error: 'expected a JSON array (max 20000 places)' }, 400);
+        const clean = pool
+          .filter(g => g && Number.isFinite(g.lat) && Number.isFinite(g.lon) && typeof g.city === 'string' && g.city)
+          .map(g => ({
+            city: g.city.slice(0, 80), region: String(g.region || '').slice(0, 80), country: String(g.country || '').slice(0, 2),
+            postalCode: String(g.postalCode || '').slice(0, 16), timezone: String(g.timezone || '').slice(0, 48),
+            lat: Math.round(g.lat * 1e4) / 1e4, lon: Math.round(g.lon * 1e4) / 1e4, n: Math.max(1, Math.round(Number(g.n) || 1)),
+          }));
+        await env.LAMP_IMAGES.put(GEO_POOL_KEY, JSON.stringify(clean), { httpMetadata: { contentType: 'application/json' } });
+        return json({ ok: true, places: clean.length });
+      }
+    }
+
+    // ---- gallery/mock-kit: everything gallery.html's sample lights need in
+    // one request: the curated photos (with credits) and the real-place pool ----
+    if (parts[0] === 'gallery' && parts[1] === 'mock-kit' && request.method === 'GET') {
+      const prefix = `gallery-images/${CURATED_GALLERY}/`;
+      const [listed, geos] = await Promise.all([
+        getGalleryImageItems(env, CURATED_GALLERY, { include: ['customMetadata'] }),
+        readGeoPool(env),
+      ]);
+      const images = listed.map(o => {
+        const itemId = o.key.slice(prefix.length), meta = parseMeta(o.customMetadata) || {};
+        return { itemId, imageUrl: url.origin + imagePathFor(CURATED_GALLERY, itemId), credit: meta.credit || null, title: meta.title || null };
+      });
+      return new Response(JSON.stringify({ images, geos }), {
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=900' }, // reloads within 15 min don't touch R2
+      });
     }
 
     // ---- gallery/cities: lists the preset city names /gallery/seed accepts ----
@@ -513,34 +709,30 @@ export default {
     // sentCity?, downloadCity?, sentGeo?, downloadGeo?, deliverySeconds? }.
     // City names come from /gallery/cities; sentGeo/downloadGeo can override
     // or fully replace a preset with custom coordinates. ----
+    // Also takes {events: [body, ...]} (up to 200) to write many at once, and per
+    // event: senderId, imageId (a curated photo's itemId; or imagePath for any
+    // other gallery picture), credit, ageSeconds (how long ago it was sent, so
+    // seeded lights spread over time) and inFlight: true (sent, not yet landed).
+    // Seeded records carry seeded: true; DELETE /gallery/events?seeded=1 clears them.
     if (parts[0] === 'gallery' && parts[1] === 'seed' && request.method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      const lampId = body.lampId || 'test-lamp-1';
-      // any of these can combine: a city name fills in city/region/country/
-      // timezone as a base, sentGeo/downloadGeo can override any field
-      // wholesale, and sentLat/sentLon/downloadLat/downloadLon are a
-      // shorthand for just the coordinates — no city needed at all if you
-      // just want to drop a pin at an exact lat/lon
-      const sentGeo = resolveGeo(body.sentCity, {
-        ...(body.sentGeo || {}),
-        ...(body.sentLat != null ? { lat: body.sentLat } : {}),
-        ...(body.sentLon != null ? { lon: body.sentLon } : {}),
-      });
-      const downloadGeo = resolveGeo(body.downloadCity, {
-        ...(body.downloadGeo || {}),
-        ...(body.downloadLat != null ? { lat: body.downloadLat } : {}),
-        ...(body.downloadLon != null ? { lon: body.downloadLon } : {}),
-      });
-      const deliveryMs = body.deliverySeconds != null
-        ? Math.round(body.deliverySeconds * 1000)
-        : Math.round(30000 + Math.random() * 600000); // random 30s-10min if not specified
-      const downloadedAt = Date.now();
-      const sentAt = downloadedAt - deliveryMs;
-      const itemId = `${sentAt}-${crypto.randomUUID().slice(0, 8)}.png`;
-      const record = { lampId, itemId, sentAt, sentGeo, downloadedAt, downloadGeo, deliveryMs };
-      await putEvent(env, eventKeyFor(lampId, itemId, sentAt), record);
-      return json({ ok: true, event: record });
+      const raw = await request.json().catch(() => ({}));
+      if (Array.isArray(raw.events)) {
+        if (raw.events.length > 200) return json({ error: 'at most 200 events per call' }, 400);
+        const written = [];
+        for (let i = 0; i < raw.events.length; i += 25) {
+          written.push(...await Promise.all(raw.events.slice(i, i + 25).map(async b => {
+            const record = buildSeedRecord(b || {});
+            await putEvent(env, eventKeyFor(record.lampId, record.itemId, record.sentAt), record);
+            return record;
+          })));
+        }
+        return json({ ok: true, written: written.length });
+      }
+      const record = buildSeedRecord(raw);
+      await putEvent(env, eventKeyFor(record.lampId, record.itemId, record.sentAt), record);
+      return json({ ok: true, event: withImageUrl(url.origin, record) });
     }
+
 
     // ============================================================
     // PUBLIC IMAGE GALLERY: a rolling set of images tagged by an arbitrary
@@ -553,7 +745,7 @@ export default {
     // (gallery-images/{galleryId}/{itemId}), so no new binding is needed.
     // No auth on any of this yet — same caveat as everything else here.
     // ============================================================
-    if (parts[0] === 'gallery' && parts.length >= 2 && !['events', 'cities', 'seed'].includes(parts[1])) {
+    if (parts[0] === 'gallery' && parts.length >= 2 && !GALLERY_RESERVED.includes(parts[1])) {
       const galleryId = parts[1];
       const action = parts[2];
 
@@ -562,17 +754,26 @@ export default {
         const ext = extFromContentType(contentType);
         const bytes = await request.arrayBuffer();
         const itemId = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+        // optional X-Image-Meta: a small JSON object kept with the picture
+        // (curated photos carry their title, author, licence and credit line),
+        // URI-encoded, since header values can't carry UTF-8 (names like Dülmen)
+        let meta = request.headers.get('X-Image-Meta');
+        if (meta) {
+          try { meta = JSON.stringify(JSON.parse(decodeURIComponent(meta))); } catch { return json({ error: 'X-Image-Meta must be URI-encoded JSON' }, 400); }
+          if (meta.length > 1800) return json({ error: 'X-Image-Meta too long (1800 bytes max)' }, 400);
+        }
         await env.LAMP_IMAGES.put(`gallery-images/${galleryId}/${itemId}`, bytes, {
           httpMetadata: { contentType: contentTypeFromExt(ext) },
+          ...(meta ? { customMetadata: { meta } } : {}),
         });
-        return json({ ok: true, galleryId, itemId });
+        return json({ ok: true, galleryId, itemId, imageUrl: url.origin + imagePathFor(galleryId, itemId) });
       }
 
       // ---- images: GET lists everything currently in this gallery;
       // DELETE clears the whole thing in one shot (dev/testing
       // convenience, same as the lamp queue's bulk DELETE below) ----
       if (action === 'images' && parts.length === 3 && request.method === 'GET') {
-        const items = await getGalleryImageItems(env, galleryId);
+        const items = await getGalleryImageItems(env, galleryId, { include: ['customMetadata'] });
         return json({
           galleryId,
           count: items.length,
@@ -580,6 +781,7 @@ export default {
             itemId: obj.key.slice(`gallery-images/${galleryId}/`.length),
             size: obj.size,
             uploadedAt: obj.uploaded ? obj.uploaded.getTime() : null,
+            meta: parseMeta(obj.customMetadata),
           })),
         });
       }
@@ -605,7 +807,9 @@ export default {
             headers: {
               ...CORS_HEADERS,
               'Content-Type': contentTypeFromExt(ext),
-              'Cache-Control': 'public, max-age=3600',
+              // an itemId is never reused for different bytes, so browsers can keep a picture for good
+              // instead of asking the worker (and R2) again every hour
+              'Cache-Control': 'public, max-age=31536000, immutable',
             },
           });
         }
@@ -700,11 +904,29 @@ export default {
           lampSize: String(stripForLamp(new Uint8Array(bytes)).length),
         },
       });
+      // ?share={galleryId} (the Gallery toggle): a copy goes to the public
+      // gallery and the delivery event links to it, so the Gallery page shows
+      // this picture on this light. ?sender= is the sender's random device id
+      // (groups one person's sends on the map). A failed copy doesn't fail the send.
+      const share = safeId(url.searchParams.get('share'), 40);
+      const senderId = safeId(url.searchParams.get('sender'));
+      const extra = senderId ? { senderId } : {};
+      let galleryShared = null;
+      if (share && !GALLERY_RESERVED.includes(share)) {
+        try {
+          await env.LAMP_IMAGES.put(`gallery-images/${share}/${itemId}`, bytes, { httpMetadata: { contentType: 'image/png' } });
+          Object.assign(extra, { imageId: itemId, imagePath: imagePathFor(share, itemId) });
+          galleryShared = true;
+        } catch (e) {
+          console.log(`gallery copy of ${itemId} failed: ${e}`);
+          galleryShared = false;
+        }
+      }
       await Promise.all([
         env.LAMP_IMAGES.put(lampMetaKey(lampId), '', { customMetadata: { lastUpload: String(sentAt) } }),
-        recordSentEvent(env, lampId, itemId, request, sentAt),
+        recordSentEvent(env, lampId, itemId, request, sentAt, extra),
       ]);
-      return json({ ok: true, itemId, queueDepth: items.length + 1 });
+      return json({ ok: true, itemId, queueDepth: items.length + 1, galleryShared });
     }
 
     // ---- status: last-sent timestamp + live queue depth, so the frontend

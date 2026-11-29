@@ -1,0 +1,15 @@
+{
+  "name": "candlelight-tools",
+  "version": "1.0.0",
+  "description": "Gallery data tools: geo pool, curated photos, seeding",
+  "scripts": {
+    "geo-pool": "node build-geo-pool.mjs --upload",
+    "curate": "node curate-images.mjs",
+    "seed": "node seed-gallery.mjs"
+  },
+  "type": "module",
+  "devDependencies": {
+    "playwright-core": "^1.49.1"
+  },
+  "private": true
+}

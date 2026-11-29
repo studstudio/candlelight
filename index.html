@@ -6958,20 +6958,22 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
 //   filter:  the colour filter: standard half the time, else red / green / blue
 //   pattern: the dither (floyd–steinberg mostly, atkinson often, ordered sometimes)
 //   sliders: every effect slider gets a roll. Most stay at 0 (each moves with chance SLIDER_ON, so a
-//            typical photo has two or three on, sometimes none), and the ones that move lean gentle:
+//            typical photo has two or three on, sometimes none; the heavy-handed ones in SLIDER_ON_RARE
+//            far less often), and the ones that move lean gentle:
 //            5 + 95 * u^SLIDER_CURVE, so about half land under 20 and only ~4 % go above 90.
 if (CURATOR_MODE) {
   const LOOK_SLIDERS = ['gridSlider', 'hatchSlider', 'scanSlider', 'grainSlider', 'chromaSlider', 'reliefSlider', 'outlineSlider', 'dotStippleSlider',
     'halationSlider', 'engraveSlider', 'tiltshiftSlider', 'wovenSlider', 'solarizeSlider', 'kuwaharaSlider', 'sliceSlider', 'pixelsortSlider',
     'contourSlider', 'rimSlider', 'radialSlider', 'misregSlider', 'paperSlider', 'raysSlider', 'fogSlider', 'glossSlider'];
   const SLIDER_ON = 0.1, SLIDER_CURVE = 2.8;
+  const SLIDER_ON_RARE = { sliceSlider: 0.015, kuwaharaSlider: 0.015, outlineSlider: 0.04 }; // slice (the split-screen tear) and kuwahara very rarely, outline rarely
   window.curatorPickLook = (plain) => {
     if (plain) return { tone: 0, filter: 'standard', pattern: 'floyd', sliders: {} };
     const r = Math.random(), pattern = r < 0.5 ? 'floyd' : r < 0.85 ? 'atkinson' : 'ordered';
     const f = Math.random(), filter = f < 0.5 ? 'standard' : f < 0.67 ? 'red' : f < 0.84 ? 'green' : 'blue';
     const tone = Math.min(STEPS.length - 1, Math.floor(STEPS.length * Math.random() ** 1.8));
     const sliders = {};
-    for (const id of LOOK_SLIDERS) if (Math.random() < SLIDER_ON) sliders[id] = Math.round(5 + 95 * Math.random() ** SLIDER_CURVE);
+    for (const id of LOOK_SLIDERS) if (Math.random() < (SLIDER_ON_RARE[id] ?? SLIDER_ON)) sliders[id] = Math.round(5 + 95 * Math.random() ** SLIDER_CURVE);
     return { tone, filter, pattern, sliders };
   };
   // applies a look to the photo that's loaded, through the same controls a person would use

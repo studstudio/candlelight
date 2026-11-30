@@ -1168,6 +1168,9 @@ html, body { background-color: #fdd48d; background-image: none; }
 <div class="preview-wrap" id="previewWrap">
   <canvas id="liveCanvas"></canvas>
   <div id="previewPad" style="position:absolute;top:0;bottom:0;left:30px;right:30px;touch-action:none;z-index:2"></div>
+  <!-- a faint + in the empty dark box until there's a photo (shown / hidden along with the empty state) -->
+  <svg id="previewPlus" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#e9dcc0" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"
+       style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);opacity:0.28;pointer-events:none;z-index:3"><path d="M12 4v16M4 12h16"/></svg>
 </div>
 
 <div id="editPillRow" style="display:flex; align-items:center; gap:10px; margin-top:14px;">
@@ -2820,6 +2823,19 @@ let presetAspect = PANEL_W / PANEL_H;
 
 // ---------- photo load ----------
 tapTarget.onclick = () => openFilePicker(0, { multiple: mode === 'cycle' }); // empty cycle frame: pick several at once
+{ const plus = document.getElementById('previewPlus'), sync = () => { plus.style.display = emptyState.style.display === 'none' ? 'none' : ''; };
+  new MutationObserver(sync).observe(emptyState, { attributes: true, attributeFilter: ['style'] }); sync(); }
+// ARRIVED FROM THE GALLERY'S "try": the first tap anywhere (other than a control) opens the photo picker.
+// (A page can't open it by itself on arrival: browsers only allow it in answer to a tap.)
+if (!CURATOR_MODE && new URLSearchParams(location.search).has('try')) {
+  const firstTap = (e) => {
+    document.removeEventListener('click', firstTap, true);
+    if (hasPhoto) return;
+    if (e.target.closest('button, a, input, select, textarea, label, summary, .modal-sheet, #tapTarget, .handle')) return; // a control, or the picker's own spot
+    openFilePicker(0, { multiple: mode === 'cycle' });
+  };
+  document.addEventListener('click', firstTap, true);
+}
 const replacePhotoBtn = document.getElementById('replacePhotoBtn');
 // replaces whichever layer is currently active (base or an overlay) — the
 // icon acts on "the photo you're looking at right now"
@@ -7061,6 +7077,8 @@ if (CURATOR_MODE) {
     look = look || window.curatorPickLook();
     const f = file instanceof File ? file : new File([file], 'photo.jpg', { type: file.type || 'image/jpeg' });
     const dt = new DataTransfer(); dt.items.add(f);
+    // (the frame can be reused for photo after photo: forget the last picture so the wait below is for this one)
+    liveCanvas._grayCache = null; pendingUploadTargetLayer = 0;
     fileInput.files = dt.files;
     fileInput.dispatchEvent(new Event('change', { bubbles: true }));
     const t0 = performance.now();
@@ -7069,9 +7087,9 @@ if (CURATOR_MODE) {
       await new Promise(r => setTimeout(r, 50));
     }
     window.curatorApplyLook(look);
-    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); // let any slider redraw scheduled for the next frame run
-    render();
-    return { blob: await buildChunkedPNG(), look, settings: window.currentEditorSettings() };
+    render(); // straight away: a hidden frame may get very few animation frames, so nothing here waits on one
+    const blob = await new Promise(r => liveCanvas.toBlob(r, 'image/png')); // the browser's own encoder: quick
+    return { blob, look, settings: window.currentEditorSettings() };
   };
   // ---- for the Gallery's photo tab, where a sample photo can be re-edited on the spot ----
   // the controls there are built from this, so every slider the editor has shows up
@@ -7096,7 +7114,8 @@ if (CURATOR_MODE) {
   };
   // set every control to exactly these settings (anything not listed goes back to rest) and return the picture
   // settings: { tone: index, filter: label, dither, invert, sliders: { <slider id>: value } }
-  window.curatorSet = async (st) => {
+  window.curatorSet = (st) => { // synchronous: sets the controls, redraws, done (no waiting on animation frames,
+    // which a hidden frame may get very few of)
     for (let i = 0; i < 3 && ditherPattern !== st.dither; i++) patternBtn.click();
     if (!!invert !== !!st.invert) invertBtn.click();
     stepIndex = Math.max(0, Math.min(STEPS.length - 1, st.tone | 0));
@@ -7106,11 +7125,10 @@ if (CURATOR_MODE) {
     for (const el of document.querySelectorAll('#texSection input[type=range]')) {
       if (el.id === 'opacitySlider') continue;
       const v = st.sliders && st.sliders[el.id] != null ? st.sliders[el.id] : +el.defaultValue;
-      if (+el.value !== +v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (+el.value !== +v) { el.value = v; if (el.oninput) el.oninput(); else el.dispatchEvent(new Event('input', { bubbles: true })); }
     }
-    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
     render();
-    return await new Promise(r => liveCanvas.toBlob(r, 'image/png'));
+    return liveCanvas; // the finished picture, drawn straight from here by the photo tab
   };
 }
 </script>

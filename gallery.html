@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fdd48d">
 <title>candlelight — gallery · MapTiler 3D satellite</title>
 <script>
 // PHOTO VIEW: gallery.html#photo=<image url>&title=<title> shows just that photo, full size with hard
@@ -29,7 +30,8 @@
     '.pvBar i{position:absolute;left:0;top:0;bottom:0;background:#f5eedc}.pvV{color:#f5eedc;min-width:18px;text-align:right}' +
     '#pvTry{align-self:flex-end;color:#f5eedc;text-underline-offset:3px}' +
     '.pvNote{color:rgba(240,230,210,.45);font-size:10px}' +
-    '#photoView img.working{opacity:.85;transition:opacity .2s}' +
+    '.pvStage{position:relative;width:100%;max-width:1200px}.pvStage img{width:100%}' +
+    '.pvLiveCv{position:absolute;inset:0;width:100%;height:100%;display:none;image-rendering:pixelated;pointer-events:none}' +
     '.pvEdit input[type=range]{-webkit-appearance:none;appearance:none;flex:1 1 auto;min-width:30px;height:18px;margin:0;background:linear-gradient(to right,#f5eedc var(--p,0%),rgba(240,224,190,.18) var(--p,0%)) center/100% 2px no-repeat;touch-action:pan-y;cursor:ew-resize}' +
     '.pvEdit input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;background:transparent;border:0;box-shadow:none}' +
     '.pvEdit input[type=range]::-moz-range-thumb{width:18px;height:18px;background:transparent;border:0}' +
@@ -94,7 +96,8 @@ async function pvStartEditing(panel, im, look, srcUrl, shownUrl) {
     const srcBlob = await (await fetch(srcUrl)).blob(); // only works while the gallery tab that made it is still open
     frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
-    frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:420px;height:900px;border:0;opacity:0;pointer-events:none;';
+    // kept inside the viewport (invisible, behind everything): browsers starve frames parked off screen
+    frame.style.cssText = 'position:fixed;left:0;top:0;width:420px;height:900px;border:0;opacity:0;pointer-events:none;z-index:-1;';
     document.body.appendChild(frame);
     panel.insertAdjacentHTML('afterbegin', '<div class="pvNote">getting the editing tools ready…</div>');
     const ed = await new Promise((res, rej) => {
@@ -155,18 +158,29 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl) {
     const changed = JSON.stringify(st) !== JSON.stringify(original);
     panel.querySelector('#pvUndo').classList.toggle('off', !changed);
   };
-  // re-make the photo: one at a time, always with the latest settings
-  let busy = false, again = false, lastUrl = null;
-  const remake = async () => {
-    if (busy) { again = true; return; }
-    busy = true; im.classList.add('working');
-    try {
-      const blob = await ed.curatorSet(st);
-      if (JSON.stringify(st) === JSON.stringify(original)) { im.src = shownUrl; } // back where it started: the exact original
-      else { const u = URL.createObjectURL(blob); im.src = u; if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = u; }
-    } catch (e) { console.warn('photo tab: re-make failed —', e.message); }
-    busy = false; im.classList.remove('working');
-    if (again) { again = false; remake(); }
+  // RE-MAKE THE PHOTO: at most once per screen refresh, always with the latest settings. The editor draws,
+  // and its canvas is copied straight onto a canvas laid over the photo (instant). The <img> underneath
+  // catches up a moment after you stop, so press-and-hold still saves what you see.
+  const stage = document.createElement('div'); stage.className = 'pvStage';
+  im.parentNode.insertBefore(stage, im); stage.appendChild(im);
+  const live = document.createElement('canvas'); live.className = 'pvLiveCv'; stage.appendChild(live);
+  const lctx = live.getContext('2d');
+  let queued = false, saveTimer = 0, lastUrl = null;
+  const isOriginal = () => JSON.stringify(st) === JSON.stringify(original);
+  const remake = () => {
+    if (queued) return; queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      try {
+        if (isOriginal()) { live.style.display = 'none'; im.src = shownUrl; ed.curatorSet(st); return; } // back where it started: the exact original
+        const src = ed.curatorSet(st);
+        if (live.width !== src.width || live.height !== src.height) { live.width = src.width; live.height = src.height; }
+        lctx.imageSmoothingEnabled = false; lctx.clearRect(0, 0, live.width, live.height); lctx.drawImage(src, 0, 0);
+        live.style.display = 'block';
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => src.toBlob((b) => { if (!b || isOriginal()) return; const u = URL.createObjectURL(b); im.src = u; if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = u; }, 'image/png'), 500);
+      } catch (e) { console.warn('photo tab: re-make failed —', e.message); }
+    });
   };
   // TONE, as in the editor: drag up on the photo for punchier, down for softer (16 px a step); a tap on it
   // steps to the next filter, also as in the editor
@@ -192,7 +206,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl) {
   panel.querySelector('#pvUndo').addEventListener('click', (e) => {
     e.preventDefault();
     Object.assign(st, JSON.parse(JSON.stringify(original))); st.sliders = JSON.parse(JSON.stringify(original.sliders));
-    sync(); im.src = shownUrl; // snaps straight back to the original photo
+    sync(); remake(); // snaps straight back to the original photo
   });
   sync();
 }
@@ -210,7 +224,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl) {
        like the map markers (lime ring / sage square with lime edge) */
     --text: #78875c;           /* the sage of the received squares (--lightgreen2), deepened so it reads on the beige */
     --text-dim: rgba(120, 135, 92, 0.55);
-    --dash-border: #dbbd7e; /* warm beige, a shade deeper than --land */
+    --dash-border: #ecc07a; /* warm beige, a shade deeper than --land (warmed with it to the editor's beige) */
     --cream: #f2e9d8;
     --cream-dim: rgba(242, 233, 216, 0.55);
     /* single vivid water color for the 2D azimuthal (docked + undocked) and
@@ -220,8 +234,8 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl) {
     --lightgreen2: #b6c59b; /* sage olive used for received squares */
     --lightgreen: #b5fb00; /* yellow-lime (sampled from the reference slice): sent / received markers + route */
     --ocean: #69cef1;
-    --land: #ecd191;        /* land on the 2D map */
-    --page: #ecd191;        /* the page itself — the original beige (same as the land) */
+    --land: #fdd48d;        /* land on the 2D map — the editor's beige */
+    --page: #fdd48d;        /* the page itself — same beige as the land and the editor */
     --land-line: #b08a4a;
     --water: #8fc3d6;
     --river: #4f9fc0;
@@ -462,7 +476,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl) {
      the photo; tapping it unfolds a panel below the photo, the photo's width, laid out like the editor's
      sliders (two columns). The arrow flips up while open. */
   #ecImgWrap { order: 1; } #ecThumbs { order: 3; } #ecCredit { order: 4; }
-  #ecLook { order: 2; width: var(--card-w, 128px); display: flex; flex-direction: column; align-items: flex-start; gap: 0; letter-spacing: 0.02em; position: relative; margin-top: -3px; } /* cancels #ecMedia's gap: tab / panel sit flush against the photo */
+  #ecLook { order: 2; width: var(--card-w, 128px); display: flex; flex-direction: column; align-items: flex-end; gap: 0; letter-spacing: 0.02em; position: relative; margin-top: -3px; } /* cancels #ecMedia's gap: tab / panel sit flush against the photo */
   #ecLook:empty { display: none; }
   #ecLookBtn { width: 26px; height: 13px; padding: 0; margin-top: 0; border: 0; border-radius: 0 0 3px 3px; background: var(--panel); color: var(--cream-dim);
                display: grid; place-items: center; cursor: pointer; pointer-events: auto; position: relative; -webkit-tap-highlight-color: transparent; }
@@ -632,7 +646,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl) {
     <button id="backBtn" aria-label="back to overview">
       <svg viewBox="0 0 32 32" width="30" height="30">
         <!-- a plain beige disc with a fine ocean-blue rim -->
-        <circle cx="16" cy="16" r="14.5" fill="#ecd191" stroke="#18BFFF" stroke-width="1.5"/>
+        <circle cx="16" cy="16" r="14.5" fill="#fdd48d" stroke="#18BFFF" stroke-width="1.5"/>
       </svg>
     </button>
     <div id="eventCard" role="dialog" aria-label="light details">
@@ -1222,10 +1236,29 @@ function glowIntro(delay, dur) { // 0 → 1
   return Math.max(0, Math.min(1, (performance.now() - t0 - delay) / dur));
 }
 const glowIntroActive = () => !moonIntroT0 || performance.now() - moonIntroT0 < Math.max(MOON_GLOW_DELAY_MS + MOON_GLOW_MS, SUN_GLOW_DELAY_MS + SUN_GLOW_MS);
+// THE SUN BREATHES: its colour drifts slowly and smoothly through six close variations, A (the original) to
+// F (warmest) and back, over SUN_CYCLE_MS. Each is five gradient stops: [where, [r, g, b, a]].
+const SUN_CYCLE_MS = 30000; // A → F → A
+const SUN_VARIANTS = [
+  [[0, [255, 249, 222, .95]], [.28, [255, 238, 172, .85]], [.55, [255, 222, 146, .50]], [.8, [255, 204, 130, .17]], [1, [255, 196, 125, 0]]], // A original
+  [[0, [255, 247, 212, .95]], [.28, [255, 235, 164, .86]], [.55, [255, 219, 140, .51]], [.8, [255, 201, 126, .17]], [1, [255, 193, 121, 0]]], // B a touch warmer
+  [[0, [255, 244, 200, .95]], [.28, [255, 233, 158, .86]], [.55, [255, 218, 138, .51]], [.8, [255, 201, 126, .17]], [1, [255, 193, 121, 0]]], // C warmer core
+  [[0, [255, 249, 222, .95]], [.16, [255, 240, 180, .90]], [.4, [255, 226, 150, .62]], [.72, [255, 206, 132, .22]], [1, [255, 196, 125, 0]]], // D smaller white centre
+  [[0, [255, 242, 192, .95]], [.24, [255, 229, 150, .87]], [.5, [255, 214, 132, .54]], [.78, [255, 198, 122, .18]], [1, [255, 190, 118, 0]]], // E soft gold
+  [[0, [255, 240, 184, .95]], [.22, [255, 226, 142, .88]], [.48, [255, 211, 126, .56]], [.76, [255, 196, 118, .19]], [1, [255, 188, 114, 0]]], // F warmer, a bit richer
+];
+function sunStopsNow() {
+  const u = (1 - Math.cos(2 * Math.PI * (performance.now() % SUN_CYCLE_MS) / SUN_CYCLE_MS)) / 2; // 0 → 1 → 0, easing at both ends
+  const x = u * (SUN_VARIANTS.length - 1), i = Math.min(SUN_VARIANTS.length - 2, Math.floor(x)), f = x - i;
+  const e = f * f * (3 - 2 * f); // eased between neighbours too, so it never moves at a constant clip
+  return SUN_VARIANTS[i].map(([p0, c0], k) => { const [p1, c1] = SUN_VARIANTS[i + 1][k];
+    return [p0 + (p1 - p0) * e, c0.map((v, j) => v + (c1[j] - v) * e)]; });
+}
 function drawSun(c, p, r) {
   // faint wide glow (blooms out on load)
   const sg = d3.easeCubicOut(glowIntro(SUN_GLOW_DELAY_MS, SUN_GLOW_MS));
-  const gR = r * (1.1 + 2.3 * sg); // grows from snug to its full 3.4 r
+  const sp = halfSpinPulse('sun'); // spinning: the halo swells and brightens in pulses, like the routes
+  const gR = r * (1.1 + 2.3 * sg) * (1 + 0.5 * sp); // grows from snug to its full 3.4 r
   c.save(); c.globalAlpha = sg;
   const glow = c.createRadialGradient(p[0], p[1], r * 0.5, p[0], p[1], gR);
   glow.addColorStop(0,    'rgba(255, 226, 160, 0.30)');
@@ -1233,15 +1266,13 @@ function drawSun(c, p, r) {
   glow.addColorStop(1,    'rgba(255, 205, 140, 0)');
   c.beginPath(); c.arc(p[0], p[1], gR, 0, Math.PI * 2);
   c.fillStyle = glow; c.fill();
+  if (sp > 0.02) { c.globalAlpha = sg * 1.3 * sp; c.fill(); c.globalAlpha = sg * 0.6 * sp; c.fill(); } // the halo laid on again while spinning: clearly brighter
   c.restore();
-  // body: cream core → calm yellow → pale orange, fading to fully transparent (no edge)
+  // body: fading to fully transparent (no edge). On load it starts as before (a creamy white core → calm
+  // yellow → pale orange) and slowly deepens to a richer yellow with much less white in the middle.
   const R2 = r * 1.7;
   const body = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R2);
-  body.addColorStop(0,    'rgba(255, 249, 222, 0.95)');
-  body.addColorStop(0.28, 'rgba(255, 238, 172, 0.85)');
-  body.addColorStop(0.55, 'rgba(255, 222, 146, 0.50)');
-  body.addColorStop(0.8,  'rgba(255, 204, 130, 0.17)');
-  body.addColorStop(1,    'rgba(255, 196, 125, 0)');
+  for (const [at, v] of sunStopsNow()) body.addColorStop(at, `rgba(${Math.round(v[0])},${Math.round(v[1])},${Math.round(v[2])},${v[3].toFixed(3)})`);
   c.beginPath(); c.arc(p[0], p[1], R2, 0, Math.PI * 2);
   c.globalAlpha = 0.55 + 0.45 * sg; // the body warms up with its halo
   c.fillStyle = body; c.fill(); c.globalAlpha = 1;
@@ -1266,14 +1297,17 @@ function drawMoon(c, p, r, towardAngle) {
   // luminous white glow (on load: fades up, swells a touch past normal, settles)
   const mu = glowIntro(MOON_GLOW_DELAY_MS, MOON_GLOW_MS);
   const mg = Math.min(1.4, d3.easeCubicInOut(mu) + 0.4 * Math.sin(Math.PI * mu) * mu);
+  const sp = halfSpinPulse('moon'); // spinning: the halo swells and brightens in pulses, like the routes
+  const hR = r * (3.2 + 0.6 * Math.max(0, mg - 1) / 0.4) * (1 + 0.12 * sp);
   c.save(); c.globalAlpha = Math.min(1, mg);
-  const glow = c.createRadialGradient(p[0], p[1], r * 0.6, p[0], p[1], r * (3.2 + 0.6 * Math.max(0, mg - 1) / 0.4));
+  const glow = c.createRadialGradient(p[0], p[1], r * 0.6, p[0], p[1], hR);
   glow.addColorStop(0,   'rgba(255, 255, 255, 0.50)');
   glow.addColorStop(0.4, 'rgba(240, 246, 255, 0.16)');
   glow.addColorStop(1,   'rgba(235, 243, 255, 0)');
-  c.beginPath(); c.arc(p[0], p[1], r * (3.2 + 0.6 * Math.max(0, mg - 1) / 0.4), 0, Math.PI * 2);
+  c.beginPath(); c.arc(p[0], p[1], hR, 0, Math.PI * 2);
   c.fillStyle = glow; c.fill();
   if (mg > 1) { c.globalAlpha = (mg - 1) / 0.4 * 0.5; c.fill(); } // the extra swell: the halo laid on once more, faintly
+  if (sp > 0.02) { c.globalAlpha = 0.22 * sp; c.fill(); } // and a little brighter while spinning (the white halo shows much more than the sun's)
   c.restore();
 
   c.save();
@@ -1314,24 +1348,9 @@ function drawSolar(c) {
     drawMoon(c, pm, discRadius * 0.05, toward);
   }
   if (ps) {
-    // SUNRISE on page load: the sun starts just beyond the rim at the point of the circle nearest to it
-    // and rises in to its real spot, emerging from behind the edge (clipped to the disc while it
-    // climbs, the clip opening out as it arrives), easing to a stop like a sun clearing the horizon.
-    const r = discRadius * 0.085, u = glowIntro(SUN_RISE_DELAY_MS, SUN_RISE_MS);
-    if (u < 1) {
-      const e = d3.easeCubicOut(u);
-      let dx = ps[0] - discCenter.x, dy = ps[1] - discCenter.y; const d = Math.hypot(dx, dy);
-      if (d < 1e-6) { dx = 0; dy = -1; } else { dx /= d; dy /= d; }
-      const sx = discCenter.x + dx * (discRadius + r * 2.2), sy = discCenter.y + dy * (discRadius + r * 2.2); // just over the horizon
-      const p = [sx + (ps[0] - sx) * e, sy + (ps[1] - sy) * e];
-      c.save();
-      c.beginPath(); c.arc(discCenter.x, discCenter.y, discRadius * (1 + 0.6 * e * e * e), 0, Math.PI * 2); c.clip();
-      drawSun(c, p, r);
-      c.restore();
-    } else drawSun(c, ps, r);
+    drawSun(c, ps, discRadius * 0.085);
   }
 }
-const SUN_RISE_DELAY_MS = 500, SUN_RISE_MS = 2800;
 
 // The sun and moon live on their own transparent canvas stacked ABOVE the
 // map (#solarOverlay). The map canvas is clipped to the round inlay while
@@ -1679,7 +1698,10 @@ const routeSeed = (k) => { let h = 7; for (let i = 0; i < k.length; i++) h = (h 
 const SPIN_GLOW_FULL = 3;   // degrees per frame (60fps) that gives the full glow (lower = full glow at a gentler spin)
 const SPIN_GLOW_STRENGTH = 1.0; // overall brightness of the glow (0.6 = barely there, 1.5 = bold)
 const SPIN_GLOW_EASE = 90;  // ms to catch up with a change in speed
-let spinGlow = 0, spinGlowGamma = null, spinGlowAt = 0;
+let spinGlow = 0, spinGlowGamma = null, spinGlowAt = 0, spinGlowNow = 0;
+// the sun's and moon's halos swell and pulse while the map spins, the same way the routes do
+// (each with its own pulse rate): returns how much extra glow to give right now, 0..1
+const halfSpinPulse = () => 0; // (sun / moon halo pulsing while spinning: tried, turned off — too distracting)
 const SPIN_GLOW_RGB = '235,255,40'; // neon lemon yellow the routes shift toward while spinning (the selected route stays warm yellow)
 // route line colour: green, blending toward neon yellow with the spin glow
 const SPIN_G = LIGHT_GREEN_RGB.split(',').map(Number), SPIN_Y = SPIN_GLOW_RGB.split(',').map(Number);
@@ -1769,6 +1791,7 @@ function drawEvents(lw, pr) {
   const rgba = (a) => `rgba(${LIGHT_GREEN_RGB},${a})`;
   const A_MAIN = dk ? 0.62 : 0.8;
   const glow = updateSpinGlow(); // 0..1, follows how fast the map is spinning
+  spinGlowNow = glow; // the sun and moon halos pulse with it too
   const drawn = new Map(); // key -> 0..1 how much of the route has drawn out (new routes grow from the sender)
   for (const { ev, from, to, key } of pts) if (from && to && !isSelfSend(ev)) drawn.set(key, routeDrawProgress(key));
   // routes entirely off screen are skipped (zoomed in, most of them are): a route's
@@ -2094,6 +2117,7 @@ d3.select(canvas).call(zoomBehavior);
 // in, not a replacement for it. Plain native click, which the browser
 // already only fires for a genuine tap (no meaningful movement between
 // press and release), not a drag.
+const SELECTED_TAP_PX = 22; // docked: a tap within this many px of the highlighted light goes to it
 canvas.addEventListener('click', (e) => {
   if (transitioning) return;
   const rect = canvas.getBoundingClientRect();
@@ -2109,6 +2133,22 @@ canvas.addEventListener('click', (e) => {
   if (docked) { // a tap on the blank page around the globe lets go of whatever is highlighted
     const bx = (e.clientX - rect.left - transform.x) / transform.k, by = (e.clientY - rect.top - transform.y) / transform.k;
     if (Math.hypot(bx - discCenter.x, by - discCenter.y) > discRadius) { clearTickerSelection(); return; }
+  }
+  // docked with a light highlighted: the icons are tiny, so a tap anywhere near it (SELECTED_TAP_PX)
+  // counts as a tap on it, even over a bunch of others: the map opens on that light, card and all
+  if (docked && tickerOpenKey) {
+    const ev = events.find(x => evKey(x) === tickerOpenKey);
+    const ll = ev && lightLonLat(ev, ev.downloadedAt ? 'received' : 'sent'), q = ll && projection(ll);
+    if (q) {
+      const g = rotationGamma * Math.PI / 180, dx = q[0] - discCenter.x, dy = q[1] - discCenter.y;
+      const sx = transform.x + transform.k * (discCenter.x + dx * Math.cos(g) - dy * Math.sin(g));
+      const sy = transform.y + transform.k * (discCenter.y + dx * Math.sin(g) + dy * Math.cos(g));
+      if (Math.hypot(e.clientX - rect.left - sx, e.clientY - rect.top - sy) <= SELECTED_TAP_PX) {
+        undockWithFade(ll[0], ll[1]);
+        setTimeout(() => { if (!docked) openCardFramed(ev); }, 700); // once the map has opened
+        return;
+      }
+    }
   }
   const lonlat = lonLatAtScreenPoint(e.clientX - rect.left, e.clientY - rect.top);
   if (!lonlat) { if (docked) clearTickerSelection(); return; }
@@ -5911,8 +5951,9 @@ function freshEditor() { // (re)loads the invisible editor frame and resolves on
     if (!liveFrame) {
       liveFrame = document.createElement('iframe');
       liveFrame.setAttribute('aria-hidden', 'true'); liveFrame.tabIndex = -1;
-      // laid out at phone size (the editor measures its crop area), but off screen and invisible
-      liveFrame.style.cssText = 'position:fixed;left:-10000px;top:0;width:420px;height:900px;border:0;opacity:0;pointer-events:none;';
+      // laid out at phone size (the editor measures its crop area), invisible and behind everything, but INSIDE
+      // the screen: browsers starve frames parked off screen of animation frames, which made photos take minutes
+      liveFrame.style.cssText = 'position:fixed;left:0;top:0;width:420px;height:900px;border:0;opacity:0;pointer-events:none;z-index:-1;';
       document.body.appendChild(liveFrame);
     }
     const t = setTimeout(() => reject(new Error('editor frame timed out')), 20000);
@@ -5929,13 +5970,19 @@ function freshEditor() { // (re)loads the invisible editor frame and resolves on
     liveFrame.src = EDITOR_URL + '?curator=1&n=' + Date.now();
   });
 }
+const LIVE_EDITOR_REUSE = 8; // photos made per editor load before it's reloaded fresh
 async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a time, never in the background
   if (liveBroken || liveFilling) return;
   liveFilling = true;
   try {
+    // the editor is loaded once per run and reused (a fresh load every photo was most of the wait), refreshed
+    // every LIVE_EDITOR_REUSE photos; the next picture downloads while the current one is being made
+    let ed = null, made = 0, nextPic = randomCommonsPhoto();
     while ((livePhotos.length < LIVE_READY || pendingPhotos.length) && !document.hidden && mockRate().label !== 'off') {
-      const pic = await randomCommonsPhoto();
-      const ed = await freshEditor();
+      const pic = await nextPic;
+      nextPic = randomCommonsPhoto(); nextPic.catch(() => {}); // fetch ahead
+      if (!ed || made % LIVE_EDITOR_REUSE === 0) ed = await freshEditor();
+      made++;
       const { blob, look: picked, settings } = await ed.curatorRender(pic.blob);
       const look = settings || picked; // the editor's own readout (same shape real sends carry), else the raw pick
       const url = URL.createObjectURL(blob); liveUrls.add(url);
@@ -6300,7 +6347,7 @@ const REACH_N = 21;                         // reach: how many of the most recen
 const REACH_INTRO_MS = 1300;               // reach: first open spreads out from the centre over this long (swifter than the other bars)
 const REACH_FILL_MS = 1000;                // reach: a new segment's colour opens from its centre over this long, once its space is made
 const REACH_LINE_MS = 2600;                // reach: how long the lime line takes to draw across a segment once it's in
-const SAGE = [182, 197, 155], LIME = [181, 251, 0], FAINT = [222, 196, 140];
+const SAGE = [182, 197, 155], LIME = [181, 251, 0], FAINT = [239, 199, 136]; // FAINT: the bars' track, a step deeper than the beige
 const rgbC = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 const barsCv = document.createElement('canvas'); barsCv.id = 'dataBars';
 document.querySelector('main').appendChild(barsCv);
@@ -6354,11 +6401,12 @@ barsHit.addEventListener('pointerdown', (e) => {
   e.stopPropagation(); barsHit.setPointerCapture(e.pointerId);
   clearTimeout(barsHoldTimer);
   const hx = e.clientX, hy = e.clientY;
-  barsHoldTimer = setTimeout(() => { if (barsDrag && !barsDrag.passTo && barsDrag.moved < 6) openScrub(hx, hy); }, SCRUB_HOLD_MS);
+  barsHoldTimer = setTimeout(() => { if (barsDrag && !barsDrag.passTo && barsDrag.moved < 4 && !barsDrag.wander) openScrub(hx, hy); }, SCRUB_HOLD_MS);
   const sc = scrollerAt(e.clientY); sc.goal = null; barsDrag = { sc, x: e.clientX, t: performance.now(), x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0 }; sc.v = 0; sc.ret = 0; });
 barsHit.addEventListener('pointermove', (e) => {
   if (!barsDrag) return;
   if (barsScrub) { moveScrub(e.clientX); return; }
+  if (Math.hypot(e.clientX - barsDrag.x0, e.clientY - (barsDrag.y0 ?? e.clientY)) >= 4) { barsDrag.wander = true; clearTimeout(barsHoldTimer); } // a drag, not a hold
   if (barsDrag.passTo) { // started on a button or link: a tap goes to it, but a sideways drag still scrolls the bars
     barsDrag.moved = Math.max(barsDrag.moved, Math.abs(e.clientX - barsDrag.x0));
     if (barsDrag.moved < 10) return;
@@ -6389,7 +6437,7 @@ barsHit.addEventListener('contextmenu', (e) => e.preventDefault());
 // ============================================================
 // HOLD TO SCRUB: press and hold anywhere on the bars and a zoomed-in copy of the timeline bar rises just
 // above them: the same faint track, the same ticks and hour marks, SCRUB_ZOOM times closer. It's a
-// shuttle: lean your finger a little to one side of where you pressed and the timeline keeps rolling that
+// shuttle: lean your finger a little to one side of where you pressed and it keeps stepping, stop to stop, that
 // way (right = further back, like the bar), faster the further you lean; bring it back to stop, and it
 // settles on the nearest send / arrival. So it never runs out of room, and a smidge of movement keeps it
 // going. The one under the centre is highlighted everywhere as you go; let go to keep it.
@@ -6397,8 +6445,8 @@ barsHit.addEventListener('contextmenu', (e) => e.preventDefault());
 const SCRUB_HOLD_MS = 380;    // how long to hold before it opens
 const SCRUB_ZOOM = 6;         // how much closer than the bar itself
 const SCRUB_DEAD_PX = 5;      // finger within this of where it pressed: stopped
-const SCRUB_SPEED = 1.2;      // rolling speed: zoomed px per second ≈ SCRUB_SPEED × lean^1.3 (10 px lean ≈ 24 px/s, 60 px ≈ 250 px/s)
-const SCRUB_MAX_PX_S = 1600;  // fastest roll (zoomed px per second)
+const SCRUB_STOPS_S = 2.5;    // stepping speed: stops per second ≈ SCRUB_STOPS_S × (lean / 10 px)^1.3 (a 10 px lean ≈ 2.5 a second, 40 px ≈ 15)
+const SCRUB_MAX_STOPS_S = 30; // fastest stepping
 let barsHoldTimer = 0, barsScrub = null;
 const scrubCv = document.createElement('canvas'); scrubCv.id = 'barsScrub';
 document.body.appendChild(scrubCv);
@@ -6417,7 +6465,8 @@ function scrubPick(t) {
 function openScrub(x, y) {
   const g = scrubGeom(), nowMs = Date.now();
   const t = nowMs - Math.max(0, x - g.r.left - g.X0 + g.offL) / g.pxPerMs; // the moment under the finger on the bar
-  barsScrub = { x0: x, x, t: Math.min(nowMs, Math.max(nowMs - TIMELINE_MAX_H * 3600e3, t)), pick: null, last: performance.now() };
+  const near = scrubPick(t);
+  barsScrub = { x0: x, x, t: near ? near.t : t, pick: near, at: near ? near.mk : null, acc: 0, last: performance.now() };
   scL.v = 0; scR.v = 0;
   try { window.getSelection().removeAllRanges(); } catch (e) {}
   scrubCv.classList.add('open');
@@ -6428,16 +6477,24 @@ function scrubStep() {
   const sb = barsScrub; if (!sb) return;
   const g = scrubGeom(), nowMs = Date.now(), now = performance.now(), dtS = Math.min(0.05, (now - sb.last) / 1000); sb.last = now;
   const zpx = g.pxPerMs * SCRUB_ZOOM; // zoomed px per ms
+  // STOP TO STOP: every send / arrival is a stop. Leaning steps from one to the next (a smidge of lean
+  // steps slowly, a big lean steps quickly) however far apart they are in time, so there's no dead
+  // stretch to roll through; the strip glides across each gap in a moment.
+  const list = scrubMarks().sort((a, b) => b.t - a.t); // newest first: left to right, as on the bar
+  if (!list.length) { drawScrub(); return; }
+  let i = list.findIndex(m => m.mk === sb.at);
+  if (i < 0) { const n = scrubPick(sb.t); i = Math.max(0, list.findIndex(m => n && m.mk === n.mk)); }
   const lean = sb.x - sb.x0, mag = Math.max(0, Math.abs(lean) - SCRUB_DEAD_PX);
   if (mag > 0) {
-    const v = Math.min(SCRUB_MAX_PX_S, SCRUB_SPEED * Math.pow(mag, 1.3)); // zoomed px / s: a smidge of lean creeps, a big lean flies
-    sb.t -= Math.sign(lean) * v * dtS / zpx; // lean right → further back
-  } else if (sb.pick) {
-    sb.t += (sb.pick.t - sb.t) * (1 - Math.exp(-dtS / 0.08)); // at rest: settle onto the nearest one
-  }
-  sb.t = Math.min(nowMs, Math.max(nowMs - TIMELINE_MAX_H * 3600e3, sb.t));
-  const m = scrubPick(sb.t);
-  if (m && (!sb.pick || sb.pick.mk !== m.mk)) { sb.pick = m; highlightLight(m.key); }
+    const rate = Math.min(SCRUB_MAX_STOPS_S, SCRUB_STOPS_S * Math.pow(mag / 10, 1.3)); // stops per second
+    sb.acc += Math.sign(lean) * rate * dtS; // lean right → further back
+    while (sb.acc >= 1) { sb.acc -= 1; if (i < list.length - 1) i++; else sb.acc = 0; }
+    while (sb.acc <= -1) { sb.acc += 1; if (i > 0) i--; else sb.acc = 0; }
+  } else sb.acc = 0;
+  const m = list[i]; sb.at = m.mk; sb.pick = m;
+  sb.t += (m.t - sb.t) * (1 - Math.exp(-dtS / 0.07)); // glide over to it
+  // picked everywhere only once the finger is back at rest and the strip has arrived (no flicker while stepping)
+  if (mag === 0 && Math.abs(m.t - sb.t) * zpx < 1.5 && sb.committed !== m.mk) { sb.committed = m.mk; highlightLight(m.key); }
   // the bar below follows, so the spot stays on screen there too
   const tx = (nowMs - sb.t) * g.pxPerMs, vw = g.W - g.X0;
   if (tx < scL.s + 20 || tx > scL.s + vw - 20) scL.s = clampSc(scL, tx - vw / 2);
@@ -6747,12 +6804,13 @@ function drawBars(now) {
   // space is only ever made by a segment as it grows: measured from the CURRENT sizes
   const total = segs.reduce((a, st) => a + (st.tick ? 0 : st.v), 0) || 1;
   const g = 2; // a clear gap between the trips
-  track(0, W, REACH_END_MARGIN);
   const VW = W - REACH_END_MARGIN; // the visible stretch: from the left margin off the right edge (it scrolls, like the timeline)
   const nEff = segs.reduce((a, st) => a + grown(st), 0);
   const CW = VW * Math.max(1, nEff / REACH_VISIBLE); // REACH_VISIBLE trips per screen; older ones scroll in from the right
-  scR.max = CW - VW;
+  // scrolled all the way, its far end stops at the same right margin as the tally (it doesn't run off the edge)
+  scR.max = CW > VW + 0.5 ? CW - VW + REACH_END_MARGIN : 0;
   const offR = Math.min(scR.s, scR.max);
+  track(0, Math.min(W, REACH_END_MARGIN + CW - offR + (CW > VW ? 0 : W)), REACH_END_MARGIN); // (when it all fits, the track runs to the edge as before)
   c.save(); c.beginPath(); c.rect(REACH_END_MARGIN, -BARS_PAD, VW, BARS_PAD + BARS_H + 1); c.clip(); // scrolls under its margins
   const avail = CW - segs.reduce((a, st) => a + g * grown(st) + (st.tick ? BARS_TICK_PX * Math.min(1, st.v) : 0), 0) + g;
   let x = REACH_END_MARGIN - offR; // inset from the left margin
@@ -6841,10 +6899,11 @@ function drawBars(now) {
   // --- 3 · last 24 hours
   const y3 = (BARS_H + BARS_GAP) * 2;
   const X0 = REACH_END_MARGIN; // starts at the same left margin, runs right off the edge (it scrolls)
-  track(y3, W, X0);
   const pxPerMs = (W - X0 - BARS_TICK_PX) / (TIMELINE_H * 3600e3), nowMs3 = Date.now();
-  scL.max = (TIMELINE_MAX_H / TIMELINE_H - 1) * (W - X0 - BARS_TICK_PX); // always the full 24 h: two screen widths
+  // always the full 24 h (two screen widths); scrolled all the way, the 24 h mark stops at the tally's right margin
+  scL.max = (TIMELINE_MAX_H / TIMELINE_H - 1) * (W - X0 - BARS_TICK_PX) + REACH_END_MARGIN;
   const offL = Math.min(scL.s, scL.max);
+  track(y3, Math.min(W, X0 + TIMELINE_MAX_H * 3600e3 * pxPerMs + BARS_TICK_PX - offL), X0);
   for (const [mk, st] of lineState) {
     const ta = st.alive ? 1 : 0;
     const m4 = spr(st, 'a', ta, dtS, 0.004);
@@ -6909,7 +6968,11 @@ function barsLoop(now) {
   barsForce = false;
   barsDrawnAt = now;
   let gliding = false;
-  for (const sc of [scR, scL]) if (!(barsDrag && barsDrag.sc === sc) && Math.abs(sc.v) > 0.2) { sc.s = clampSc(sc, sc.s + sc.v * 2); sc.v *= 0.9; gliding = true; } // fling glide (frames here are ~30 fps)
+  for (const sc of [scR, scL]) if (!(barsDrag && barsDrag.sc === sc) && Math.abs(sc.v) > 0.2) {
+    const nx = sc.s + sc.v * 2, cl = clampSc(sc, nx);
+    sc.s = cl; sc.v = cl !== nx ? 0 : sc.v * 0.9; // hit an end: stop there (no long invisible glide against the wall)
+    gliding = true;
+  } // fling glide (frames here are ~30 fps)
   barsAnim = drawBars(now) || gliding;
   if (barsAnim) requestAnimationFrame(barsLoop); else barsLastT = 0;
 }

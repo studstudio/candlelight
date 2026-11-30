@@ -4,6 +4,29 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>candlelight — gallery · MapTiler 3D satellite</title>
+<script>
+// PHOTO VIEW: gallery.html#photo=<image url>&title=<title> shows just that photo, full size with hard
+// pixels on a dark page, instead of the gallery. Tapping a photo on a card opens it this way, so the new
+// tab has a real address and a proper title (not about:blank / "photo"). The gallery itself never starts.
+(function () {
+  if (!/^#photo=/.test(location.hash)) return;
+  window.__PHOTO_VIEW = true;
+  const q = new URLSearchParams(location.hash.slice(1));
+  const src = q.get('photo') || '', title = q.get('title') || 'candlelight photo';
+  document.title = title;
+  document.write('<style>#app,#barsHit,#barsScrub{display:none!important}html,body{margin:0;min-height:100%;background:#111}' +
+    '#photoView{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;box-sizing:border-box}' +
+    '#photoView img{width:100%;max-width:1200px;height:auto;display:block;image-rendering:pixelated;image-rendering:crisp-edges;-webkit-touch-callout:default}' +
+    '#photoView p{margin:0;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;color:rgba(240,230,210,.6);text-align:center}</style>');
+  document.addEventListener('DOMContentLoaded', () => {
+    const v = document.createElement('div'); v.id = 'photoView';
+    const im = document.createElement('img'); im.src = src; im.alt = title;
+    im.onerror = () => { v.querySelector('p').textContent = 'this photo is no longer available here — reopen it from the gallery'; };
+    const cap = document.createElement('p'); cap.textContent = title;
+    v.append(im, cap); document.body.appendChild(v);
+  });
+})();
+</script>
 <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.10.0/dist/maplibre-gl.css" rel="stylesheet">
 <style>
   :root {
@@ -234,7 +257,8 @@
   #ecImgWrap.has-photo { pointer-events: auto; cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
   #ecImgWrap.revealing #ecShow { display: block; }
   #ecImgWrap.revealing #ecImg { visibility: hidden; }
-  #ecImg { width: 100%; height: 100%; object-fit: cover; display: none; image-rendering: pixelated; }
+  #ecImg { width: 100%; height: 100%; object-fit: cover; display: none; image-rendering: pixelated;
+           -webkit-touch-callout: default; pointer-events: auto; } /* press and hold: the phone's own Save / Share / Open menu */
   /* no panel: each line is its own small dark chip, hugging just its letters */
   #ecBody { flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
   .ecGroup { background: var(--panel); border-radius: 3px; padding: 2px 6px; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; }
@@ -257,23 +281,33 @@
   /* who took the photo (curated Commons pictures keep their author + licence) */
   #ecCredit { max-width: var(--card-w, 128px); font-size: 7px; line-height: 1.3; color: var(--cream-dim); text-align: right; background: var(--panel); border-radius: 2px; padding: 1px 4px; box-sizing: border-box; overflow-wrap: anywhere; }
   #ecCredit:empty { display: none; }
-  /* the editor settings this photo was made with (slider values etc.), when known */
-  /* sits in the photo's bottom-right corner; the list unfolds upward over the photo, so nothing around it moves */
-  #ecLook { position: absolute; right: 3px; bottom: 3px; z-index: 2; max-height: calc(100% - 6px); display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 2px; text-align: left; letter-spacing: 0.02em; }
+  /* THE EDITOR SETTINGS this photo was made with, when known: a small down-arrow tab centred just under
+     the photo; tapping it unfolds a panel below the photo, the photo's width, laid out like the editor's
+     sliders (two columns). The arrow flips up while open. */
+  #ecImgWrap { order: 1; } #ecThumbs { order: 3; } #ecCredit { order: 4; }
+  #ecLook { order: 2; width: var(--card-w, 128px); display: flex; flex-direction: column; align-items: center; gap: 0; letter-spacing: 0.02em; }
   #ecLook:empty { display: none; }
-  #ecLookBtn { width: 16px; height: 16px; padding: 0; border: 0; border-radius: 2px; background: var(--panel); color: var(--cream-dim); display: grid; place-items: center; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
-  #ecLookBtn svg { width: 10px; height: 10px; display: block; }
-  #ecLookBtn { position: relative; }
-  #ecLookBtn::before { content: ''; position: absolute; inset: -10px; } /* a bigger tap target than it looks */
+  #ecLookBtn { width: 30px; height: 13px; padding: 0; margin-top: -1px; border: 0; border-radius: 0 0 3px 3px; background: var(--panel); color: var(--cream-dim);
+               display: grid; place-items: center; cursor: pointer; pointer-events: auto; position: relative; -webkit-tap-highlight-color: transparent; }
+  #ecLookBtn::before { content: ''; position: absolute; inset: -8px -14px; } /* a bigger tap target than it looks */
+  #ecLookBtn svg { width: 11px; height: 11px; display: block; transition: transform 0.2s ease; }
   #ecLook.open #ecLookBtn { color: var(--cream); }
-  #ecLookList { display: grid; grid-template-columns: auto auto; column-gap: 6px; font-size: 7px; line-height: 1.45; color: var(--cream-dim); background: var(--panel); border-radius: 2px; padding: 3px 5px; box-sizing: border-box;
-    transform-origin: bottom right; opacity: 0; overflow-y: auto; transform: scaleY(0.6); max-height: 0; overflow: hidden; padding-top: 0; padding-bottom: 0; transition: opacity 0.18s ease, transform 0.18s ease, max-height 0.22s ease, padding 0.18s ease; }
-  #ecLookList { overflow-y: auto; }
-  #ecLook.open #ecLookList { opacity: 0.94; transform: none; max-height: 160px; padding-top: 3px; padding-bottom: 3px; }
-  #ecLookList span:nth-child(odd) { text-align: left; }
-  #ecLookList span:nth-child(even) { text-align: right; color: var(--cream); }
-  #ecLook.open #ecLookList { pointer-events: auto; }
-  #ecLookTry { grid-column: 1 / -1; justify-self: end; margin-top: 3px; padding: 2px 0 1px 12px; color: var(--cream); text-decoration: underline; text-underline-offset: 2px; font-size: 8px; -webkit-tap-highlight-color: transparent; }
+  #ecLook.open #ecLookBtn svg { transform: rotate(180deg); }
+  #ecLookList { width: 100%; box-sizing: border-box; background: var(--panel); border-radius: 3px; font-size: 7px; line-height: 1.35; color: var(--cream-dim);
+                display: none; flex-direction: column; gap: 4px; padding: 5px 6px 4px; pointer-events: auto; }
+  #ecLook.open #ecLookList { display: flex; animation: ecLookIn 0.18s ease-out; }
+  @keyframes ecLookIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+  .ecLookTop { display: flex; align-items: center; gap: 8px; }
+  .ecLookTop .ecLookSym { color: var(--cream); line-height: 0; }
+  .ecLookTop .chip { color: var(--cream); }
+  .ecLookTop .chip i { font-style: normal; color: var(--cream-dim); margin-right: 3px; }
+  .ecLookGrid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; row-gap: 3px; }
+  .ecLookGrid .lk { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .ecLookGrid .lkL { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ecLookGrid .lkBar { flex: 0 0 16px; height: 2px; background: rgba(240,224,190,0.18); position: relative; }
+  .ecLookGrid .lkBar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--cream); }
+  .ecLookGrid .lkV { flex: 0 0 auto; color: var(--cream); min-width: 12px; text-align: right; }
+  #ecLookTry { align-self: flex-end; margin-top: 1px; padding: 2px 0 1px 12px; color: var(--cream); text-decoration: underline; text-underline-offset: 2px; font-size: 8px; -webkit-tap-highlight-color: transparent; }
   #ecThumbs img { display: block; width: 22px; height: 16.5px; object-fit: cover; image-rendering: pixelated; opacity: 0.7; }
   #ecThumbs img.portrait { width: 16.5px; height: 22px; }
   #ecThumbs img.cur { opacity: 1; outline: 1px solid var(--lightgreen); outline-offset: -1px; }
@@ -317,8 +351,7 @@
     /* scrollable: a vertical swipe here scrolls back through the last TICKER_MAX ticks */
     overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
     touch-action: pan-y; scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 70%, transparent 100%);
-            mask-image: linear-gradient(to bottom, #000 0, #000 70%, transparent 100%);
+    /* hard bottom edge (no fade): the ticker stops cleanly where the reach bar's touch area begins */
     font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; font-size: 10px; font-weight: 300;
     letter-spacing: 0.06em; color: var(--text);
   }
@@ -375,7 +408,13 @@
      (reach · tally · last 24 hours, top to bottom) */
   #dataBars { position: absolute; left: 0; right: 0; width: 100%; bottom: 0; height: 37px; /* full width (margins are drawn inside); explicit width: a canvas would otherwise size itself from its pixel buffer */ z-index: 4; pointer-events: none; } /* 16px of bars + room for hour labels underneath */
   /* swipe sideways on the bars to scroll the reach and timeline bars back and forth */
-  #barsHit { position: absolute; left: 0; right: 0; bottom: 2px; height: 34px; z-index: 4; touch-action: none; cursor: ew-resize; }
+  /* the bars' touch area sits on the page itself (fixed, laid out from the bars each frame) so it can reach
+     past the map's edge: up over the ticker's faded tail for the reach bar, down into the dashboard for the timeline */
+  #barsHit { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 20; touch-action: none; cursor: ew-resize; }
+  /* hold-to-scrub close-up of the timeline, floating just above the bars */
+  #barsScrub { position: fixed; z-index: 21; pointer-events: none; opacity: 0; transform: translateY(6px) scale(0.98); transform-origin: 50% 100%;
+               transition: opacity 0.16s ease, transform 0.16s ease; box-shadow: 0 6px 18px rgba(0,0,0,0.25); border-radius: 8px; }
+  #barsScrub.open { opacity: 1; transform: none; }
   /* hide-toggles button: tucks every control button away (tap again to bring them back) */
   #togglesBtn { position: absolute; right: 12px; bottom: 36px; z-index: 6; width: 26px; height: 26px; padding: 0;
     border: 0; border-radius: 50%; background: rgba(29,22,16,0.55); color: var(--cream); font-size: 12px; line-height: 26px;
@@ -415,7 +454,8 @@
     </button>
     <div id="eventCard" role="dialog" aria-label="light details">
       <div id="ecMedia">
-        <div id="ecImgWrap"><img id="ecImg" alt=""><span id="ecNoImg">no image</span><canvas id="ecShow" width="128" height="96"></canvas><div id="ecLook"></div></div>
+        <div id="ecImgWrap"><img id="ecImg" alt=""><span id="ecNoImg">no image</span><canvas id="ecShow" width="128" height="96"></canvas></div>
+        <div id="ecLook"></div>
         <div id="ecThumbs"></div>
         <div id="ecCredit"></div>
       </div>
@@ -463,10 +503,11 @@
      the zoom-floor bug is found; it does nothing but add a small
      floating button. -->
 <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
-<script>eruda.init();</script>
+<script>if (!window.__PHOTO_VIEW) eruda.init();</script>
 <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 <script type="module">
+if (window.__PHOTO_VIEW) throw new Error('photo view: the gallery is not started in this tab'); // see PHOTO VIEW in <head>
 // maplibregl is loaded lazily (see loadMapLibre()) rather than imported here
 // eagerly — it's a large library, and importing it up front was adding real
 // load weight to every visit even for people who never zoom in far enough
@@ -1089,8 +1130,25 @@ function drawSolar(c) {
     const toward = ps ? Math.atan2(ps[1] - pm[1], ps[0] - pm[0]) : 0;
     drawMoon(c, pm, discRadius * 0.05, toward);
   }
-  if (ps) drawSun(c, ps, discRadius * 0.085);
+  if (ps) {
+    // SUNRISE on page load: the sun starts just beyond the rim at the point of the circle nearest to it
+    // and rises in to its real spot, emerging from behind the edge (clipped to the disc while it
+    // climbs, the clip opening out as it arrives), easing to a stop like a sun clearing the horizon.
+    const r = discRadius * 0.085, u = glowIntro(SUN_RISE_DELAY_MS, SUN_RISE_MS);
+    if (u < 1) {
+      const e = d3.easeCubicOut(u);
+      let dx = ps[0] - discCenter.x, dy = ps[1] - discCenter.y; const d = Math.hypot(dx, dy);
+      if (d < 1e-6) { dx = 0; dy = -1; } else { dx /= d; dy /= d; }
+      const sx = discCenter.x + dx * (discRadius + r * 2.2), sy = discCenter.y + dy * (discRadius + r * 2.2); // just over the horizon
+      const p = [sx + (ps[0] - sx) * e, sy + (ps[1] - sy) * e];
+      c.save();
+      c.beginPath(); c.arc(discCenter.x, discCenter.y, discRadius * (1 + 0.6 * e * e * e), 0, Math.PI * 2); c.clip();
+      drawSun(c, p, r);
+      c.restore();
+    } else drawSun(c, ps, r);
+  }
 }
+const SUN_RISE_DELAY_MS = 500, SUN_RISE_MS = 2800;
 
 // The sun and moon live on their own transparent canvas stacked ABOVE the
 // map (#solarOverlay). The map canvas is clipped to the round inlay while
@@ -4876,33 +4934,79 @@ function lookText(look) {
     }
   };
   if (typeof look === 'string') { try { look = JSON.parse(look); } catch (e) { return [['settings', look]]; } }
+  if (lookSymbolOf(look)) { // tone + filter are shown as the editor's own indicator instead of words
+    const { tone, toneLevel, filter, ...rest } = look; look = rest;
+  }
   walk(look, '');
   return parts.slice(0, 24);
+}
+// TONE + FILTER SYMBOL: the editor's own indicator: four stacked bars that fill upward with the tone
+// (bottom one always on), and beside them a coloured line as tall as the filled bars (red / green / blue
+// filter; none for standard). Needs toneLevel (0..3), which the editor sends with its settings.
+const LOOK_FILTER_COLORS = { red: '#e2584a', green: '#5ec48f', blue: '#5b9fe0' };
+function lookSymbolOf(look) {
+  if (typeof look === 'string') { try { look = JSON.parse(look); } catch (e) { return null; } }
+  if (!look || typeof look !== 'object' || !Number.isFinite(+look.toneLevel)) return null;
+  return { level: Math.max(0, Math.min(3, +look.toneLevel)), filter: look.filter };
+}
+function lookSymbolSvg(sym) {
+  const pips = [18, 12, 6, 0].map((y, i) => {
+    const op = i === 0 ? 1 : 0.15 + Math.max(0, Math.min(1, sym.level - (i - 1))) * 0.85;
+    return `<rect x="0" y="${y}" width="16" height="5" fill="currentColor" opacity="${op.toFixed(2)}"/>`;
+  }).join('');
+  const col = LOOK_FILTER_COLORS[sym.filter];
+  const lh = 23 * Math.min(1, (1 + sym.level) / 4);
+  const line = col ? `<rect x="20" y="${(23 - lh).toFixed(1)}" width="5" height="${lh.toFixed(1)}" fill="${col}"/>` : '';
+  return `<svg viewBox="0 0 25 23" width="11" height="10" aria-label="tone and filter">${pips}${line}</svg>`;
 }
 // shown as a small sliders icon under the photo; tapping it unfolds the list (folded again for each new card)
 let lookShownFor = null;
 function renderLook(look) {
   const el = document.getElementById('ecLook');
-  const parts = look ? lookText(look) : [];
-  const sig = JSON.stringify(parts);
+  if (typeof look === 'string') { try { look = JSON.parse(look); } catch (e) { look = { settings: look }; } }
+  const sym = look ? lookSymbolOf(look) : null;
+  const sig = JSON.stringify(look || null);
   if (sig === lookShownFor) return; // same light re-rendered: keep it open/closed as it was
   lookShownFor = sig;
   el.classList.remove('open'); el.innerHTML = '';
-  if (!parts.length) return;
+  if (!look || typeof look !== 'object' || !Object.keys(look).length) return;
+  const stop = (e) => e.stopPropagation();
   const btn = document.createElement('button');
   btn.id = 'ecLookBtn'; btn.type = 'button'; btn.setAttribute('aria-label', 'editor settings'); btn.setAttribute('aria-expanded', 'false');
-  btn.innerHTML = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><path d="M1 2.5h8M1 5h8M1 7.5h8"/><rect x="5.6" y="1.5" width="1.6" height="2" fill="currentColor" stroke="none"/><rect x="2.2" y="4" width="1.6" height="2" fill="currentColor" stroke="none"/><rect x="6.4" y="6.5" width="1.6" height="2" fill="currentColor" stroke="none"/></svg>';
+  btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'; // the editor's crop-toggle chevron
   const list = document.createElement('div'); list.id = 'ecLookList';
-  const stop = (e) => e.stopPropagation();
-  for (const [k, v] of parts) { const a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = v; list.append(a, b); }
-  if (look && typeof look === 'object') { // "try": the editor in a new tab with these settings loaded
-    const a = document.createElement('a'); a.id = 'ecLookTry'; a.textContent = 'try'; a.target = '_blank'; a.rel = 'noopener';
-    a.href = EDITOR_URL + '?try=' + encodeURIComponent(JSON.stringify(look));
-    a.addEventListener('pointerdown', stop); a.addEventListener('click', (e) => e.stopPropagation());
-    list.append(a);
-  }
+  // top row: the tone + filter symbol, then dither and invert
+  const { tone, toneLevel, filter, dither, pattern, invert, sliders, ...other } = look;
+  const top = document.createElement('div'); top.className = 'ecLookTop';
+  if (sym) { const sv = document.createElement('span'); sv.className = 'ecLookSym'; sv.innerHTML = lookSymbolSvg(sym); top.append(sv); }
+  const chip = (label, value) => { const c = document.createElement('span'); c.className = 'chip'; const i = document.createElement('i'); i.textContent = label; c.append(i, String(value)); top.append(c); };
+  if (!sym && tone != null) chip('tone', tone);
+  if (!sym && filter) chip('filter', filter);
+  if (dither || pattern) chip('dither', dither || pattern);
+  if (invert != null) chip('invert', invert ? 'on' : 'off');
+  if (top.childNodes.length) list.append(top);
+  // the sliders, two columns like the editor's: name, a little bar showing where it sat, the value
+  const grid = document.createElement('div'); grid.className = 'ecLookGrid';
+  const fmt = (v) => typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/\.?0+$/, '')) : typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v);
+  const cell = (k, v) => {
+    const d = document.createElement('div'); d.className = 'lk';
+    const L = document.createElement('span'); L.className = 'lkL'; L.textContent = String(k).replace(/Slider$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+    d.append(L);
+    if (typeof v === 'number' && v >= 0 && v <= 100) { const bar = document.createElement('span'); bar.className = 'lkBar'; const f = document.createElement('i'); f.style.width = v + '%'; bar.append(f); d.append(bar); }
+    const V = document.createElement('span'); V.className = 'lkV'; V.textContent = fmt(v); d.append(V);
+    grid.append(d);
+  };
+  for (const [k, v] of Object.entries(sliders || {})) cell(k, v);
+  for (const [k, v] of Object.entries(other)) if (v != null && typeof v !== 'object') cell(k, v);
+  if (grid.childNodes.length) list.append(grid);
+  // "try": the editor in a new tab with these settings loaded
+  const a = document.createElement('a'); a.id = 'ecLookTry'; a.textContent = 'try'; a.target = '_blank'; a.rel = 'noopener';
+  a.href = EDITOR_URL + '?try=' + encodeURIComponent(JSON.stringify(look));
+  a.addEventListener('pointerdown', stop); a.addEventListener('click', stop);
+  list.append(a);
+  list.addEventListener('pointerdown', stop); list.addEventListener('click', stop);
   btn.addEventListener('pointerdown', stop); btn.addEventListener('touchstart', stop, { passive: true });
-  btn.addEventListener('click', (e) => { e.stopPropagation(); const o = el.classList.toggle('open'); btn.setAttribute('aria-expanded', String(o)); wake(); });
+  btn.addEventListener('click', (e) => { e.stopPropagation(); const o = el.classList.toggle('open'); btn.setAttribute('aria-expanded', String(o)); positionCard(); wake(); });
   el.append(btn, list);
 }
 function placeName(g) {
@@ -4986,7 +5090,7 @@ function renderCard() {
     img.style.display = 'block'; noImg.style.display = 'none';
     img.onerror = () => { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = 'image unavailable'; imgWrap.classList.remove('has-photo'); };
     imgWrap.classList.add('has-photo');
-  } else { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = 'no image'; img.dataset.src = ''; imgWrap.classList.remove('has-photo'); }
+  } else { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = /^pending-/.test(ev.imageId || '') ? 'developing…' : 'no image'; img.dataset.src = ''; imgWrap.classList.remove('has-photo'); }
   document.getElementById('ecCredit').textContent = url && ev.credit ? 'photo: ' + ev.credit : '';
   renderLook(url ? evLook(ev) : null);
   document.getElementById('ecFrom').textContent = placeName(ev.sentGeo);
@@ -5058,6 +5162,7 @@ function positionCard() {
     cardAnchor.imgAbove = ay > pr_.height / 2;
     cardEl.style.flexDirection = cardAnchor.imgAbove ? 'column' : 'column-reverse';
     document.getElementById('ecMedia').style.flexDirection = cardAnchor.imgAbove ? 'column' : 'column-reverse'; // thumbnails sit between photo and text
+    document.getElementById('ecLook').style.order = cardAnchor.imgAbove ? 2 : 0; // the settings tab + panel always sit just below the photo
     document.getElementById('ecBody').style.flexDirection = cardAnchor.imgAbove ? 'column-reverse' : 'column'; // the received box always sits next to the photo
     // photo below the text → left-aligned (an L); photo above the text → right-aligned (a J)
     cardEl.style.alignItems = document.getElementById('ecBody').style.alignItems = document.getElementById('ecMedia').style.alignItems = cardAnchor.imgAbove ? 'flex-end' : 'flex-start';
@@ -5114,16 +5219,18 @@ imgWrap.addEventListener('click', (e) => {
   if (!imgWrap.classList.contains('has-photo') || e.target.closest('#ecLook')) return;
   e.stopPropagation();
   const url = imgEl.dataset.src || imgEl.src; if (!url) return;
-  const w = window.open('', '_blank'); // opened right inside the tap, so Safari allows it
-  if (!w) return;
-  const d = w.document;
-  d.title = 'photo';
-  const meta = d.createElement('meta'); meta.name = 'viewport'; meta.content = 'width=device-width,initial-scale=1'; d.head.appendChild(meta);
-  d.body.style.cssText = 'margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#111';
-  const im = d.createElement('img'); im.src = url;
-  im.style.cssText = 'width:100%;max-width:' + Math.max(imgEl.naturalWidth * 3, 400) + 'px;height:auto;display:block;image-rendering:pixelated;image-rendering:crisp-edges';
-  d.body.appendChild(im);
+  const ev = events.find(x => evKey(x) === selectedKey);
+  window.open(location.pathname + '#photo=' + encodeURIComponent(url) + '&title=' + encodeURIComponent(photoTitle(ev)), '_blank');
 });
+// a title for the photo's own tab, from what's known about it: "Toronto → Rome · Nov 30, 12:13 AM · photo: <credit>"
+function photoTitle(ev) {
+  if (!ev) return 'candlelight photo';
+  const from = ev.sentGeo && (ev.sentGeo.city || ev.sentGeo.country), to = ev.downloadGeo && (ev.downloadGeo.city || ev.downloadGeo.country);
+  const t = toMs(ev.downloadedAt) || evSentMs(ev);
+  const when = t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const route = from && to && !isSelfSend(ev) ? (from === to ? 'around ' + from : from + ' → ' + to) : (from || to || 'candlelight');
+  return [route, when, ev.credit ? 'photo: ' + ev.credit : ''].filter(Boolean).join(' · ');
+}
 // TEMPORARY dev aid: switch the card photo between the two sizes
 (function () {
   const btn = document.createElement('button');
@@ -5271,7 +5378,7 @@ function layoutGalleryBelow() {
   const mainRect = canvas.parentElement.getBoundingClientRect();
   const inlay = document.getElementById('mapInlay').getBoundingClientRect();
   galleryBelowEl.style.top = (inlay.bottom - mainRect.top + 16) + 'px';
-  galleryBelowEl.style.bottom = '30px'; // runs down to just above the data bars
+  galleryBelowEl.style.bottom = (37 + 3) + 'px'; // stops just above the bars' canvas, i.e. above the reach bar's "mi" labels (#dataBars is 37px tall)
   // the scroll area spans the full width (easy to catch with a thumb); the rows stay lined up under the globe
   const fullW = mainRect.width; // edge to edge: each half has room for its line
   galleryBelowEl.style.width = fullW + 'px';
@@ -5512,7 +5619,7 @@ let mockSeq = 0;
 // If the worker can't be reached, the built-in city list and the painted landscapes stand in.
 let mockPlaces = MOCK_CITIES.map(c => ({ city: c[0], region: c[1], country: c[2], lat: c[3], lon: c[4], n: 1 }));
 let mockPlacesN = mockPlaces.length, mockFromPool = false;
-let mockPhotos = null, mockDeck = [];
+const pendingPhotos = []; // sample photos still being made: [{ imageId }] in the order they were asked for
 async function loadMockKit() {
   try {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
@@ -5522,27 +5629,40 @@ async function loadMockKit() {
     const kit = await res.json();
     const geos = (kit.geos || []).filter(g => g && g.city && Number.isFinite(g.lat) && Number.isFinite(g.lon));
     if (geos.length >= 20) { mockPlaces = geos; mockPlacesN = geos.reduce((n, g) => n + (g.n || 1), 0); mockFromPool = true; }
-    const photos = (kit.images || []).filter(im => evImageUrl(im));
-    if (photos.length) mockPhotos = photos;
-    console.log(`gallery: sample lights use ${mockFromPool ? geos.length + ' real places' : 'the built-in cities'} and ${mockPhotos ? photos.length + ' curated photos' : 'painted photos'}`);
-  } catch (e) { console.warn('gallery: sample kit unavailable, using the built-in cities and painted photos —', e.message); }
+    // (the kit's fixed photo set isn't used any more: sample photos are only ever made live, below)
+    console.log(`gallery: sample lights use ${mockFromPool ? geos.length + ' real places' : 'the built-in cities'} and live-made photos`);
+  } catch (e) { console.warn('gallery: sample places unavailable, using the built-in cities —', e.message); }
 }
 const mockGeo = (p) => { const g = { city: p.city, region: p.region, country: p.country, lat: p.lat, lon: p.lon }; if (p.timezone) g.timezone = p.timezone; if (p.postalCode) g.postalCode = p.postalCode; return g; };
 function mockWeighted(list, total) { let r = Math.random() * total; for (const g of list) { r -= g.n || 1; if (r <= 0) return g; } return list[list.length - 1]; }
 const mockPick = (not) => { let c, tries = 0; do { c = mockWeighted(mockPlaces, mockPlacesN); } while (c === not && ++tries < 30); return c; };
 const mockMiles = (a, b) => d3.geoDistance([a.lon, a.lat], [b.lon, b.lat]) * 3959;
-// the next photo: the curated set dealt like a shuffled deck (no repeats until all have been used), else a painted one
+// the next photo: ONLY live-made ones (see LIVE CURATION). If none is ready yet, the light gets a
+// placeholder ("developing…") that's filled in as soon as the next live photo is done. Only if live
+// making can't work at all on this visit (e.g. opened from a file) do the painted pictures stand in.
 let mockImageSeq = 0;
+const paintedPhoto = () => { const imageId = 'img-' + (++mockImageSeq); return { imageId, imageUrl: mockPhoto(mockImageSeq), credit: null }; };
 function mockNextPhoto() {
   const live = takeLivePhoto();
   if (live) return live;
-  if (mockPhotos) {
-    if (!mockDeck.length) { mockDeck = mockPhotos.slice(); for (let i = mockDeck.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [mockDeck[i], mockDeck[j]] = [mockDeck[j], mockDeck[i]]; } }
-    const p = mockDeck.pop();
-    return { imageId: p.itemId, imageUrl: p.imageUrl, credit: p.credit || null, look: p.settings || p.look || null };
+  if (liveBroken) return paintedPhoto();
+  const ph = { imageId: 'pending-' + (++mockImageSeq), imageUrl: null, credit: null, look: null, pending: true };
+  pendingPhotos.push(ph);
+  fillLivePhotos();
+  return ph;
+}
+// hand finished live photos to lights still waiting on one (oldest wait first)
+function fillPendingPhotos(usePainted) {
+  let changed = false;
+  while (pendingPhotos.length && (livePhotos.length || usePainted)) {
+    const ph = pendingPhotos.shift();
+    if (!events.some(e => e.imageId === ph.imageId)) continue; // its lights have gone already
+    const p = livePhotos.length ? livePhotos.shift() : paintedPhoto();
+    Object.assign(ph, { imageUrl: p.imageUrl, credit: p.credit || null, look: p.look || null, pending: false }); // senders reusing it get it too
+    for (const e of events) if (e.imageId === ph.imageId) { e.imageUrl = ph.imageUrl; e.credit = ph.credit; e.look = ph.look; }
+    changed = true;
   }
-  const imageId = 'img-' + (++mockImageSeq);
-  return { imageId, imageUrl: mockPhoto(mockImageSeq), credit: null };
+  if (changed) { events = events.slice(); nudge(); if (cardEl.classList.contains('open')) renderCard(); }
 }
 // ============================================================
 // LIVE CURATION: every NEW sample light gets a photo nobody has seen before — a random, freely
@@ -5551,8 +5671,9 @@ function mockNextPhoto() {
 // frame (index.html?curator=1: it never calls the worker or writes storage), reloaded fresh for
 // each photo. A couple are kept ready ahead of time so a send never waits. Costs the worker
 // nothing: Commons and this browser do all the work, and only while the page is open and in front.
-// Needs the page served over http (GitHub Pages, a local server): opened as a file, the frame
-// can't be reached, and the worker's curated set / painted photos stand in. ?nolive turns it off.
+// These are the ONLY sample photos: a light that comes before its photo is ready shows "developing…"
+// until the next one is done. Needs the page served over http (GitHub Pages, a local server): opened
+// as a file, the frame can't be reached and the painted pictures stand in. ?nolive turns it off.
 // ============================================================
 const EDITOR_URL = 'index.html'; // the editor, next to this page
 const LIVE_CURATION = !new URLSearchParams(location.search).has('nolive');
@@ -5628,7 +5749,7 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
   if (liveBroken || liveFilling) return;
   liveFilling = true;
   try {
-    while (livePhotos.length < LIVE_READY && !document.hidden && mockRate().label !== 'off') {
+    while ((livePhotos.length < LIVE_READY || pendingPhotos.length) && !document.hidden && mockRate().label !== 'off') {
       const pic = await randomCommonsPhoto();
       const ed = await freshEditor();
       const { blob, look: picked, settings } = await ed.curatorRender(pic.blob);
@@ -5636,10 +5757,11 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       const url = URL.createObjectURL(blob); liveUrls.add(url);
       livePhotos.push({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, credit: pic.credit, look });
       liveFails = 0;
+      fillPendingPhotos(); // lights waiting on a photo get it first
     }
   } catch (e) {
     console.warn('gallery: live curation failed —', e.message);
-    if (/not reachable/.test(e.message) || ++liveFails >= 3) { liveBroken = true; console.warn('gallery: live curation off for this visit; using the curated set'); }
+    if (/not reachable/.test(e.message) || ++liveFails >= 3) { liveBroken = true; console.warn('gallery: live curation off for this visit; using painted samples'); fillPendingPhotos(true); }
   } finally { liveFilling = false; }
   if (liveFrame) liveFrame.src = 'about:blank'; // the editor doesn't sit there running between photos
 }
@@ -5761,7 +5883,7 @@ async function startMock() {
     for (const ev of events) if (ev._dueAt && now >= ev._dueAt) { mockDeliver(ev, now); changed = true; }
     // a send waits (up to 20 s) for its freshly curated photo rather than reuse an old one
     if (now >= mockNextSpawn && !(liveWaiting() && now - mockNextSpawn < 20e3)) { events.push(...mockSend(0, 10e3 + Math.random() * 12e3)); mockNextSpawn = now + mockGap(); changed = true; }
-    if (livePhotos.length < LIVE_READY) fillLivePhotos();
+    if (livePhotos.length < LIVE_READY || pendingPhotos.length) fillLivePhotos();
     let dropped = false;
     while (events.length > MOCK_MAX_LIGHTS) { const i = events.findIndex(e => !e._dueAt); if (i < 0) break; events.splice(i, 1); changed = true; dropped = true; }
     if (dropped) releaseLiveUrls();
@@ -6003,13 +6125,60 @@ const barsCtx = barsCv.getContext('2d');
 // one the finger lands on (upper part of the bars → reach, lower → timeline). Tally always fits.
 const scR = { s: 0, v: 0, max: 0, ret: 0 }, scL = { s: 0, v: 0, max: 0, ret: 0 };
 let barsDrag = null, barsScrolledAt = -1e9, barsLabelA = 0;
+let barsLastSel = { reach: null, line: null };
 const barsHit = document.createElement('div'); barsHit.id = 'barsHit';
-document.querySelector('main').appendChild(barsHit);
-const scrollerAt = (clientY) => { const r = barsHit.getBoundingClientRect(); return clientY < r.top + r.height * 0.5 ? scR : scL; };
+document.body.appendChild(barsHit);
+// TOUCH AREAS: reach (top bar) takes everything from the middle of the tally bar up to the ticker's
+// bottom edge (the ticker has a hard edge, so the hand-over is exactly where it visibly ends); off the
+// docked view, a modest strip above the bars. The timeline (bottom bar) takes everything below that, down into
+// the top of the dashboard.
+const BARS_HIT_UP_UNDOCKED = 26;  // px above the bars for reach when the ticker isn't showing
+const BARS_HIT_DOWN = 44;         // px below the bars' canvas (into the dashboard) for the timeline
+let barsSplitY = 0, barsHitSig = '';
+function layoutBarsHit() {
+  const b = barsCv.getBoundingClientRect();
+  if (!b.width) return;
+  const barsTop = b.top + BARS_PAD;
+  let top = barsTop - BARS_HIT_UP_UNDOCKED;
+  if (galleryBelowVisible() && !galleryBelowEl.classList.contains('hidden')) {
+    const g = galleryBelowEl.getBoundingClientRect();
+    if (g.height) top = g.bottom; // switches over exactly where the ticker ends
+  }
+  const bottom = b.bottom + BARS_HIT_DOWN;
+  barsSplitY = barsTop + (BARS_H + BARS_GAP) + BARS_H / 2; // middle of the tally bar
+  const sig = [b.left, b.width, top, bottom].map(Math.round).join(',');
+  if (sig === barsHitSig) return;
+  barsHitSig = sig;
+  Object.assign(barsHit.style, { left: b.left + 'px', width: b.width + 'px', top: top + 'px', height: (bottom - top) + 'px' });
+}
+const scrollerAt = (clientY) => { layoutBarsHit(); return clientY < barsSplitY ? scR : scL; };
 const clampSc = (sc, v) => Math.max(0, Math.min(sc.max, v));
-barsHit.addEventListener('pointerdown', (e) => { e.stopPropagation(); barsHit.setPointerCapture(e.pointerId); const sc = scrollerAt(e.clientY); sc.goal = null; barsDrag = { sc, x: e.clientX, t: performance.now(), x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0 }; sc.v = 0; sc.ret = 0; });
+// buttons, links and the open card under the touch area still win: a tap on one is passed straight to it
+function controlUnder(x, y) {
+  for (const el of document.elementsFromPoint(x, y)) {
+    if (el === barsHit) continue;
+    const c = el.closest && el.closest('button, a, #eventCard.open, #spotsPanel.open, .eruda-entry-btn');
+    if (c) return c;
+    if (el.id === 'dataBars' || el.tagName === 'MAIN' || el.id === 'galleryBelow' || el.closest && el.closest('#galleryBelow')) continue; // the ticker's faded tail belongs to the reach bar
+  }
+  return null;
+}
+barsHit.addEventListener('pointerdown', (e) => {
+  const ctl = controlUnder(e.clientX, e.clientY);
+  if (ctl) { e.stopPropagation(); barsHit.setPointerCapture(e.pointerId); barsDrag = { passTo: ctl, x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0, x: e.clientX, t: performance.now(), sc: scR }; return; }
+  e.stopPropagation(); barsHit.setPointerCapture(e.pointerId);
+  clearTimeout(barsHoldTimer);
+  const hx = e.clientX, hy = e.clientY;
+  barsHoldTimer = setTimeout(() => { if (barsDrag && !barsDrag.passTo && barsDrag.moved < 6) openScrub(hx, hy); }, SCRUB_HOLD_MS);
+  const sc = scrollerAt(e.clientY); sc.goal = null; barsDrag = { sc, x: e.clientX, t: performance.now(), x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0 }; sc.v = 0; sc.ret = 0; });
 barsHit.addEventListener('pointermove', (e) => {
   if (!barsDrag) return;
+  if (barsScrub) { moveScrub(e.clientX); return; }
+  if (barsDrag.passTo) { // started on a button or link: a tap goes to it, but a sideways drag still scrolls the bars
+    barsDrag.moved = Math.max(barsDrag.moved, Math.abs(e.clientX - barsDrag.x0));
+    if (barsDrag.moved < 10) return;
+    barsDrag.passTo = null; barsDrag.sc = scrollerAt(barsDrag.y0); barsDrag.sc.goal = null; barsDrag.sc.v = 0; barsDrag.sc.ret = 0;
+  }
   const now = performance.now(), dx = e.clientX - barsDrag.x, sc = barsDrag.sc;
   sc.v = sc.v * 0.6 + (-dx / Math.max(8, now - barsDrag.t)) * 16 * 0.4; // px per frame
   barsDrag.x = e.clientX; barsDrag.t = now; barsDrag.moved = Math.max(barsDrag.moved, Math.abs(e.clientX - barsDrag.x0));
@@ -6018,13 +6187,139 @@ barsHit.addEventListener('pointermove', (e) => {
 });
 const endBarsDrag = (e) => {
   if (!barsDrag) return;
+  clearTimeout(barsHoldTimer);
+  if (barsScrub) { closeScrub(e && e.type === 'pointerup'); barsDrag = null; barsKick(); return; }
   const d = barsDrag, now = performance.now();
+  if (d.passTo) { barsDrag = null; if (e && e.type === 'pointerup' && d.moved < 10) d.passTo.click(); return; }
   if (now - d.t > 100) d.sc.v = 0;
   barsDrag = null;
   if (e && e.type === 'pointerup' && d.moved < 6 && now - d.t0 < 500) { d.sc.v = 0; tapBars(e.clientX, e.clientY); } // a tap, not a scroll
   barsKick();
 };
 barsHit.addEventListener('pointerup', endBarsDrag); barsHit.addEventListener('pointercancel', endBarsDrag);
+
+// ============================================================
+// HOLD TO SCRUB: press and hold anywhere on the bars and a close-up of the timeline opens above them,
+// starting at the send / arrival under your finger. Then slide sideways: every SCRUB_STEP_PX of travel
+// steps to the next one along (right = further back, like the bar), so every send and arrival of the
+// last 24 hours can be reached one by one, however tightly they're packed on the bar. The close-up lays
+// them out evenly, like a picker. The one under the cursor is highlighted everywhere as you go; let go
+// to keep it (the map turns / glides to it then). Near either edge of the screen it keeps stepping on.
+// ============================================================
+const SCRUB_HOLD_MS = 380;  // how long to hold before the close-up opens
+const SCRUB_STEP_PX = 16;  // finger travel per step to the next send / arrival
+const SCRUB_EDGE_PX = 28;   // finger this close to a screen edge: keep rolling that way
+let barsHoldTimer = 0, barsScrub = null;
+const scrubCv = document.createElement('canvas'); scrubCv.id = 'barsScrub';
+document.body.appendChild(scrubCv);
+const scrubCtx = scrubCv.getContext('2d');
+function scrubGeom() {
+  const r = barsCv.getBoundingClientRect(), W = r.width, X0 = REACH_END_MARGIN;
+  const pxPerMs = (W - X0 - BARS_TICK_PX) / (TIMELINE_H * 3600e3);
+  return { r, W, X0, pxPerMs, offL: Math.min(scL.s, scL.max) };
+}
+const scrubMarks = () => [...lineState.entries()].filter(([, st]) => st.alive).map(([mk, st]) => ({ mk, key: mk.slice(0, -2), t: st.t, col: st.col, recv: mk.endsWith('|r') }))
+  .sort((a, b) => b.t - a.t); // newest first, i.e. left to right on the bar
+function openScrub(x, y) {
+  const g = scrubGeom(), nowMs = Date.now();
+  const t = nowMs - Math.max(0, x - g.r.left - g.X0 + g.offL) / g.pxPerMs; // the moment under the finger on the timeline
+  const near = scrubPick(t);
+  barsScrub = { x0: x, anchor: near ? near.mk : null, anchorT: t, x, t, pick: null, edgeV: 0, pos: 0, list: [] };
+  scL.v = 0; scR.v = 0;
+  scrubCv.classList.add('open');
+  moveScrub(x);
+  requestAnimationFrame(scrubFrame);
+}
+function scrubPick(t) {
+  let best = null, bd = Infinity;
+  for (const m of scrubMarks()) { const d = Math.abs(m.t - t); if (d < bd) { bd = d; best = m; } }
+  return best;
+}
+function moveScrub(x) {
+  const sb = barsScrub; if (!sb) return;
+  const g = scrubGeom(), nowMs = Date.now();
+  sb.x = x;
+  const list = scrubMarks(); sb.list = list;
+  if (!list.length) { drawScrub(); return; }
+  let a = list.findIndex(m => m.mk === sb.anchor);
+  if (a < 0) { const n = scrubPick(sb.anchorT); a = n ? list.indexOf(list.find(m => m.mk === n.mk)) : 0; sb.anchor = list[a].mk; }
+  sb.pos = Math.max(0, Math.min(list.length - 1, a + (x - sb.x0) / SCRUB_STEP_PX)); // fractional place along the list
+  if (a + (x - sb.x0) / SCRUB_STEP_PX < 0) sb.x0 = x + a * SCRUB_STEP_PX; // ran off the newest end: don't bank the overshoot
+  if (a + (x - sb.x0) / SCRUB_STEP_PX > list.length - 1) sb.x0 = x - (list.length - 1 - a) * SCRUB_STEP_PX; // or the oldest
+  const m = list[Math.round(sb.pos)];
+  sb.t = m.t;
+  // at an edge: keep stepping
+  sb.edgeV = x < g.r.left + SCRUB_EDGE_PX ? -1 : x > g.r.right - SCRUB_EDGE_PX ? 1 : 0;
+  if (m && (!sb.pick || sb.pick.mk !== m.mk)) { sb.pick = m; highlightLight(m.key); }
+  // keep the bar itself following, so the picked tick stays on screen
+  const tx = (nowMs - sb.t) * g.pxPerMs, vw = g.W - g.X0;
+  if (tx < scL.s + 20 || tx > scL.s + vw - 20) scL.s = clampSc(scL, tx - vw / 2);
+  barsScrolledAt = performance.now(); // keep the hour labels up
+  drawScrub(); barsKick();
+}
+function scrubFrame() {
+  const sb = barsScrub; if (!sb) return;
+  if (sb.edgeV) { // rolling on at the edge: shift the anchor so the same finger position means a later / earlier time
+    sb.x0 -= sb.edgeV * 1.6; moveScrub(sb.x); // about six steps a second
+  }
+  requestAnimationFrame(scrubFrame);
+}
+function drawScrub() {
+  const sb = barsScrub; if (!sb) return;
+  const g = scrubGeom(), w = Math.round(g.W - 24), h = 52;
+  if (scrubCv.width !== w * dpr || scrubCv.height !== h * dpr) { scrubCv.width = w * dpr; scrubCv.height = h * dpr; scrubCv.style.width = w + 'px'; scrubCv.style.height = h + 'px'; }
+  scrubCv.style.left = (g.r.left + 12) + 'px';
+  scrubCv.style.top = (g.r.top + BARS_PAD - h - 14) + 'px';
+  const c = scrubCtx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  c.fillStyle = css.getPropertyValue('--panel').trim() || 'rgba(40,36,30,0.92)';
+  c.beginPath(); c.roundRect ? c.roundRect(0, 0, w, h, 8) : c.rect(0, 0, w, h); c.fill();
+  const cx = w / 2, barY = 30, nowMs = Date.now();
+  // faint track, the sends / arrivals evenly spaced (sliding with the finger), then the cursor
+  c.fillStyle = 'rgba(222,196,140,0.25)'; c.fillRect(8, barY, w - 16, 6);
+  sb.list.forEach((m, j) => {
+    const x = cx + (j - sb.pos) * SCRUB_STEP_PX; if (x < 10 || x > w - 10) return;
+    const picked = sb.pick && sb.pick.mk === m.mk, fade = Math.max(0.25, 1 - Math.abs(x - cx) / (w / 2));
+    c.fillStyle = picked ? 'rgb(255,221,0)' : rgbC(m.col, 0.95 * fade);
+    c.fillRect(x - (picked ? 2 : 1.5), picked ? barY - 5 : barY - 1, picked ? 4 : 3, picked ? 16 : 8);
+  });
+  c.fillStyle = 'rgba(255,221,0,0.55)'; c.fillRect(cx - 0.5, barY - 9, 1, 24); // where the finger is in time
+  // labels: the time under the cursor, and what the picked tick is
+  c.font = '300 9px "SF Mono", Menlo, monospace'; c.textBaseline = 'top';
+  const d = new Date(sb.t), hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
+  c.fillStyle = 'rgba(240,230,210,0.6)'; c.textAlign = 'left'; c.fillText(hh + ':' + mm, 10, 8);
+  if (sb.pick) {
+    const ev = events.find(e => evKey(e) === sb.pick.key);
+    const geo = ev && (sb.pick.recv ? ev.downloadGeo : ev.sentGeo);
+    const where = geo ? (geo.city || geo.country || '') : '';
+    const ago = fmtAgo(nowMs - sb.pick.t);
+    c.fillStyle = 'rgba(245,238,220,0.95)'; c.textAlign = 'right';
+    c.fillText((sb.pick.recv ? 'received' : 'sent') + (where ? ' · ' + where : '') + ' · ' + ago + ' ago', w - 10, 8);
+  }
+}
+function closeScrub(keep) {
+  const sb = barsScrub; barsScrub = null;
+  scrubCv.classList.remove('open');
+  if (keep && sb && sb.pick) { // settle on it: the map turns / glides over now
+    const ev = events.find(e => evKey(e) === sb.pick.key);
+    if (ev) {
+      const ll = lightLonLat(ev, ev.downloadedAt ? 'received' : 'sent');
+      if (docked) turnDockedTo(ll); else panMapToLight(ll);
+    }
+  }
+  barsScrolledAt = performance.now();
+}
+// highlight a light without toggling it off if it's already the one (used while scrubbing)
+function highlightLight(key) {
+  const ev = events.find(e => evKey(e) === key); if (!ev) return;
+  if (docked) {
+    tickerOpenKey = key;
+    for (const rr of tickerListEl.children) rr.classList.toggle('open', rr.dataset.key === key);
+  } else if (!(selectedKey === key && cardEl.classList.contains('open'))) {
+    openCard(ev, ev.downloadedAt ? 'received' : 'sent', 0, 0);
+  }
+  wake();
+}
 // TAP A SEGMENT: selects that light everywhere (route, icons, ticker, bars). Tap it again to let go.
 let barsHitRects = []; // [x0, x1, row, key] in canvas px, filled in each draw (row: 0 reach, 1 tally, 2 timeline)
 function tapBars(clientX, clientY) {
@@ -6161,6 +6456,7 @@ function introGrow(st, now) {
   return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
 }
 function drawBars(now) {
+  layoutBarsHit();
   const r = barsCv.getBoundingClientRect(), W = Math.round(r.width), H = BARS_PAD + BARS_H * BARS_N + BARS_GAP * (BARS_N - 1) + BARS_LABEL_H;
   if (!W) return false;
   if (barsCv.width !== W * dpr || barsCv.height !== H * dpr) { barsCv.width = W * dpr; barsCv.height = H * dpr; }
@@ -6220,12 +6516,22 @@ function drawBars(now) {
       if (!still) { sc.goal = null; sc.ret = 0; }
       continue;
     }
-    if ((sc === scR && holdReach) || (sc === scL && holdLine)) { sc.ret = 0; continue; }
-    if (!scrolling && barsLabelA === 0 && sc.s > 0.3) {
+    // where to roll back to: "now" (0), unless the bar holds the highlighted light: then as far
+    // toward now as it can go while still keeping that light on screen (it used to just stay put,
+    // which is why the timeline only rolled back some of the time: whenever anything was selected)
+    let home = 0;
+    const held = sc === scR ? (holdReach && barsLastSel.reach) : (holdLine && barsLastSel.line);
+    if (held) {
+      const pad = 16, w = held.w || 2;
+      home = Math.max(0, held.x + w + pad - held.vw);
+      if (home > held.x - pad) home = Math.max(0, held.x - pad);
+      home = clampSc(sc, home);
+    }
+    if (!scrolling && !barsScrub && barsLabelA === 0 && Math.abs(sc.s - home) > 0.3) {
       const o = { v: sc.s, vV: sc.ret };
-      spr(o, 'v', 0, dtS, 0.3);
-      sc.s = Math.max(0, o.v); sc.ret = o.vV; moving = true;
-      if (sc.s <= 0.3) { sc.s = 0; sc.ret = 0; }
+      spr(o, 'v', home, dtS, 0.3);
+      sc.s = clampSc(sc, o.v); sc.ret = o.vV; moving = true;
+      if (Math.abs(sc.s - home) <= 0.3) { sc.s = home; sc.ret = 0; }
     } else if (scrolling) sc.ret = 0;
   }
   if (barsIntroDone && barsTrackA < 1) { barsTrackA = Math.min(1, barsTrackA + dt / 1500); moving = true; }
@@ -6370,6 +6676,7 @@ function drawBars(now) {
     }
   }
 
+  barsLastSel = { reach: selReach, line: selLine }; // remembered for next frame's roll-back
   // a newly highlighted light that's scrolled out of view on a bar: glide that bar to show it
   const selSig = [...selSet].sort().join(',');
   if (selSig !== barsSelSig) {

@@ -6681,7 +6681,8 @@ window.currentEditorSettings = () => {
     const lab = el.closest('.moire-row')?.querySelector('.moire-label')?.textContent?.trim() || el.id.replace(/Slider$/, '');
     sliders[lab] = v;
   });
-  return { tone: STEPS[stepIndex]?.label ?? String(stepIndex), filter: FILTER_STEPS[filterStepIndex]?.label ?? 'standard', dither: ditherPattern, invert: !!invert, sliders };
+  // toneLevel: the tone indicator's fill (0..3, as toneCycles gives it), so the Gallery can draw the same bars
+  return { tone: STEPS[stepIndex]?.label ?? String(stepIndex), toneLevel: +toneCycles(stepIndex).toFixed(2), filter: FILTER_STEPS[filterStepIndex]?.label ?? 'standard', dither: ditherPattern, invert: !!invert, sliders };
 };
 
 // send: a tap fills the whole arrow lime at once while the real send runs; once "sent" shows it holds a beat, then fades back.

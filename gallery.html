@@ -141,7 +141,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl) {
   if (used.length) h += '<div class="pvGrid">' + used.map(cellH).join('') + '</div>';
   h += '<button type="button" id="pvMore" aria-label="all settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>';
   h += '<div class="pvGrid" id="pvRest" hidden>' + rest.map(cellH).join('') + '</div>';
-  h += '<div class="pvFoot"><a href="#" id="pvUndo">undo all</a><a id="pvTry" target="_blank" rel="noopener">try</a></div>';
+  h += '<div class="pvFoot"><a href="#" id="pvUndo">reset</a><a id="pvTry" target="_blank" rel="noopener">try</a></div>';
   panel.innerHTML = h;
   const sym = panel.querySelector('#pvSym');
   panel.querySelector('#pvMore').addEventListener('click', () => { const r = panel.querySelector('#pvRest'), open = r.hidden; r.hidden = !open; panel.querySelector('#pvMore').classList.toggle('open', open); });
@@ -431,6 +431,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl) {
     font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; font-weight: 300; letter-spacing: 0.02em;
   }
   #eventCard.open { opacity: 1; visibility: visible; } /* text appears instantly, no fade either way */
+  #eventCard.open.fadeout { opacity: 0; transition: opacity 0.9s ease; } /* …except going back into the dock: it fades away with the page */
   #ecImgWrap {
     position: relative; display: flex; pointer-events: none;
     flex: 0 0 auto; width: 128px; height: 96px; box-sizing: border-box; border-radius: 0; overflow: hidden;
@@ -2152,6 +2153,7 @@ canvas.addEventListener('click', (e) => {
   }
   const lonlat = lonLatAtScreenPoint(e.clientX - rect.left, e.clientY - rect.top);
   if (!lonlat) { if (docked) clearTickerSelection(); return; }
+  if (docked && tickerOpenKey) clearTickerSelection(); // highlighted, but the tap wasn't on it: let it go, and open the map where tapped
   if (docked) {
     undockWithFade(lonlat[0], lonlat[1]);
   } else if (!in3D) {
@@ -2241,7 +2243,9 @@ function undockWithFade(lon, lat) {
 
 function dockWithFade() {
   document.getElementById('transitionCoords').textContent = '';
+  if (cardEl.classList.contains('open')) cardEl.classList.add('fadeout'); // the open card fades out with the page instead of snapping off
   playFadeTransition(() => {
+    cardEl.classList.remove('fadeout'); closeCard();
     docked = true;
     canvas.style.clipPath = inlayClipPath;
     d3.select(canvas).interrupt().call(zoomBehavior.transform, d3.zoomIdentity.translate(dockTransform.x, dockTransform.y).scale(DOCK_K));
@@ -5868,7 +5872,7 @@ const paintedPhoto = () => { const imageId = 'img-' + (++mockImageSeq); return {
 function mockNextPhoto() {
   const live = takeLivePhoto();
   if (live) return live;
-  if (liveBroken) return paintedPhoto();
+  // (no painted stand-ins any more: a light waits on "developing…" until a real one is ready)
   const ph = { imageId: 'pending-' + (++mockImageSeq), imageUrl: null, credit: null, look: null, pending: true };
   pendingPhotos.push(ph);
   fillLivePhotos();
@@ -5993,7 +5997,11 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     }
   } catch (e) {
     console.warn('gallery: live curation failed —', e.message);
-    if (/not reachable/.test(e.message) || ++liveFails >= 3) { liveBroken = true; console.warn('gallery: live curation off for this visit; using painted samples'); fillPendingPhotos(true); }
+    if (/not reachable/.test(e.message)) { liveBroken = true; console.warn('gallery: live curation unavailable here (open the page over http)'); }
+    else { // a hiccup (Commons slow, a bad picture…): try again shortly, waiting a little longer each time
+      const wait = Math.min(30000, 2000 * Math.pow(2, liveFails++));
+      setTimeout(() => fillLivePhotos(), wait);
+    }
   } finally { liveFilling = false; }
   if (liveFrame) liveFrame.src = 'about:blank'; // the editor doesn't sit there running between photos
 }

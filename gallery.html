@@ -71,6 +71,10 @@
     transition: opacity 0.3s ease;
   }
   #transitionFade.active { opacity: 1; }
+  /* LOAD VEIL: the page (not the dashboard) opens as a sheet of ocean blue that fades away
+     to reveal the beige page and the globe once the map has drawn. */
+  #loadVeil { position: absolute; inset: 0; z-index: 9; pointer-events: none; background: var(--ocean); opacity: 1; transition: opacity 0.7s ease; }
+  #loadVeil.gone { opacity: 0; }
   /* North/south pole portal: MapLibre's Mercator tile grid is finite vertically,
      so crossing a pole is hidden behind a brief white, snow-like veil before
      the camera reappears at the opposite latitude. */
@@ -226,6 +230,8 @@
   /* while revealing, a canvas shows the photo pixel by pixel; the real <img> takes over once it's done */
   #ecShow { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; display: none; }
   #ecImgWrap.revealing { background: transparent; }
+  /* a photo on the card can be tapped to open it full size in a new tab */
+  #ecImgWrap.has-photo { pointer-events: auto; cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
   #ecImgWrap.revealing #ecShow { display: block; }
   #ecImgWrap.revealing #ecImg { visibility: hidden; }
   #ecImg { width: 100%; height: 100%; object-fit: cover; display: none; image-rendering: pixelated; }
@@ -251,6 +257,23 @@
   /* who took the photo (curated Commons pictures keep their author + licence) */
   #ecCredit { max-width: var(--card-w, 128px); font-size: 7px; line-height: 1.3; color: var(--cream-dim); text-align: right; background: var(--panel); border-radius: 2px; padding: 1px 4px; box-sizing: border-box; overflow-wrap: anywhere; }
   #ecCredit:empty { display: none; }
+  /* the editor settings this photo was made with (slider values etc.), when known */
+  /* sits in the photo's bottom-right corner; the list unfolds upward over the photo, so nothing around it moves */
+  #ecLook { position: absolute; right: 3px; bottom: 3px; z-index: 2; max-height: calc(100% - 6px); display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 2px; text-align: left; letter-spacing: 0.02em; }
+  #ecLook:empty { display: none; }
+  #ecLookBtn { width: 16px; height: 16px; padding: 0; border: 0; border-radius: 2px; background: var(--panel); color: var(--cream-dim); display: grid; place-items: center; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+  #ecLookBtn svg { width: 10px; height: 10px; display: block; }
+  #ecLookBtn { position: relative; }
+  #ecLookBtn::before { content: ''; position: absolute; inset: -10px; } /* a bigger tap target than it looks */
+  #ecLook.open #ecLookBtn { color: var(--cream); }
+  #ecLookList { display: grid; grid-template-columns: auto auto; column-gap: 6px; font-size: 7px; line-height: 1.45; color: var(--cream-dim); background: var(--panel); border-radius: 2px; padding: 3px 5px; box-sizing: border-box;
+    transform-origin: bottom right; opacity: 0; overflow-y: auto; transform: scaleY(0.6); max-height: 0; overflow: hidden; padding-top: 0; padding-bottom: 0; transition: opacity 0.18s ease, transform 0.18s ease, max-height 0.22s ease, padding 0.18s ease; }
+  #ecLookList { overflow-y: auto; }
+  #ecLook.open #ecLookList { opacity: 0.94; transform: none; max-height: 160px; padding-top: 3px; padding-bottom: 3px; }
+  #ecLookList span:nth-child(odd) { text-align: left; }
+  #ecLookList span:nth-child(even) { text-align: right; color: var(--cream); }
+  #ecLook.open #ecLookList { pointer-events: auto; }
+  #ecLookTry { grid-column: 1 / -1; justify-self: end; margin-top: 3px; padding: 2px 0 1px 12px; color: var(--cream); text-decoration: underline; text-underline-offset: 2px; font-size: 8px; -webkit-tap-highlight-color: transparent; }
   #ecThumbs img { display: block; width: 22px; height: 16.5px; object-fit: cover; image-rendering: pixelated; opacity: 0.7; }
   #ecThumbs img.portrait { width: 16.5px; height: 22px; }
   #ecThumbs img.cur { opacity: 1; outline: 1px solid var(--lightgreen); outline-offset: -1px; }
@@ -262,7 +285,7 @@
   #eventCard.grouped #ecDestList { display: flex; }
   #eventCard.grouped #ecRecvGroup > .ecRoute, #eventCard.grouped #ecMeta { display: none; }
   #ecDestList .dt { color: var(--cream-dim); }
-  #routeStyleBtn, #mockRateBtn, #spotsBtn, #cardSizeBtn {
+  #routeStyleBtn, #mockRateBtn, #spotsBtn, #cardSizeBtn, #pickModeBtn {
     position: absolute; left: 12px; bottom: 32px; z-index: 5; padding: 6px 10px;
     background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px;
     font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace;
@@ -274,8 +297,10 @@
   #spotsBtn { bottom: 96px; }
   /* card photo size (dev aid): above test spots */
   #cardSizeBtn { bottom: 128px; }
+  /* what picking a light does to the docked globe: re-centre on it, or spin it to the top */
+  #pickModeBtn { bottom: 160px; }
   #spotsPanel {
-    position: absolute; left: 12px; bottom: 160px; z-index: 6; display: none; flex-direction: column;
+    position: absolute; left: 12px; bottom: 192px; z-index: 6; display: none; flex-direction: column;
     max-height: 55vh; overflow-y: auto; touch-action: pan-y; min-width: 190px;
     background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 0;
     font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; font-weight: 300; font-size: 11px;
@@ -304,11 +329,13 @@
   #tickerList { display: flex; flex-direction: column; row-gap: 9px; }
   /* a new row grows in at the top, easing the rest down one place */
   .tickerRow.enter { animation: tickerIn 0.45s ease-out; overflow: hidden; }
-  @keyframes tickerIn { from { max-height: 0; opacity: 0; margin-top: -9px; } to { max-height: 16px; opacity: 0.85; margin-top: 0; } }
+  @keyframes tickerIn { from { max-height: 0; opacity: 0; margin-top: -13.5px; } to { max-height: 25px; opacity: 0.85; margin-top: -4.5px; } }
   /* two staggered columns at the left: in flight first, received one step in, every
      tick on its own row (a staggered trickle). Icons only; tapping one unfolds its
      text to the right. */
-  .tickerRow { display: flex; opacity: 0.85; padding: 0 16px; }
+  /* the whole row is the tap target, edge to edge, and rows reach halfway into the gap on each side,
+     so the rows tile the list: a tap anywhere lands on the nearest row, even right at the screen's edge */
+  .tickerRow { display: flex; opacity: 0.85; padding: 4.5px 16px; margin: -4.5px 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .tickerRow .cell { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%;
                      padding: 5px 0; margin: -5px 0; /* bigger tap area without moving anything */
                      cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -326,7 +353,7 @@
   #map.faded { opacity: 0; pointer-events: none; }
   #backBtn {
     position: absolute; left: 14px; top: 14px; width: 36px; height: 36px; padding: 0;
-    background: var(--panel); border: 0; border-radius: 50%;
+    background: none; border: 0; border-radius: 50%; outline: none; -webkit-tap-highlight-color: transparent;
     z-index: 3; display: none; align-items: center; justify-content: center;
   }
   #backBtn.visible { display: flex; }
@@ -354,7 +381,7 @@
     border: 0; border-radius: 50%; background: rgba(29,22,16,0.55); color: var(--cream); font-size: 12px; line-height: 26px;
     text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   #app.toggles-hidden #togglesBtn { background: rgba(29,22,16,0.12); color: rgba(74,58,34,0.45); }
-  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn,
+  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn,
   #app.toggles-hidden #spotsPanel, #app.toggles-hidden #layerToggles { display: none !important; }
 </style>
 </head>
@@ -364,6 +391,7 @@
   <main>
     <div id="mapInlay"></div>
     <div id="transitionFade"><span id="transitionCoords"></span></div>
+    <div id="loadVeil"></div>
     <div id="poleFade"></div>
     <canvas id="map"></canvas>
     <canvas id="solarOverlay"></canvas>
@@ -380,14 +408,14 @@
       <button id="toggleBuildingsBtn" class="layerToggle active" aria-pressed="true">buildings</button>
     </div>
     <button id="backBtn" aria-label="back to overview">
-      <svg viewBox="0 0 32 32" width="20" height="20">
-        <circle cx="16" cy="16" r="15" fill="#18BFFF"/>
-        <path d="M10,12 Q14,8 20,10 Q24,12 22,16 Q24,20 18,22 Q12,23 9,18 Q7,14 10,12 Z" fill="#ecd191"/>
+      <svg viewBox="0 0 32 32" width="30" height="30">
+        <!-- a plain beige disc with a fine ocean-blue rim -->
+        <circle cx="16" cy="16" r="14.5" fill="#ecd191" stroke="#18BFFF" stroke-width="1.5"/>
       </svg>
     </button>
     <div id="eventCard" role="dialog" aria-label="light details">
       <div id="ecMedia">
-        <div id="ecImgWrap"><img id="ecImg" alt=""><span id="ecNoImg">no image</span><canvas id="ecShow" width="128" height="96"></canvas></div>
+        <div id="ecImgWrap"><img id="ecImg" alt=""><span id="ecNoImg">no image</span><canvas id="ecShow" width="128" height="96"></canvas><div id="ecLook"></div></div>
         <div id="ecThumbs"></div>
         <div id="ecCredit"></div>
       </div>
@@ -959,14 +987,29 @@ function refreshSolar() {
 }
 function wrap180(x) { return ((((x % 360) + 360) % 360) + 540) % 360 - 180; }
 
+// GLOW INTROS on page load (timed from the same start as the moon's phase roll):
+//   moon: its halo fades up and swells a little brighter than usual before easing back, like a slow breath in
+//   sun:  a beat later, its halo blooms outward from close around it to full width, warming up as it spreads
+const MOON_GLOW_DELAY_MS = 300, MOON_GLOW_MS = 2600;
+const SUN_GLOW_DELAY_MS = 900, SUN_GLOW_MS = 3400;
+function glowIntro(delay, dur) { // 0 → 1
+  if (!moonIntroT0) moonIntroT0 = performance.now(); // whichever of sun / moon draws first starts the clock
+  const t0 = moonIntroT0;
+  return Math.max(0, Math.min(1, (performance.now() - t0 - delay) / dur));
+}
+const glowIntroActive = () => !moonIntroT0 || performance.now() - moonIntroT0 < Math.max(MOON_GLOW_DELAY_MS + MOON_GLOW_MS, SUN_GLOW_DELAY_MS + SUN_GLOW_MS);
 function drawSun(c, p, r) {
-  // faint wide glow
-  const glow = c.createRadialGradient(p[0], p[1], r * 0.5, p[0], p[1], r * 3.4);
+  // faint wide glow (blooms out on load)
+  const sg = d3.easeCubicOut(glowIntro(SUN_GLOW_DELAY_MS, SUN_GLOW_MS));
+  const gR = r * (1.1 + 2.3 * sg); // grows from snug to its full 3.4 r
+  c.save(); c.globalAlpha = sg;
+  const glow = c.createRadialGradient(p[0], p[1], r * 0.5, p[0], p[1], gR);
   glow.addColorStop(0,    'rgba(255, 226, 160, 0.30)');
   glow.addColorStop(0.4,  'rgba(255, 214, 150, 0.10)');
   glow.addColorStop(1,    'rgba(255, 205, 140, 0)');
-  c.beginPath(); c.arc(p[0], p[1], r * 3.4, 0, Math.PI * 2);
+  c.beginPath(); c.arc(p[0], p[1], gR, 0, Math.PI * 2);
   c.fillStyle = glow; c.fill();
+  c.restore();
   // body: cream core → calm yellow → pale orange, fading to fully transparent (no edge)
   const R2 = r * 1.7;
   const body = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R2);
@@ -976,18 +1019,38 @@ function drawSun(c, p, r) {
   body.addColorStop(0.8,  'rgba(255, 204, 130, 0.17)');
   body.addColorStop(1,    'rgba(255, 196, 125, 0)');
   c.beginPath(); c.arc(p[0], p[1], R2, 0, Math.PI * 2);
-  c.fillStyle = body; c.fill();
+  c.globalAlpha = 0.55 + 0.45 * sg; // the body warms up with its halo
+  c.fillStyle = body; c.fill(); c.globalAlpha = 1;
 }
 
+// MOON INTRO: on page load the moon shows full, then the shadow slides across like a slow eyelid
+// until it rests at tonight's real phase. Only the phase moves: the moon itself stays put.
+const MOON_INTRO_DELAY_MS = 900;   // waits for the page's blue veil to lift first
+const MOON_INTRO_MS = 2800;        // the roll itself
+let moonIntroT0 = 0;               // set the first time the moon is drawn
+const moonIntroActive = () => !moonIntroT0 || performance.now() - moonIntroT0 < MOON_INTRO_DELAY_MS + MOON_INTRO_MS;
+const MOON_INTRO_TURN = -0.9;      // radians the lit side swings through as it settles (about 50°)
+function moonIntroEase() { // 0 → 1 over the intro
+  const now = performance.now();
+  if (!moonIntroT0) moonIntroT0 = now;
+  return d3.easeCubicInOut(Math.max(0, Math.min(1, (now - moonIntroT0 - MOON_INTRO_DELAY_MS) / MOON_INTRO_MS)));
+}
+const moonPhaseShown = () => 1 + (solarCache.k - 1) * moonIntroEase(); // 1 = full → tonight's phase
 function drawMoon(c, p, r, towardAngle) {
-  const { k } = solarCache;
-  // luminous white glow
-  const glow = c.createRadialGradient(p[0], p[1], r * 0.6, p[0], p[1], r * 3.2);
+  const e = moonIntroEase(), k = 1 + (solarCache.k - 1) * e;
+  towardAngle += MOON_INTRO_TURN * (1 - e); // the shadow sweeps in on a slight arc, turning into its true angle
+  // luminous white glow (on load: fades up, swells a touch past normal, settles)
+  const mu = glowIntro(MOON_GLOW_DELAY_MS, MOON_GLOW_MS);
+  const mg = Math.min(1.4, d3.easeCubicInOut(mu) + 0.4 * Math.sin(Math.PI * mu) * mu);
+  c.save(); c.globalAlpha = Math.min(1, mg);
+  const glow = c.createRadialGradient(p[0], p[1], r * 0.6, p[0], p[1], r * (3.2 + 0.6 * Math.max(0, mg - 1) / 0.4));
   glow.addColorStop(0,   'rgba(255, 255, 255, 0.50)');
   glow.addColorStop(0.4, 'rgba(240, 246, 255, 0.16)');
   glow.addColorStop(1,   'rgba(235, 243, 255, 0)');
-  c.beginPath(); c.arc(p[0], p[1], r * 3.2, 0, Math.PI * 2);
+  c.beginPath(); c.arc(p[0], p[1], r * (3.2 + 0.6 * Math.max(0, mg - 1) / 0.4), 0, Math.PI * 2);
   c.fillStyle = glow; c.fill();
+  if (mg > 1) { c.globalAlpha = (mg - 1) / 0.4 * 0.5; c.fill(); } // the extra swell: the halo laid on once more, faintly
+  c.restore();
 
   c.save();
   c.translate(p[0], p[1]);
@@ -1054,6 +1117,7 @@ function drawSolarOverlay() {
 
 // CENTRE ON A LIGHT: picking a light in the ticker turns the globe (re-centres the
 // azimuthal projection) so that light's icon sits in the middle of the map.
+// The "pick" toggle offers the other way, spinDockedTo below: the US stays centred and the map only spins.
 const CENTRE_MS = 1300;
 let projAnim = null; // { from: [λ, φ, γ], to: [λ, φ, γ], t0 }
 function centreProjectionOn(lonLat) {
@@ -1063,6 +1127,33 @@ function centreProjectionOn(lonLat) {
   while (to[0] - from[0] < -180) to[0] += 360;
   projAnim = { from, to, t0: performance.now() };
   wake();
+}
+// SPIN TO A LIGHT (docked): the map stays centred on the US; it just turns about the disc centre
+// until the picked light sits on the vertical axis, straight above the middle.
+const SPIN_TO_MS = 1100;
+let gammaAnim = null; // { from, to, t0 } in degrees
+function spinDockedTo(lonLat) {
+  if (!lonLat) return;
+  const p = projection(lonLat); if (!p) return;
+  const dx = p[0] - discCenter.x, dy = p[1] - discCenter.y;
+  if (Math.hypot(dx, dy) < discRadius * 0.02) return; // already at the middle: no turn needed
+  const a = Math.atan2(dy, dx) * 180 / Math.PI; // its angle before any spin
+  const from = rotationGamma;
+  let to = -90 - a; // the spin that puts it at 12 o'clock
+  while (to - from > 180) to -= 360; // the short way round
+  while (to - from < -180) to += 360;
+  spinVelocity = 0;
+  gammaAnim = { from, to, t0: performance.now() };
+  wake();
+}
+let pickMode = (() => { let v = null; try { v = localStorage.getItem('pickMode'); } catch (e) {} return v === 'spin' ? 'spin' : 'centre'; })(); // 'centre' (default) | 'spin'
+function turnDockedTo(lonLat) { if (pickMode === 'spin') spinDockedTo(lonLat); else centreProjectionOn(lonLat); }
+function stepGammaAnim(now) {
+  if (!gammaAnim) return;
+  if (swipe || twist) { gammaAnim = null; return; } // a finger on the map takes over
+  const u = Math.min(1, (now - gammaAnim.t0) / SPIN_TO_MS);
+  rotationGamma = gammaAnim.from + (gammaAnim.to - gammaAnim.from) * d3.easeCubicInOut(u);
+  if (u >= 1) gammaAnim = null;
 }
 function stepProjAnim(now) {
   if (!projAnim) return;
@@ -1141,6 +1232,14 @@ function draw() {
   const oceanGrad = ctx.createRadialGradient(discCenter.x, discCenter.y, discRadius * 0.92, discCenter.x, discCenter.y, discRadius);
   const oceanColor = getComputedStyle(document.documentElement).getPropertyValue('--ocean').trim();
   const [or, og, ob] = hexToRgb(oceanColor);
+  // UNDOCKED: past the disc's rim the screen is filled with plain ocean too, so panning to the edge
+  // never shows the page. It fades in with the zoom while popping out (and out again on the way back in).
+  const fillA = docked && !transitioning ? 0 : !transitioning ? 1 : Math.max(0, Math.min(1, (transform.k - DOCK_K) / Math.max(0.01, POP_OUT_K - DOCK_K)));
+  if (fillA > 0) {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = `rgba(${or}, ${og}, ${ob}, ${fillA})`; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
   oceanGrad.addColorStop(0, oceanColor);
   oceanGrad.addColorStop(1, `rgba(${or}, ${og}, ${ob}, 0)`);
   ctx.beginPath(); path(sphere);
@@ -1190,6 +1289,7 @@ function draw() {
 // ("author · licence · Wikimedia Commons") on curated photos.
 // ============================================================
 const LIGHT_GREEN = '#b5fb00', LIGHT_GREEN_RGB = '181,251,0';
+const SELECTED_GLOW_RGB = '255,236,170'; // halo around the selected route: warm cream (low-alpha yellow over blue turns green)
 const SELECTED_ROUTE_COLOR = 'rgba(255,221,0,0.95)'; // the tapped light's route (2D + 3D): warm yellow
 const toMs = (v) => (v == null ? null : (typeof v === 'number' ? v : (Date.parse(v) || null)));
 const evKey = (ev) => ev.id != null ? String(ev.id) : `${ev.sentAt || ev.createdAt || ''}|${ev.sentGeo && ev.sentGeo.lat}|${ev.sentGeo && ev.sentGeo.lon}`;
@@ -1282,6 +1382,7 @@ function flowUnits(T, tempo, x, seed, unitsPerSec, tickUnits) {
   return lerp(glide, ratchet, Math.pow(x, 0.8));
 }
 // strokes the great-circle path as a dashed laser; pattern = alternating on/off lengths in units
+let routeTrace = null; // set while a route's animated style draws: traces its line bent onto nudged icons
 function drawBeam({ from, to, pattern, unit, offsetUnit, offsetUnits, wpx, alpha, rgba, lw, dk, GLOW, alphaAt, glowMul }) {
   const total = pattern.reduce((a, b) => a + b, 0);
   if (!(total > 0)) return;
@@ -1289,10 +1390,10 @@ function drawBeam({ from, to, pattern, unit, offsetUnit, offsetUnits, wpx, alpha
   ctx.setLineDash(pattern.map(v => Math.max(v * unit, 1e-6)));
   ctx.lineDashOffset = -offsetUnits * (offsetUnit || unit); // negative → flows sent → received
   ctx.lineCap = 'butt';
-  ctx.beginPath(); path({ type: 'LineString', coordinates: [from, to] });
-  ctx.shadowColor = rgba(0.7); ctx.shadowBlur = GLOW * 0.55 * (glowMul || 1);
+  ctx.beginPath(); if (routeTrace) routeTrace(); else path({ type: 'LineString', coordinates: [from, to] });
+  ctx.shadowColor = rgba.glow || rgba(0.7); ctx.shadowBlur = GLOW * 0.55 * (glowMul || 1);
   if (alphaAt) { // brightness varying along the beam (u = 0 at sent … 1 at received)
-    const a = projection(from), b = projection(to), g = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
+    const [a, b] = routeTrace ? routeTrace.ends : [projection(from), projection(to)], g = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
     for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, rgba(alpha * alphaAt(i / 8)));
     ctx.strokeStyle = g;
   } else ctx.strokeStyle = rgba(alpha);
@@ -1362,8 +1463,16 @@ function spinPulse(key, T) {
 }
 // ROUTE DRAW-OUT (flat map): a route that appears while the page is open grows
 // from the sender to the destination over ROUTE_DRAW_MS instead of popping in;
-// the received square shows when it arrives. Routes already there on load just show.
-const ROUTE_DRAW_MS = 1600;
+// the received square then settles in (RECEIVED_IN_MS). Routes already there on load just show.
+const ROUTE_DRAW_MS = 3200;   // slow and calm
+const RECEIVED_IN_MS = 900;   // the received square: grows in with a soft fade, a faint ripple spreading off it
+const INFLIGHT_BREATH_MS = 2800; // a picked in-flight sender's yellow ring breathes this slowly
+const RECEIVED_IN_EASE = d3.easeBackOut.overshoot(1.3); // grows to a hair past full size, then settles
+function receivedInProgress(key) { // 0 → 1 after its route has finished drawing (1 for routes there on load)
+  const t0 = routeBornAt.get(key);
+  if (t0 === undefined || t0 === -Infinity) return 1;
+  return Math.max(0, Math.min(1, (performance.now() - t0 - ROUTE_DRAW_MS) / RECEIVED_IN_MS));
+}
 const routeBornAt = new Map(); // route key -> performance.now() when first seen
 let routeBornSeeded = false, routeDrawUntil = 0;
 function routeDrawProgress(key) {
@@ -1372,7 +1481,7 @@ function routeDrawProgress(key) {
   if (t0 === undefined) {
     t0 = routeBornSeeded ? now : -Infinity;
     routeBornAt.set(key, t0);
-    if (routeBornSeeded) routeDrawUntil = Math.max(routeDrawUntil, now + ROUTE_DRAW_MS);
+    if (routeBornSeeded) routeDrawUntil = Math.max(routeDrawUntil, now + ROUTE_DRAW_MS + RECEIVED_IN_MS);
   }
   const u = (now - t0) / ROUTE_DRAW_MS;
   return u >= 1 ? 1 : 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, u)); // soft ease in and out
@@ -1394,7 +1503,9 @@ function drawEvents(lw, pr) {
   const dk = docked;
   if (dk && selectedKey) closeCard(); // undocked 2D and 3D both keep the card
   positionCard();
-  const R_DOT0 = dk ? 1.9 : 3.4, R_DOT = R_DOT0, SQ = 2 * R_DOT0 + (dk ? 1.6 : 2.6), LINE_W = dk ? 0.6 : 0.9, HALO_W = dk ? 0 : 3;
+  // sent dots and received squares are the same size across (squares were 9.4 px / 5.4 px docked: brought
+  // halfway down toward their crowded minimum, and the dots grown up to match)
+  const R_DOT0 = dk ? 2.25 : 3.9, R_DOT = R_DOT0, SQ = 2 * R_DOT0, LINE_W = dk ? 0.6 : 0.9, HALO_W = dk ? 0 : 3;
   const GLOW = (dk ? 2.5 : 6) * dpr;
   // marker fill: soft radial glow, pale yellow in the middle easing out to lime
   // (colors sampled from the reference lime slice), translucent so the map shows through
@@ -1432,42 +1543,6 @@ function drawEvents(lw, pr) {
     }
     return x1 >= -VM && x0 <= VW + VM && y1 >= -VM && y0 <= VH + VM;
   };
-  // the selected route is drawn last, so no other route crosses over it
-  const routeOrder = [...pts].sort((a, b) => (dk ? a.key === tickerOpenKey : isSelectedLight(a.ev)) - (dk ? b.key === tickerOpenKey : isSelectedLight(b.ev)));
-  for (const { ev, from, to, key } of routeOrder) {
-    if (!(from && to) || isSelfSend(ev)) continue; // a self-send has no trip to draw
-    const sel = dk ? key === tickerOpenKey : isSelectedLight(ev); // docked: the light picked in the ticker
-    if (!dk && !sel && !onScreen(from, to)) continue;
-    const prog = drawn.get(key);
-    const end = prog < 1 ? d3.geoInterpolate(from, to)(prog) : to;
-    ctx.beginPath(); path({ type: 'LineString', coordinates: [from, end] });
-    // spin glow: each route pulses at its own rate and phase while spinning
-    const pg = glow > 0.02 ? glow * spinPulse(key, T) : 0;
-    if (pg > 0.02) {
-      ctx.strokeStyle = `rgba(${SPIN_GLOW_RGB},${SPIN_GLOW_STRENGTH * 0.12 * pg})`; ctx.lineWidth = lw(2 + 3.5 * pg); ctx.stroke(); // outer, wider and fainter
-      ctx.strokeStyle = `rgba(${SPIN_GLOW_RGB},${SPIN_GLOW_STRENGTH * 0.24 * pg})`; ctx.lineWidth = lw(1.2 + 1.8 * pg); ctx.stroke();
-    }
-    // a selected route isn't a separate highlight line: the route itself just turns yellow
-    // (same line, same width, same animated style — only the colour changes)
-    const baseA = Math.min(1, (routeStyle === 'plain' ? (dk ? 0.5 : 0.6) : (dk ? 0.20 : 0.26)) + SPIN_GLOW_STRENGTH * 0.3 * pg);
-    ctx.strokeStyle = sel ? `rgba(255,221,0,${Math.min(1, baseA * 1.6)})` : spinLineColour(pg, baseA);
-    ctx.lineWidth = lw(routeStyle === 'plain' ? (dk ? 0.6 : 0.9) : (dk ? 0.5 : 0.7)); ctx.stroke();
-    if (prog < 1) continue; // just the line while it draws; the animated route style starts once it's complete
-    const fn = ROUTE_STYLES[routeStyle];
-    if (!fn) continue;
-    const rgbaSel = (a) => `rgba(255,221,0,${a})`; // the selected route's animated style, in yellow
-    {
-      const secs = deliverySecs(ev), x = deliveryX(secs);
-      fn({ seed: routeSeed(key), T: T * ROUTE_TIME, Tr: T, gidx: Number.isFinite(+ev.id) ? +ev.id : routeSeed(key) * 1000, ageMs: ev.downloadedAt ? now - toMs(ev.downloadedAt) : null, dk, kz, mapPx, rgba: sel ? rgbaSel : rgba, A_MAIN, lw, pr, lightFill, from, to, secs, x, GLOW, tempo: 1.9 - 1.5 * x });
-    }
-  }
-
-  // one sent circle per sender group (all of a group's lights share the spot);
-  // it pulses if ANY of the group's lights is still in flight
-  const tickEv = dk && tickerOpenKey ? events.find(e => evKey(e) === tickerOpenKey) : null;
-  const selCircle = dk ? (tickEv ? groupKeyOf(tickEv) : null) : selectedCircleGroup();
-  const groupInFlight = new Set(), drawnCircle = new Set();
-  for (const { ev } of pts) if (!ev.downloadedAt) groupInFlight.add(groupKeyOf(ev));
   // CROWDING (open flat map): icons shrink as their nearest neighbour gets close — down to
   // two-thirds of their normal size. Any that would still overlap are nudged apart just enough to
   // sit side by side, packed around where they really are. The nudge is measured on screen,
@@ -1494,7 +1569,7 @@ function drawEvents(lw, pr) {
     });
     // nudge apart whatever still overlaps at the smallest size (a few relaxation passes)
     const hash = (str) => { let h = 2166136261; for (let q = 0; q < str.length; q++) { h ^= str.charCodeAt(q); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
-    for (let pass = 0; pass < 6; pass++) {
+    for (let pass = 0; pass < 12; pass++) { // enough passes to settle, so the answer is steadier frame to frame
       grid = buildGrid(items); let moved = false;
       items.forEach((it, i) => {
         const cx = Math.floor(it.px / cell), cy = Math.floor(it.py / cell);
@@ -1509,11 +1584,85 @@ function drawEvents(lw, pr) {
       });
       if (!moved) break;
     }
-    for (const it of items) { const ox = it.px - it.x, oy = it.py - it.y; if (ox || oy) iconOff.set(it.id, [ox, oy]); }
-  }
+    // The relaxation is worked out afresh every frame, and with several icons pushing on each other it
+    // can land a pixel or two differently from one frame to the next as the zoom changes, which reads
+    // as icons twitching back and forth. So the nudges shown glide toward the worked-out ones
+    // (about a 0.15 s lag) instead of jumping: still settles exactly, just without the shake.
+    const tNow = performance.now(), dt = Math.min(100, tNow - (iconOffT || tNow)); iconOffT = tNow;
+    const a = dt > 0 ? 1 - Math.exp(-dt / ICON_NUDGE_TAU_MS) : 1;
+    const seen = new Set();
+    for (const it of items) {
+      seen.add(it.id);
+      const tx = it.px - it.x, ty = it.py - it.y, prev = iconOffSmooth.get(it.id);
+      const cur = prev ? [prev[0] + (tx - prev[0]) * a, prev[1] + (ty - prev[1]) * a] : [tx, ty];
+      if (Math.abs(cur[0]) < 0.05 && Math.abs(cur[1]) < 0.05 && !tx && !ty) { iconOffSmooth.delete(it.id); continue; }
+      iconOffSmooth.set(it.id, cur); iconOff.set(it.id, cur);
+    }
+    for (const id of iconOffSmooth.keys()) if (!seen.has(id)) iconOffSmooth.delete(id);
+  } else { iconOffSmooth.clear(); iconOffT = 0; }
   lightIconOffsets = iconOff; // for taps
   const offP = (id, p) => { const o = iconOff.get(id); return o ? [p[0] + o[0] / transform.k, p[1] + o[1] / transform.k] : p; };
   const sc = (id) => iconScale.get(id) || 1;
+  // ROUTES MEET THE ICONS: when crowded icons are nudged aside, their routes are bent to match. The
+  // route is traced along its great circle, and the sender's nudge is blended into the receiver's
+  // along the way, so each end sits exactly on its (moved) icon and the line stays smooth between.
+  const routeTraceFor = (from, to, endT, key, g) => {
+    const oS = iconOff.get('s|' + g), oR = iconOff.get('r|' + key);
+    if (!oS && !oR) return null; // nothing moved: the plain great circle is drawn
+    const gi = d3.geoInterpolate(from, to), n = Math.max(8, Math.ceil(d3.geoDistance(from, to) * 48 * endT));
+    const k = transform.k, pts2 = [];
+    for (let i = 0; i <= n; i++) {
+      const t = endT * i / n, q = projection(gi(t)); if (!q) continue;
+      const sx = oS ? oS[0] * (1 - t) : 0, sy = oS ? oS[1] * (1 - t) : 0, rx = oR ? oR[0] * t : 0, ry = oR ? oR[1] * t : 0;
+      pts2.push([q[0] + (sx + rx) / k, q[1] + (sy + ry) / k]);
+    }
+    if (pts2.length < 2) return null;
+    const trace = () => { ctx.moveTo(pts2[0][0], pts2[0][1]); for (let i = 1; i < pts2.length; i++) ctx.lineTo(pts2[i][0], pts2[i][1]); };
+    trace.ends = [pts2[0], pts2[pts2.length - 1]];
+    return trace;
+  };
+  // the selected route is drawn last, so no other route crosses over it
+  const routeOrder = [...pts].sort((a, b) => (dk ? a.key === tickerOpenKey : isSelectedLight(a.ev)) - (dk ? b.key === tickerOpenKey : isSelectedLight(b.ev)));
+  for (const { ev, from, to, key } of routeOrder) {
+    if (!(from && to) || isSelfSend(ev)) continue; // a self-send has no trip to draw
+    const sel = dk ? key === tickerOpenKey : isSelectedLight(ev); // docked: the light picked in the ticker
+    if (!dk && !sel && !onScreen(from, to)) continue;
+    const prog = drawn.get(key);
+    const end = prog < 1 ? d3.geoInterpolate(from, to)(prog) : to;
+    const trace = routeTraceFor(from, to, prog < 1 ? prog : 1, key, groupKeyOf(ev));
+    ctx.beginPath(); if (trace) trace(); else path({ type: 'LineString', coordinates: [from, end] });
+    // spin glow: each route pulses at its own rate and phase while spinning
+    const pg = glow > 0.02 ? glow * spinPulse(key, T) : 0;
+    if (pg > 0.02) {
+      const gRGB = sel ? SELECTED_GLOW_RGB : SPIN_GLOW_RGB;
+      ctx.strokeStyle = `rgba(${gRGB},${SPIN_GLOW_STRENGTH * 0.12 * pg})`; ctx.lineWidth = lw(2 + 3.5 * pg); ctx.stroke(); // outer, wider and fainter
+      ctx.strokeStyle = `rgba(${gRGB},${SPIN_GLOW_STRENGTH * 0.24 * pg})`; ctx.lineWidth = lw(1.2 + 1.8 * pg); ctx.stroke();
+    }
+    // a selected route isn't a separate highlight line: the route itself just turns yellow
+    // (same line, same width, same animated style — only the colour changes)
+    const baseA = Math.min(1, (routeStyle === 'plain' ? (dk ? 0.5 : 0.6) : (dk ? 0.20 : 0.26)) + SPIN_GLOW_STRENGTH * 0.3 * pg);
+    // the selected line is drawn fully opaque: see-through yellow over the blue ocean mixes into green
+    ctx.strokeStyle = sel ? 'rgb(255,221,0)' : spinLineColour(pg, baseA);
+    ctx.lineWidth = lw(routeStyle === 'plain' ? (dk ? 0.6 : 0.9) : (dk ? 0.5 : 0.7)); ctx.stroke();
+    if (prog < 1) continue; // just the line while it draws; the animated route style starts once it's complete
+    const fn = ROUTE_STYLES[routeStyle];
+    if (!fn) continue;
+    const rgbaSel = (a) => `rgba(255,221,0,${Math.min(1, a * 1.6)})`; // the selected route's animated style, in yellow (strong enough not to go green over blue)
+    rgbaSel.glow = `rgba(${SELECTED_GLOW_RGB},0.55)`; // and a warm cream glow (a faint yellow glow over blue reads as green)
+    {
+      const secs = deliverySecs(ev), x = deliveryX(secs);
+      routeTrace = trace; // the animated style follows the same (possibly bent) line
+      fn({ seed: routeSeed(key), T: T * ROUTE_TIME, Tr: T, gidx: Number.isFinite(+ev.id) ? +ev.id : routeSeed(key) * 1000, ageMs: ev.downloadedAt ? now - toMs(ev.downloadedAt) : null, dk, kz, mapPx, rgba: sel ? rgbaSel : rgba, A_MAIN, lw, pr, lightFill, from, to, secs, x, GLOW, tempo: 1.9 - 1.5 * x });
+      routeTrace = null;
+    }
+  }
+
+  // one sent circle per sender group (all of a group's lights share the spot);
+  // it pulses if ANY of the group's lights is still in flight
+  const tickEv = dk && tickerOpenKey ? events.find(e => evKey(e) === tickerOpenKey) : null;
+  const selCircle = dk ? (tickEv ? groupKeyOf(tickEv) : null) : selectedCircleGroup();
+  const groupInFlight = new Set(), drawnCircle = new Set();
+  for (const { ev } of pts) if (!ev.downloadedAt) groupInFlight.add(groupKeyOf(ev));
   // the highlighted light (and its sender's circle) are drawn last, so a neighbour sitting
   // close by can never cover its icon and leave the highlight looking out of line
   const isPicked = (q) => (dk ? q.key === tickerOpenKey : isSelectedLight(q.ev)) || groupKeyOf(q.ev) === selCircle;
@@ -1527,12 +1676,18 @@ function drawEvents(lw, pr) {
       const sel = g === selCircle;
       const ks = sc('s|' + g), R_DOT = R_DOT0 * ks; // shrunk when crowded
       if (p) {
-        if (groupInFlight.has(g)) { // in flight: slow expanding ring
+        const flying = groupInFlight.has(g);
+        // in flight: its yellow highlight ring (when picked) breathes gently, a touch wider and brighter, then back
+        const br = flying ? 0.5 + 0.5 * Math.sin((now / INFLIGHT_BREATH_MS + (p[0] * 0.013 % 1)) * Math.PI * 2) : 0;
+        if (flying) { // in flight: slow expanding ring
           const ph = (now / 1800 + (p[0] * 0.013)) % 1;
           ctx.beginPath(); ctx.arc(p[0], p[1], pr(R_DOT + (dk ? 5 : 10) * ph), 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},${0.5 * (1 - ph)})`; ctx.lineWidth = lw(dk ? 0.9 : 1.4); ctx.stroke();
         }
-        if (sel) { ctx.beginPath(); ctx.arc(p[0], p[1], pr((dk ? 4.6 : 8.5) * ks), 0, Math.PI * 2); ctx.strokeStyle = dk ? SELECTED_ROUTE_COLOR : LIGHT_GREEN; ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.stroke(); }
+        if (sel) {
+          ctx.beginPath(); ctx.arc(p[0], p[1], pr((dk ? 4.6 : 8.5) * ks * (1 + 0.1 * br)), 0, Math.PI * 2);
+          ctx.strokeStyle = flying ? `rgba(255,221,0,${0.5 + 0.45 * br})` : SELECTED_ROUTE_COLOR; ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.stroke();
+        }
         ctx.beginPath(); ctx.arc(p[0], p[1], pr(R_DOT), 0, Math.PI * 2);
         ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW;
         ctx.fillStyle = lightFill(p[0], p[1], pr(R_DOT)); ctx.fill(); ctx.shadowBlur = 0;
@@ -1540,18 +1695,25 @@ function drawEvents(lw, pr) {
     }
     if (to && !(drawn.get(key) < 1)) { // the received square shows once the route has reached it
       const p0 = projection(to), p = p0 && offP('r|' + key, p0); // nudged aside if crowded
-      const ks = sc('r|' + key); // shrunk when crowded
+      const ia = receivedInProgress(key); // just landed: grows in rather than snapping on
+      const ks = sc('r|' + key) * (ia < 1 ? RECEIVED_IN_EASE(ia) : 1); // shrunk when crowded
+      if (p && ia < 1) { // a faint ripple spreading off the spot as it lands
+        const rr = pr(SQ * sc('r|' + key) * (0.8 + 1.8 * d3.easeCubicOut(ia)));
+        ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},${0.45 * (1 - ia)})`; ctx.lineWidth = lw(dk ? 0.7 : 1.1); ctx.stroke();
+      }
+      ctx.globalAlpha = ia < 1 ? d3.easeCubicOut(Math.min(1, ia * 1.6)) : 1;
       if (p) {
         const side = pr(SQ * ks);
         if (isSelfSend(ev)) { // self-send: a filled sage circle with a lime edge
-          if (sel) { ctx.beginPath(); ctx.arc(p[0], p[1], pr(dk ? 4.6 : 8.5), 0, Math.PI * 2); ctx.strokeStyle = dk ? SELECTED_ROUTE_COLOR : LIGHT_GREEN; ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.stroke(); }
+          if (sel) { ctx.beginPath(); ctx.arc(p[0], p[1], pr(dk ? 4.6 : 8.5), 0, Math.PI * 2); ctx.strokeStyle = SELECTED_ROUTE_COLOR; ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.stroke(); }
           const rr = side / 2, ow = lw(dk ? 0.9 : 1.3);
           ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, Math.PI * 2); ctx.fillStyle = 'rgba(182,197,155,0.95)'; ctx.fill();
           ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * 0.7;
           ctx.beginPath(); ctx.arc(p[0], p[1], rr - ow / 2, 0, Math.PI * 2); ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; ctx.lineWidth = ow; ctx.stroke(); ctx.shadowBlur = 0;
-          continue;
+          ctx.globalAlpha = 1; continue;
         }
-        if (sel) { const o = pr((dk ? 9 : 12.5) * ks); ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.strokeStyle = dk ? SELECTED_ROUTE_COLOR : LIGHT_GREEN; ctx.strokeRect(p[0] - o / 2, p[1] - o / 2, o, o); }
+        if (sel) { const o = pr((dk ? 9 : 12.5) * ks); ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.strokeStyle = SELECTED_ROUTE_COLOR; ctx.strokeRect(p[0] - o / 2, p[1] - o / 2, o, o); }
         // matte sage-olive square (color sampled from the reference swatch) with a lime outline
         ctx.fillStyle = 'rgba(182,197,155,0.95)'; ctx.fillRect(p[0] - side / 2, p[1] - side / 2, side, side);
         const ow = lw((dk ? 0.9 : 1.3) * Math.max(0.6, ks)); // outline drawn inset so the square keeps its overall size
@@ -1559,13 +1721,16 @@ function drawEvents(lw, pr) {
         ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; ctx.lineWidth = ow;
         ctx.strokeRect(p[0] - side / 2 + ow / 2, p[1] - side / 2 + ow / 2, side - ow, side - ow); ctx.shadowBlur = 0;
       }
+      ctx.globalAlpha = 1;
     }
   }
   if (events.length) routeBornSeeded = true; // from here on, newly seen routes draw out
 }
 const ICON_FOOTPRINT_PX = 11; // an icon's normal footprint on screen (px): neighbours closer than this make it shrink
-const ICON_MIN_SCALE = 2 / 3;  // icons shrink no smaller than this; closer than that, they're nudged apart
+const ICON_MIN_SCALE = 0.8;  // icons shrink no smaller than this; closer than that, they're nudged apart
 let lightIconOffsets = new Map(); // crowded icons' on-screen nudges (px, before the map's spin), for taps
+const ICON_NUDGE_TAU_MS = 150; // how quickly a shown nudge follows the worked-out one (smooths out frame-to-frame twitch)
+const iconOffSmooth = new Map(); let iconOffT = 0;
 
 // ---- pan / pinch-zoom, plus two-finger twist-to-spin read from the same
 // gesture — d3.zoom suppresses propagation of the raw touch events it
@@ -1609,7 +1774,8 @@ function updatePanBounds() {
   ]);
 }
 const zoomBehavior = d3.zoom()
-  .scaleExtent([0.25, 28])
+  .scaleExtent([0.25, 38])
+
   .on('zoom', (event) => {
     const se = event.sourceEvent;
     wake();
@@ -1661,8 +1827,15 @@ const zoomBehavior = d3.zoom()
     } else {
       twist = null; // spin fully disabled once undocked
       swipe = null;
+      const prevK = transform.k;
       transform = event.transform;
-      if (transform.k >= HANDOFF_K && !in3D) {
+      // only a zoom IN hands over (panning across onto land at the same zoom never yanks you into 3D)
+      const hk = handoffK();
+      if (handoffGuardK) {
+        if (transform.k < hk) handoffGuardK = 0; // back below the normal switch point: normal rules again
+        else handoffGuardK = Math.min(handoffGuardK, transform.k * HANDOFF_REARM); // follows you down as you zoom out
+      }
+      if (!in3D && transform.k > prevK + 1e-6 && transform.k >= Math.max(hk, handoffGuardK)) {
         const rect = canvas.getBoundingClientRect();
         const lonlat = lonLatAtScreenPoint(rect.width / 2, rect.height / 2);
         if (lonlat) enter3D(lonlat[0], lonlat[1]);
@@ -2212,7 +2385,61 @@ toggleStreetsBtn.onclick = () => {
 // where the difference between azimuthal equidistant and a standard
 // projection becomes visually irrelevant anyway.
 // ============================================================
-const HANDOFF_K = 16;// d3 zoom scale that triggers the crossfade into 3D
+const HANDOFF_K = 34;// the most zoomed-in the flat map ever gets before the crossfade into 3D (see handoffK below)
+// WHEN TO GO 3D depends on what's on screen. Coastlines and islands stay readable in 2D a long way
+// in, so with plenty of ocean showing the flat map zooms all the way to HANDOFF_K. A screen that is
+// nearly all land is just a flat beige page in 2D, so over a continent it hands over to 3D sooner.
+// "How much ocean" is read straight off the drawn map: a tiny copy of the canvas, counting blue pixels.
+const HANDOFF_K_LAND = 5;         // all land on screen: go 3D at this zoom
+const HANDOFF_FLOOR_MARGIN = 0.25; // 3D starts at least this many zoom levels above its own zoom-out limit (see enter3D)
+const HANDOFF_BLUE_FULL = 0.42;   // this share of ocean (or more) on screen: allow the full HANDOFF_K
+const HANDOFF_BLUE_NONE = 0.06;   // at or below this share it counts as all land
+const blueProbe = document.createElement('canvas'); blueProbe.width = 24; blueProbe.height = 48;
+const blueProbeCtx = blueProbe.getContext('2d', { willReadFrequently: true });
+let blueShare = 1, blueShareAt = 0;
+function measureBlueShare() {
+  const now = performance.now();
+  if (now - blueShareAt < 120) return blueShare; // a few times a second is plenty
+  blueShareAt = now;
+  try {
+    blueProbeCtx.clearRect(0, 0, 24, 48);
+    blueProbeCtx.drawImage(canvas, 0, 0, 24, 48);
+    const d = blueProbeCtx.getImageData(0, 0, 24, 48).data;
+    let blue = 0, seen = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) continue; // nothing drawn here
+      seen++;
+      if (d[i + 2] - d[i] > 40) blue++; // ocean is clearly bluer than red; beige land, lime routes aren't
+    }
+    if (seen) blueShare = blue / seen;
+  } catch (e) { /* unreadable canvas: keep the last reading */ }
+  return blueShare;
+}
+function handoffK() {
+  const b = measureBlueShare();
+  const u = Math.max(0, Math.min(1, (b - HANDOFF_BLUE_NONE) / (HANDOFF_BLUE_FULL - HANDOFF_BLUE_NONE)));
+  // (the 3D map can't zoom out as far as this at every latitude: when it can't, enter3D carries the flat
+  // map smoothly in to where 3D can start, during the crossfade)
+  return HANDOFF_K_LAND + (HANDOFF_K - HANDOFF_K_LAND) * u * u * (3 - 2 * u);
+}
+// glide the flat map's zoom (about the screen centre) to k over ms, without firing zoom events
+function glide2DZoomTo(k, ms) {
+  const r = canvas.getBoundingClientRect(), cx = r.width / 2, cy = r.height / 2;
+  const from = transform.k, mx = (cx - transform.x) / from, my = (cy - transform.y) / from, t0 = performance.now();
+  const step = () => {
+    const u = Math.min(1, (performance.now() - t0) / ms), kk = from * Math.pow(k / from, d3.easeCubicOut(u));
+    transform = d3.zoomIdentity.translate(cx - kk * mx, cy - kk * my).scale(kk);
+    canvas.__zoom = transform; // keep d3-zoom's own idea of the transform in step
+    if (u < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+// JUST BACK FROM 3D: don't bounce straight back in. Coming out over land usually leaves the flat map well
+// above its switch point, so any wobble of the fingers (or the tail of the pinch) would count as a zoom in.
+// So after leaving 3D, going back needs a real zoom in: HANDOFF_REARM times past the most zoomed-out point
+// reached since leaving. The guard lifts once you zoom out below the normal switch point.
+const HANDOFF_REARM = 1.5;
+let handoffGuardK = 0;
 let in3D = false;
 
 // inverse of screenPointFor(): given a screen pixel, find the lon/lat
@@ -3942,6 +4169,7 @@ function syncFlatMapToMapLibre() {
   const ry = dx * Math.sin(rad) + dy * Math.cos(rad) + discCenter.y;
   const rect = canvas.getBoundingClientRect();
   const tx = rect.width / 2 - k * rx, ty = rect.height / 2 - k * ry;
+  handoffGuardK = k * HANDOFF_REARM; // must zoom in a real step past here before 3D can take over again
   d3.select(canvas).call(zoomBehavior.transform, d3.zoomIdentity.translate(tx, ty).scale(k));
 }
 
@@ -4153,7 +4381,12 @@ async function enter3D(lon, lat) {
   // and its MapLibre attribution in the 3D view.
   if (!DEBUG_DISABLE_WEATHER) initWeatherProtocol();
   const map3d = initTerrainMap();
-  const zoom = Math.max(3, equivalentMapLibreZoom(lat)); // matches where you actually were on the flat map — no artificial floor
+  // matches where you actually were on the flat map. If that's below what 3D can zoom out to here (its floor
+  // rises with latitude), 3D starts just above its floor and the flat map zooms in to meet it while the two
+  // crossfade, so it reads as one continuous zoom instead of a jump.
+  const eqZ = equivalentMapLibreZoom(lat);
+  const zoom = Math.max(3, eqZ, computeZoomFloor(lat) + HANDOFF_FLOOR_MARGIN);
+  if (zoom > eqZ + 0.05) glide2DZoomTo(equivalentD3Zoom(zoom, lat), 600);
   zoomHistory = [{ t: performance.now(), z: zoom }];
   enteredAt = performance.now(); // stamped after loadMapLibre() resolves, so the grace period covers actual settling time, not library-fetch time
   map3d.jumpTo({ center: [lon, lat], zoom, pitch: 60, bearing: -rotationGamma });
@@ -4295,20 +4528,20 @@ function addLightImages(map) {
   const S = 2; // drawn at 2x, registered with pixelRatio 2
   const add = (name, img) => { if (!map.hasImage(name)) map.addImage(name, img, { pixelRatio: S }); };
   add('light-sent', lightImage(40, 40, (c, cx, cy) => {
-    const r = 3.4 * S, g = c.createRadialGradient(cx, cy, 0, cx, cy, r);
+    const r = 3.9 * S, g = c.createRadialGradient(cx, cy, 0, cx, cy, r);
     g.addColorStop(0, 'rgba(250,255,90,0.88)'); g.addColorStop(0.45, 'rgba(203,255,0,0.80)'); g.addColorStop(1, 'rgba(150,249,0,0.72)');
     c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; c.shadowBlur = 6 * S;
     c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fillStyle = g; c.fill();
   }));
   add('light-received', lightImage(40, 40, (c, cx, cy) => {
-    const side = (2 * 3.4 + 2.6) * S, ow = 1.3 * S;
+    const side = 7.8 * S, ow = 1.3 * S; // same size across as the sent dot
     c.fillStyle = 'rgba(182,197,155,0.95)'; c.fillRect(cx - side / 2, cy - side / 2, side, side);
     c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; c.shadowBlur = 6 * S * 0.7;
     c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; c.lineWidth = ow;
     c.strokeRect(cx - side / 2 + ow / 2, cy - side / 2 + ow / 2, side - ow, side - ow);
   }));
   add('light-self', lightImage(40, 40, (c, cx, cy) => { // self-send: the received marker as a filled circle
-    const rr = (2 * 3.4 + 2.6) * S / 2, ow = 1.3 * S;
+    const rr = 7.8 * S / 2, ow = 1.3 * S;
     c.beginPath(); c.arc(cx, cy, rr, 0, Math.PI * 2); c.fillStyle = 'rgba(182,197,155,0.95)'; c.fill();
     c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; c.shadowBlur = 6 * S * 0.7;
     c.beginPath(); c.arc(cx, cy, rr - ow / 2, 0, Math.PI * 2); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; c.lineWidth = ow; c.stroke();
@@ -4319,16 +4552,16 @@ function addLightImages(map) {
   }));
   add('light-sel-sent', lightImage(44, 44, (c, cx, cy) => {
     c.beginPath(); c.arc(cx, cy, 8.5 * S, 0, Math.PI * 2);
-    c.strokeStyle = LIGHT_GREEN; c.lineWidth = 1.5 * S; c.stroke();
+    c.strokeStyle = SELECTED_ROUTE_COLOR; c.lineWidth = 1.5 * S; c.stroke();
   }));
   add('light-sel-received', lightImage(44, 44, (c, cx, cy) => {
-    const o = 12.5 * S; c.strokeStyle = LIGHT_GREEN; c.lineWidth = 1.5 * S; c.strokeRect(cx - o / 2, cy - o / 2, o, o);
+    const o = 12.5 * S; c.strokeStyle = SELECTED_ROUTE_COLOR; c.lineWidth = 1.5 * S; c.strokeRect(cx - o / 2, cy - o / 2, o, o);
   }));
 }
 
 // gentle growth with zoom: ~flat-map size around the 3D entry zoom, larger
 // close in, smaller far out, capped at both ends
-const LIGHT_ICON_SIZE = ['interpolate', ['exponential', 1.6], ['zoom'], 3, 0.7, 6, 1, 10, 1.5, 14, 2.2, 18, 2.6];
+const LIGHT_ICON_SIZE = ['interpolate', ['exponential', 1.6], ['zoom'], 3, 0.7, 6, 1, 10, 1.25, 14, 1.6, 18, 1.8]; // growth close in kept modest
 // MapLibre only allows ['zoom'] at the top of an interpolate, so scaled
 // variants (glow width, blur, selected width) get their own stops
 const lightLineW = (m) => ['interpolate', ['exponential', 1.6], ['zoom'], 3, 0.7 * m, 6, 1.1 * m, 10, 1.7 * m, 14, 2.6 * m, 18, 3.2 * m];
@@ -4408,7 +4641,9 @@ function syncLights3D() {
     // like the flat map: the selected route itself turns yellow (same line, same width), drawn above the others
     try {
       map.setPaintProperty('lights-routes', 'line-color', ['case', routeCond, 'rgb(255,221,0)', `rgb(${LIGHT_GREEN_RGB})`]);
-      map.setPaintProperty('lights-routes-glow', 'line-color', ['case', routeCond, 'rgb(255,221,0)', `rgb(${LIGHT_GREEN_RGB})`]);
+      map.setPaintProperty('lights-routes', 'line-opacity', ['case', routeCond, 1, 0.75]); // opaque, so it stays yellow over blue
+      map.setPaintProperty('lights-routes-glow', 'line-color', ['case', routeCond, `rgb(${SELECTED_GLOW_RGB})`, `rgb(${LIGHT_GREEN_RGB})`]);
+      map.setPaintProperty('lights-routes-glow', 'line-opacity', ['case', routeCond, 0.35, 0.22]);
       map.setLayoutProperty('lights-routes', 'line-sort-key', ['case', routeCond, 1, 0]);
       map.setLayoutProperty('lights-routes-glow', 'line-sort-key', ['case', routeCond, 1, 0]);
     } catch (e) {}
@@ -4625,6 +4860,51 @@ function countryName(c) {
   }
   return COUNTRY_ALIAS[c.toLowerCase()] || c;
 }
+// EDITOR SETTINGS: what the editor's sliders / choices were for this photo. The worker may send it
+// under any of these names; the live sample photos carry the editor's own 'look' object.
+const evLook = (ev) => ev.settings || ev.look || ev.editorSettings || ev.editParams || ev.params || null;
+function lookText(look) {
+  const parts = [];
+  const fmt = (v) => typeof v === 'number' ? (Number.isInteger(v) ? String(v) : (Math.abs(v) < 10 ? v.toFixed(2) : v.toFixed(1)).replace(/\.?0+$/, '')) : typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v);
+  const label = (k) => String(k === 'pattern' ? 'dither' : k).replace(/Slider$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
+  const walk = (o, pre) => {
+    for (const [k, v] of Object.entries(o || {})) {
+      if (v == null || v === '') continue;
+      if (Array.isArray(v)) { if (v.length && v.length <= 8 && v.every(x => typeof x !== 'object')) parts.push([pre + label(k), v.map(fmt).join('/')]); continue; }
+      if (typeof v === 'object') { walk(v, k === 'sliders' ? pre : pre + label(k) + ' '); continue; } // slider names stand on their own
+      parts.push([pre + label(k), fmt(v)]);
+    }
+  };
+  if (typeof look === 'string') { try { look = JSON.parse(look); } catch (e) { return [['settings', look]]; } }
+  walk(look, '');
+  return parts.slice(0, 24);
+}
+// shown as a small sliders icon under the photo; tapping it unfolds the list (folded again for each new card)
+let lookShownFor = null;
+function renderLook(look) {
+  const el = document.getElementById('ecLook');
+  const parts = look ? lookText(look) : [];
+  const sig = JSON.stringify(parts);
+  if (sig === lookShownFor) return; // same light re-rendered: keep it open/closed as it was
+  lookShownFor = sig;
+  el.classList.remove('open'); el.innerHTML = '';
+  if (!parts.length) return;
+  const btn = document.createElement('button');
+  btn.id = 'ecLookBtn'; btn.type = 'button'; btn.setAttribute('aria-label', 'editor settings'); btn.setAttribute('aria-expanded', 'false');
+  btn.innerHTML = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><path d="M1 2.5h8M1 5h8M1 7.5h8"/><rect x="5.6" y="1.5" width="1.6" height="2" fill="currentColor" stroke="none"/><rect x="2.2" y="4" width="1.6" height="2" fill="currentColor" stroke="none"/><rect x="6.4" y="6.5" width="1.6" height="2" fill="currentColor" stroke="none"/></svg>';
+  const list = document.createElement('div'); list.id = 'ecLookList';
+  const stop = (e) => e.stopPropagation();
+  for (const [k, v] of parts) { const a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = v; list.append(a, b); }
+  if (look && typeof look === 'object') { // "try": the editor in a new tab with these settings loaded
+    const a = document.createElement('a'); a.id = 'ecLookTry'; a.textContent = 'try'; a.target = '_blank'; a.rel = 'noopener';
+    a.href = EDITOR_URL + '?try=' + encodeURIComponent(JSON.stringify(look));
+    a.addEventListener('pointerdown', stop); a.addEventListener('click', (e) => e.stopPropagation());
+    list.append(a);
+  }
+  btn.addEventListener('pointerdown', stop); btn.addEventListener('touchstart', stop, { passive: true });
+  btn.addEventListener('click', (e) => { e.stopPropagation(); const o = el.classList.toggle('open'); btn.setAttribute('aria-expanded', String(o)); wake(); });
+  el.append(btn, list);
+}
 function placeName(g) {
   if (!g) return '';
   const city = (g.city || '').trim(), country = countryName(g.country);
@@ -4704,9 +4984,11 @@ function renderCard() {
     // worker photos load CORS-clean (it allows any origin), so the reveal can read their pixels for its grey haze
     if (img.dataset.src !== url) { img.dataset.src = url; if (url.startsWith('https://')) img.crossOrigin = 'anonymous'; else img.removeAttribute('crossorigin'); img.src = url; }
     img.style.display = 'block'; noImg.style.display = 'none';
-    img.onerror = () => { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = 'image unavailable'; };
-  } else { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = 'no image'; img.dataset.src = ''; }
+    img.onerror = () => { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = 'image unavailable'; imgWrap.classList.remove('has-photo'); };
+    imgWrap.classList.add('has-photo');
+  } else { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = 'no image'; img.dataset.src = ''; imgWrap.classList.remove('has-photo'); }
   document.getElementById('ecCredit').textContent = url && ev.credit ? 'photo: ' + ev.credit : '';
+  renderLook(url ? evLook(ev) : null);
   document.getElementById('ecFrom').textContent = placeName(ev.sentGeo);
   const grouped = !!selectedGroup;
   cardEl.classList.toggle('grouped', grouped);
@@ -4803,7 +5085,8 @@ const recvGroup = document.getElementById('ecRecvGroup'), imgWrap = document.get
 //   200x150: on a 2x phone screen that's 400x300 real pixels, so the lamp photo shows 1:1, exactly the dither
 //            the lamp gets (the canvas is drawn at device pixels; on a 1x screen it's re-dithered at 200x150)
 const CARD_SIZES = { '128x96': [128, 96], '200x150': [200, 150] };
-let cardSize = (() => { let v = null; try { v = localStorage.getItem('cardSize'); } catch (e) {} return CARD_SIZES[v] ? v : '128x96'; })();
+const CARD_SIZE_KEY = 'cardSize.v2'; // new key so the 200 default applies even if an older choice was saved
+let cardSize = (() => { let v = null; try { v = localStorage.getItem(CARD_SIZE_KEY); } catch (e) {} return CARD_SIZES[v] ? v : '200x150'; })();
 let VW = 128, VH = 96, cardCssW = 0, cardCssH = 0; // VW/VH: the canvas's own pixels; cardCss*: its size on the page
 const mk = () => document.createElement('canvas');
 const grayCv = mk(), halfCv = mk(), qCv = mk(), midCv = mk();
@@ -4823,6 +5106,24 @@ function fitImgBox() {
   if (w !== cardCssW || h !== cardCssH) sizeReveal(w, h);
 }
 imgEl.addEventListener('load', fitImgBox); fitImgBox();
+// TAP THE PHOTO: open the dithered picture full size in a new tab, on a plain dark page drawn with hard
+// pixels (image-rendering: pixelated). Opened bare, the browser would smooth the 400x300 dither while
+// fitting it to the screen, and the dots would melt back into what looks like the original photo.
+imgWrap.addEventListener('pointerdown', (e) => { if (imgWrap.classList.contains('has-photo')) e.stopPropagation(); });
+imgWrap.addEventListener('click', (e) => {
+  if (!imgWrap.classList.contains('has-photo') || e.target.closest('#ecLook')) return;
+  e.stopPropagation();
+  const url = imgEl.dataset.src || imgEl.src; if (!url) return;
+  const w = window.open('', '_blank'); // opened right inside the tap, so Safari allows it
+  if (!w) return;
+  const d = w.document;
+  d.title = 'photo';
+  const meta = d.createElement('meta'); meta.name = 'viewport'; meta.content = 'width=device-width,initial-scale=1'; d.head.appendChild(meta);
+  d.body.style.cssText = 'margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#111';
+  const im = d.createElement('img'); im.src = url;
+  im.style.cssText = 'width:100%;max-width:' + Math.max(imgEl.naturalWidth * 3, 400) + 'px;height:auto;display:block;image-rendering:pixelated;image-rendering:crisp-edges';
+  d.body.appendChild(im);
+});
 // TEMPORARY dev aid: switch the card photo between the two sizes
 (function () {
   const btn = document.createElement('button');
@@ -4832,9 +5133,26 @@ imgEl.addEventListener('load', fitImgBox); fitImgBox();
     e.stopPropagation();
     const keys = Object.keys(CARD_SIZES);
     cardSize = keys[(keys.indexOf(cardSize) + 1) % keys.length];
-    try { localStorage.setItem('cardSize', cardSize); } catch (err) {}
+    try { localStorage.setItem(CARD_SIZE_KEY, cardSize); } catch (err) {}
     fitImgBox(); label(); wake();
     if (selectedKey && cardEl.classList.contains('open')) { lastCardPos = ''; if (cardAnchor) cardAnchor.side = null; positionCard(); startReveal(); }
+  });
+  label(); document.querySelector('main').appendChild(btn);
+})();
+// toggle: what picking a light does to the docked globe
+(function () {
+  const btn = document.createElement('button');
+  btn.id = 'pickModeBtn';
+  const label = () => { btn.textContent = 'pick: ' + (pickMode === 'spin' ? 'spin to top' : 'centre') + ' ▸'; };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    pickMode = pickMode === 'spin' ? 'centre' : 'spin';
+    try { localStorage.setItem('pickMode', pickMode); } catch (err) {}
+    if (pickMode === 'spin' && projAnim == null) { // going to spin mode: bring the US back to the middle first
+      const r = projection.rotate();
+      if (Math.abs(r[0] - PROJECTION_CENTER[0]) > 0.01 || Math.abs(r[1] - PROJECTION_CENTER[1]) > 0.01) centreProjectionOn([-PROJECTION_CENTER[0], -PROJECTION_CENTER[1]]);
+    }
+    label(); wake();
   });
   label(); document.querySelector('main').appendChild(btn);
 })();
@@ -5000,9 +5318,9 @@ function clearTickerSelection() {
 // a tap on the blank page itself (outside the globe's clipped canvas, so it lands on main)
 document.querySelector('main').addEventListener('click', (e) => { if (e.target === e.currentTarget && docked) clearTickerSelection(); });
 // a tap on the blank part of the ticker area counts as a tap on the blank page
-galleryBelowEl.addEventListener('click', (e) => { if (!e.target.closest('.cell')) { e.stopPropagation(); clearTickerSelection(); } });
+galleryBelowEl.addEventListener('click', (e) => { if (!e.target.closest('.tickerRow')) { e.stopPropagation(); clearTickerSelection(); } });
 document.getElementById('tickerList').addEventListener('click', (e) => {
-  const row = e.target.closest('.cell') && e.target.closest('.tickerRow');
+  const row = e.target.closest('.tickerRow');
   if (!row) return;
   e.stopPropagation();
   const opening = !row.classList.contains('open');
@@ -5011,7 +5329,7 @@ document.getElementById('tickerList').addEventListener('click', (e) => {
   tickerOpenKey = opening ? row.dataset.key : null;
   if (opening) { // turn the globe so the picked light's icon is in the middle: the square if it has landed, else its sent circle
     const ev = events.find(e => evKey(e) === row.dataset.key);
-    if (ev) centreProjectionOn(lightLonLat(ev, ev.downloadedAt ? 'received' : 'sent'));
+    if (ev) turnDockedTo(lightLonLat(ev, ev.downloadedAt ? 'received' : 'sent'));
   }
   wake(); // redraw the map so its route and icons light up
 });
@@ -5221,7 +5539,7 @@ function mockNextPhoto() {
   if (mockPhotos) {
     if (!mockDeck.length) { mockDeck = mockPhotos.slice(); for (let i = mockDeck.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [mockDeck[i], mockDeck[j]] = [mockDeck[j], mockDeck[i]]; } }
     const p = mockDeck.pop();
-    return { imageId: p.itemId, imageUrl: p.imageUrl, credit: p.credit || null };
+    return { imageId: p.itemId, imageUrl: p.imageUrl, credit: p.credit || null, look: p.settings || p.look || null };
   }
   const imageId = 'img-' + (++mockImageSeq);
   return { imageId, imageUrl: mockPhoto(mockImageSeq), credit: null };
@@ -5236,6 +5554,7 @@ function mockNextPhoto() {
 // Needs the page served over http (GitHub Pages, a local server): opened as a file, the frame
 // can't be reached, and the worker's curated set / painted photos stand in. ?nolive turns it off.
 // ============================================================
+const EDITOR_URL = 'index.html'; // the editor, next to this page
 const LIVE_CURATION = !new URLSearchParams(location.search).has('nolive');
 const LIVE_READY = 2; // photos kept ready ahead of the next send
 const COMMONS_CATEGORIES = [['Featured_pictures_of_landscapes', 4], ['Featured_pictures_of_architecture', 1.5], ['Featured_pictures_of_people', 1.2],
@@ -5302,7 +5621,7 @@ function freshEditor() { // (re)loads the invisible editor frame and resolves on
       };
       check();
     };
-    liveFrame.src = 'index.html?curator=1&n=' + Date.now();
+    liveFrame.src = EDITOR_URL + '?curator=1&n=' + Date.now();
   });
 }
 async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a time, never in the background
@@ -5312,7 +5631,8 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     while (livePhotos.length < LIVE_READY && !document.hidden && mockRate().label !== 'off') {
       const pic = await randomCommonsPhoto();
       const ed = await freshEditor();
-      const { blob, look } = await ed.curatorRender(pic.blob);
+      const { blob, look: picked, settings } = await ed.curatorRender(pic.blob);
+      const look = settings || picked; // the editor's own readout (same shape real sends carry), else the raw pick
       const url = URL.createObjectURL(blob); liveUrls.add(url);
       livePhotos.push({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, credit: pic.credit, look });
       liveFails = 0;
@@ -5326,7 +5646,7 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
 function takeLivePhoto() {
   const p = livePhotos.shift();
   fillLivePhotos();
-  return p ? { imageId: p.imageId, imageUrl: p.imageUrl, credit: p.credit } : null;
+  return p ? { imageId: p.imageId, imageUrl: p.imageUrl, credit: p.credit, look: p.look || null } : null;
 }
 const liveWaiting = () => !liveBroken && !livePhotos.length && liveFilling; // a fresh photo is on its way
 function releaseLiveUrls() { // photos whose lights have all gone are let go
@@ -5348,7 +5668,7 @@ function mockSend(ageMs, inFlightFor) { // ageMs = how long ago it was sent; inF
   const out = [];
   for (let k = 0; k < n; k++) {
     const ev = {
-      id: ++mockSeq, senderId: sender.id, imageId: sender.lastImage.imageId, imageUrl: sender.lastImage.imageUrl, credit: sender.lastImage.credit,
+      id: ++mockSeq, senderId: sender.id, imageId: sender.lastImage.imageId, imageUrl: sender.lastImage.imageUrl, credit: sender.lastImage.credit, look: sender.lastImage.look || null,
       sentGeo: mockGeo(sender.home), sentAt: now - ageMs, downloadGeo: null, downloadedAt: null, deliveryMs: null,
       _from: sender.home, _dueAt: inFlightFor == null ? 0 : now + inFlightFor * (1 + 0.6 * k), // recipients open it at different times
     };
@@ -5503,7 +5823,8 @@ const nudge = () => { drawSoon = true; if (typeof barsKick === 'function') barsK
   .forEach(t => document.addEventListener(t, wake, { capture: true, passive: true }));
 function isIdle(now) {
   return docked && !in3D && !transitioning && !twist && !swipe
-    && !projAnim
+    && !projAnim && !gammaAnim
+    && !(moonIntroT0 && (moonIntroActive() || glowIntroActive())) // keep drawing smoothly while the moon and sun settle in
     && Math.abs(spinVelocity) <= 0.01
     && now - lastActivity > IDLE_AFTER_MS;
 }
@@ -5516,6 +5837,7 @@ function tick() {
   const steps = lastTickAt ? Math.min(4, (now - lastTickAt) / 16.667) : 1;
   lastTickAt = now;
   stepProjAnim(now);
+  stepGammaAnim(now);
   if (!twist && !swipe && Math.abs(spinVelocity) > 0.01) {
     rotationGamma += spinVelocity * steps;
     spinVelocity *= Math.pow(0.976, steps); // friction, decay rate reduced 2.5x from before — spins longer before settling
@@ -5562,7 +5884,18 @@ document.addEventListener('visibilitychange', () => {
   await poll();
   setInterval(poll, POLL_MS);
   tick();
+  liftLoadVeil();
 })();
+// lift the ocean veil once the globe has had a couple of frames to draw, plus a short beat
+function liftLoadVeil() {
+  const v = document.getElementById('loadVeil'); if (!v || v.classList.contains('gone')) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+    v.classList.add('gone');
+    setTimeout(() => v.remove(), 900);
+  }, LOAD_VEIL_HOLD_MS)));
+}
+const LOAD_VEIL_HOLD_MS = 350; // how long the blue holds after the globe is ready
+setTimeout(liftLoadVeil, 8000); // never leave it up if loading stalls
 
 // ============================================================
 // TEST SPOTS (dev aid): one tap flies to places with very sharp satellite
@@ -5727,7 +6060,7 @@ function selectLightByKey(key) {
     const opening = tickerOpenKey !== key;
     for (const rr of tickerListEl.children) rr.classList.toggle('open', opening && rr.dataset.key === key);
     tickerOpenKey = opening ? key : null;
-    if (opening) centreProjectionOn(lightLonLat(ev, ev.downloadedAt ? 'received' : 'sent'));
+    if (opening) turnDockedTo(lightLonLat(ev, ev.downloadedAt ? 'received' : 'sent'));
   } else { // like tapping it on the map — and the map glides over to it
     if (selectedKey === key && cardEl.classList.contains('open')) closeCard();
     else { openCard(ev, ev.downloadedAt ? 'received' : 'sent', 0, 0); panMapToLight(lightLonLat(ev, ev.downloadedAt ? 'received' : 'sent')); }

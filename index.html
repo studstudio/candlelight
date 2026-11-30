@@ -1465,6 +1465,44 @@ function currentStack() {
 function frameIsFilled(f) { return !!(f && f[0] && f[0].img); }
 
 function makeDefaultLayerParams() {
+  const t = tryPresetParams(); if (!t) return baseLayerParams();
+  const { sliders, ...params } = t; return Object.assign(baseLayerParams(), params);
+}
+// TRY A LOOK: index.html?try=<settings JSON> (the Gallery card's "try" link) opens the editor with that
+// photo's settings ready: the controls show them straight away and every photo you add starts with them.
+// Accepts the Gallery's settings shape { tone: '80%', filter, dither, invert, sliders: { grain: 12, ... } }
+// and the curator's older one { tone: <step index>, pattern, sliders: { grainSlider: 12, ... } }.
+let tryPresetCache;
+function tryPresetParams() {
+  if (tryPresetCache !== undefined) return tryPresetCache;
+  tryPresetCache = null;
+  if (CURATOR_MODE) return null;
+  try {
+    const raw = new URLSearchParams(location.search).get('try'); if (!raw) return null;
+    const t = JSON.parse(raw); if (!t || typeof t !== 'object') return null;
+    const out = {};
+    if (typeof t.tone === 'number') out.stepIndex = Math.max(0, Math.min(STEPS.length - 1, t.tone | 0));
+    else if (typeof t.tone === 'string') { const i = STEPS.findIndex(st => st.label === t.tone); if (i >= 0) out.stepIndex = i; }
+    const fi = FILTER_STEPS.findIndex(st => st.label === t.filter); if (fi >= 0) out.filterStepIndex = fi;
+    const d = t.dither || t.pattern; if (['floyd', 'atkinson', 'ordered'].includes(d)) out.ditherPattern = d;
+    if (typeof t.invert === 'boolean') out.invert = t.invert;
+    const byKey = {};
+    document.querySelectorAll('#texSection input[type=range]').forEach(el => {
+      if (el.id === 'opacitySlider') return;
+      const lab = el.closest('.moire-row')?.querySelector('.moire-label')?.textContent?.trim();
+      byKey[el.id] = el.id; if (lab) byKey[lab] = el.id;
+    });
+    out.sliders = {};
+    for (const [k, v] of Object.entries(t.sliders || {})) {
+      const id = byKey[k], n = Number(v); if (!id || !Number.isFinite(n)) continue;
+      out.sliders[id] = Math.max(0, Math.min(100, Math.round(n)));
+      out[id.replace(/Slider$/, 'Amount')] = out.sliders[id] / 100;
+    }
+    tryPresetCache = out;
+  } catch (e) { console.warn('try link: settings not readable', e); }
+  return tryPresetCache;
+}
+function baseLayerParams() {
   return {
     stepIndex: DEFAULT_STEP_INDEX,
     ditherPattern: 'floyd',
@@ -6631,6 +6669,21 @@ function senderDeviceId() {
   return id;
 }
 
+// EDITOR SETTINGS sent with each gallery share, so the Gallery card can show exactly how the photo was made:
+//   { tone: '80%', filter: 'red', dither: 'atkinson', invert: false, sliders: { grain: 12, 'dot stipple': 40, ... } }
+// tone is the tone-curve step's label (its contrast), sliders are only the ones moved off their resting value,
+// keyed by the label shown next to them. Small (well under 1 KB) and nothing personal.
+window.currentEditorSettings = () => {
+  const sliders = {};
+  document.querySelectorAll('#texSection input[type=range]').forEach(el => {
+    const rest = +el.defaultValue, v = +el.value;
+    if (!Number.isFinite(v) || v === rest) return;
+    const lab = el.closest('.moire-row')?.querySelector('.moire-label')?.textContent?.trim() || el.id.replace(/Slider$/, '');
+    sliders[lab] = v;
+  });
+  return { tone: STEPS[stepIndex]?.label ?? String(stepIndex), filter: FILTER_STEPS[filterStepIndex]?.label ?? 'standard', dither: ditherPattern, invert: !!invert, sliders };
+};
+
 // send: a tap fills the whole arrow lime at once while the real send runs; once "sent" shows it holds a beat, then fades back.
 (function () {
   let busy = false;
@@ -6763,7 +6816,10 @@ sendBtn.onclick = async () => {
     const blob = await buildChunkedPNG();
     // Gallery toggle on: the worker keeps a public copy and links it to this delivery (one request does both)
     const q = new URLSearchParams({ sender: senderDeviceId() });
-    if (shareToGallery) q.set('share', GALLERY_UPLOAD_TAG);
+    if (shareToGallery) {
+      q.set('share', GALLERY_UPLOAD_TAG);
+      try { q.set('settings', JSON.stringify(window.currentEditorSettings())); } catch (e) { console.warn('editor settings not sent', e); }
+    }
     const res = await fetch(`${WORKER_BASE_URL}/lamp/${target.id}/upload?${q}`, {
       method: 'POST', headers: { 'Content-Type': 'image/png' }, body: blob
     });
@@ -6870,6 +6926,18 @@ wireCollapse(document.getElementById('shaderPanel'), document.getElementById('sh
 wireCollapse(document.getElementById('texSection'), document.getElementById('texHead'), 'tex');
 scratchCanvas.width = targetW; scratchCanvas.height = targetH;
 updateIndicators(); // sync the ring indicators to the default state
+// a "try" link from the Gallery: show its settings on the controls before any photo is added
+(function applyTryPreset() {
+  const t = tryPresetParams(); if (!t) return;
+  if (t.stepIndex != null) stepIndex = t.stepIndex;
+  if (t.filterStepIndex != null) { filterStepIndex = t.filterStepIndex; const name = FILTER_STEPS[filterStepIndex].label; filterButtons.forEach(b => b.classList.toggle('active', b.dataset.filter === name)); }
+  if (t.ditherPattern) { ditherPattern = t.ditherPattern; patternBtn.textContent = PATTERN_LABELS[ditherPattern]; }
+  if (t.invert != null) { invert = t.invert; invertBtn.classList.toggle('active', invert); }
+  for (const [id, v] of Object.entries(t.sliders)) { const el = document.getElementById(id); if (el) { el.value = v; el.oninput && el.oninput(); el.dispatchEvent(new Event('input', { bubbles: true })); } }
+  updateIndicators();
+  document.getElementById('texSection')?.classList.remove('collapsed');
+  flashStatus('look loaded — add a photo to try it');
+})();
 updateLayerTabs(); // empty until a base photo is chosen
 updateToolbarBlank();
 
@@ -7002,7 +7070,7 @@ if (CURATOR_MODE) {
     window.curatorApplyLook(look);
     await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); // let any slider redraw scheduled for the next frame run
     render();
-    return { blob: await buildChunkedPNG(), look };
+    return { blob: await buildChunkedPNG(), look, settings: window.currentEditorSettings() };
   };
 }
 </script>

@@ -7073,6 +7073,45 @@ if (CURATOR_MODE) {
     render();
     return { blob: await buildChunkedPNG(), look, settings: window.currentEditorSettings() };
   };
+  // ---- for the Gallery's photo tab, where a sample photo can be re-edited on the spot ----
+  // the controls there are built from this, so every slider the editor has shows up
+  window.curatorControls = () => ({
+    tones: STEPS.map(st => st.label),
+    filters: FILTER_STEPS.map(st => st.label),
+    patterns: PATTERN_ORDER.slice(),
+    sliders: [...document.querySelectorAll('#texSection input[type=range]')].filter(el => el.id !== 'opacitySlider').map(el => ({
+      id: el.id, label: el.closest('.moire-row')?.querySelector('.moire-label')?.textContent?.trim() || el.id.replace(/Slider$/, ''),
+      min: +el.min || 0, max: +(el.max || 100), step: +(el.step || 1) || 1, rest: +el.defaultValue })),
+  });
+  // load the source photo once
+  window.curatorLoad = async (file) => {
+    const f = file instanceof File ? file : new File([file], 'photo.jpg', { type: file.type || 'image/jpeg' });
+    const dt = new DataTransfer(); dt.items.add(f);
+    fileInput.files = dt.files; fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    const t0 = performance.now();
+    while (!(hasPhoto && liveCanvas._grayCache)) {
+      if (performance.now() - t0 > 15000) throw new Error('the editor never took the photo');
+      await new Promise(r => setTimeout(r, 50));
+    }
+  };
+  // set every control to exactly these settings (anything not listed goes back to rest) and return the picture
+  // settings: { tone: index, filter: label, dither, invert, sliders: { <slider id>: value } }
+  window.curatorSet = async (st) => {
+    for (let i = 0; i < 3 && ditherPattern !== st.dither; i++) patternBtn.click();
+    if (!!invert !== !!st.invert) invertBtn.click();
+    stepIndex = Math.max(0, Math.min(STEPS.length - 1, st.tone | 0));
+    filterStepIndex = Math.max(0, FILTER_STEPS.findIndex(s => s.label === st.filter));
+    filterButtons.forEach(b => b.classList.toggle('active', b.dataset.filter === st.filter));
+    updateIndicators();
+    for (const el of document.querySelectorAll('#texSection input[type=range]')) {
+      if (el.id === 'opacitySlider') continue;
+      const v = st.sliders && st.sliders[el.id] != null ? st.sliders[el.id] : +el.defaultValue;
+      if (+el.value !== +v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }
+    }
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+    render();
+    return await new Promise(r => liveCanvas.toBlob(r, 'image/png'));
+  };
 }
 </script>
 

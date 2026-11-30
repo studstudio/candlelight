@@ -14,18 +14,188 @@
   const q = new URLSearchParams(location.hash.slice(1));
   const src = q.get('photo') || '', title = q.get('title') || 'candlelight photo';
   document.title = title;
-  document.write('<style>#app,#barsHit,#barsScrub{display:none!important}html,body{margin:0;min-height:100%;background:#111}' +
+  document.write('<style>#app,#barsHit,#barsScrub{display:none!important}html,body{margin:0;min-height:100%;height:auto!important;overflow:auto!important;background:#111}' +
+    '#photoView,#photoView *{touch-action:manipulation}#photoView img.pvDrag{touch-action:none;cursor:ns-resize}.pvHint{font-size:9px!important;opacity:.6}' +
     '#photoView{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;box-sizing:border-box}' +
     '#photoView img{width:100%;max-width:1200px;height:auto;display:block;image-rendering:pixelated;image-rendering:crisp-edges;-webkit-touch-callout:default}' +
-    '#photoView p{margin:0;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;color:rgba(240,230,210,.6);text-align:center}</style>');
+    '#photoView p{margin:0;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;color:rgba(240,230,210,.6);text-align:center}' +
+    '#pvLook{width:100%;max-width:420px;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.03em;color:rgba(240,230,210,.6);display:flex;flex-direction:column;align-items:center}' +
+    '#pvLookBtn{background:#1d1610;border:0;border-radius:4px;color:rgba(240,230,210,.7);width:40px;height:20px;display:grid;place-items:center;cursor:pointer;padding:0}' +
+    '#pvLookBtn svg{width:14px;height:14px;transition:transform .2s}#pvLook.open #pvLookBtn svg{transform:rotate(180deg)}' +
+    '#pvPanel{display:none;width:100%;box-sizing:border-box;margin-top:6px;background:#1d1610;border-radius:6px;padding:10px 12px;flex-direction:column;gap:8px}#pvLook.open #pvPanel{display:flex}' +
+    '.pvTop{display:flex;align-items:center;gap:12px;color:#f5eedc}.pvTop i{font-style:normal;color:rgba(240,230,210,.55);margin-right:4px}' +
+    '.pvGrid{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;row-gap:6px}.pvCell{display:flex;align-items:center;gap:6px;min-width:0}' +
+    '.pvL{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pvBar{flex:0 0 26px;height:2px;background:rgba(240,224,190,.18);position:relative}' +
+    '.pvBar i{position:absolute;left:0;top:0;bottom:0;background:#f5eedc}.pvV{color:#f5eedc;min-width:18px;text-align:right}' +
+    '#pvTry{align-self:flex-end;color:#f5eedc;text-underline-offset:3px}' +
+    '.pvNote{color:rgba(240,230,210,.45);font-size:10px}' +
+    '#photoView img.working{opacity:.85;transition:opacity .2s}' +
+    '.pvEdit input[type=range]{-webkit-appearance:none;appearance:none;flex:1 1 auto;min-width:30px;height:18px;margin:0;background:linear-gradient(to right,#f5eedc var(--p,0%),rgba(240,224,190,.18) var(--p,0%)) center/100% 2px no-repeat;touch-action:pan-y;cursor:ew-resize}' +
+    '.pvEdit input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;background:transparent;border:0;box-shadow:none}' +
+    '.pvEdit input[type=range]::-moz-range-thumb{width:18px;height:18px;background:transparent;border:0}' +
+    '.pvTop.pvEdit{gap:10px;flex-wrap:wrap}.pvSym{line-height:0;color:#f5eedc;background:none;border:0;padding:0;cursor:pointer}.pvTone{flex:1 1 80px;min-width:80px}' +
+    '#pvMore{align-self:center;background:none;border:0;color:rgba(240,230,210,.7);width:40px;height:18px;display:grid;place-items:center;cursor:pointer;padding:0}#pvMore svg{width:14px;height:14px;transition:transform .2s}#pvMore.open svg{transform:rotate(180deg)}#pvRest[hidden]{display:none}' +
+    '.pvChip{background:none;border:0;padding:2px 0;font:inherit;color:#f5eedc;cursor:pointer}.pvChip i{font-style:normal;color:rgba(240,230,210,.55);margin-right:4px}' +
+    '.pvGrid .pvCell.pvEdit{gap:6px}.pvGrid .pvCell.pvEdit .pvL{flex:0 0 46%}.pvCell.pvEdit:not(.moved) .pvV{color:rgba(240,230,210,.45)}' +
+    '.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
   document.addEventListener('DOMContentLoaded', () => {
     const v = document.createElement('div'); v.id = 'photoView';
     const im = document.createElement('img'); im.src = src; im.alt = title;
     im.onerror = () => { v.querySelector('p').textContent = 'this photo is no longer available here — reopen it from the gallery'; };
     const cap = document.createElement('p'); cap.textContent = title;
-    v.append(im, cap); document.body.appendChild(v);
+    v.append(im, cap);
+    // the editor settings: read-only to start; if the original picture came along (live samples), they turn
+    // into real controls (see PHOTO EDIT below) and the photo can be re-made right here
+    let look = null; try { look = JSON.parse(q.get('look') || 'null'); } catch (e) {}
+    const srcUrl = q.get('src');
+    if (look && typeof look === 'object') {
+      const L = document.createElement('div'); L.id = 'pvLook'; L.className = 'open';
+      L.innerHTML = '<div id="pvPanel">' + pvReadOnly(look) + '</div>';
+      v.append(L);
+      if (srcUrl) pvStartEditing(L.querySelector('#pvPanel'), im, look, srcUrl, src);
+    }
+    document.body.appendChild(v);
   });
 })();
+
+// ---- photo tab helpers (only used in the photo view) ----
+const PV_FILTER_COLORS = { red: '#e2584a', green: '#5ec48f', blue: '#5b9fe0' };
+function pvEsc(t) { return String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+function pvSymbol(level, filter) {
+  const lv = Math.max(0, Math.min(3, +level || 0));
+  const pips = [18, 12, 6, 0].map((y, i) => '<rect x="0" y="' + y + '" width="16" height="5" fill="currentColor" opacity="' + (i === 0 ? 1 : 0.15 + Math.max(0, Math.min(1, lv - (i - 1))) * 0.85).toFixed(2) + '"/>').join('');
+  const lh = 23 * Math.min(1, (1 + lv) / 4), col = PV_FILTER_COLORS[filter];
+  return '<svg viewBox="0 0 25 23" width="17" height="16">' + pips + (col ? '<rect x="20" y="' + (23 - lh).toFixed(1) + '" width="5" height="' + lh.toFixed(1) + '" fill="' + col + '"/>' : '') + '</svg>';
+}
+function pvNice(k) { return String(k).replace(/Slider$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(); }
+function pvReadOnly(look) {
+  const { tone, toneLevel, filter, dither, pattern, invert, sliders, ...other } = look;
+  const chip = (k, val) => '<span><i>' + pvEsc(k) + '</i>' + pvEsc(val) + '</span>';
+  let top = Number.isFinite(+toneLevel) ? pvSymbol(toneLevel, filter) : '';
+  if (!top && tone != null) top += chip('tone', tone);
+  if (!top && filter) top += chip('filter', filter);
+  if (dither || pattern) top += chip('dither', dither || pattern);
+  if (invert != null) top += chip('invert', invert ? 'on' : 'off');
+  const cell = (k, val) => '<div class="pvCell"><span class="pvL">' + pvEsc(pvNice(k)) + '</span>' +
+    (typeof val === 'number' && val >= 0 && val <= 100 ? '<span class="pvBar"><i style="width:' + val + '%"></i></span>' : '') + '<span class="pvV">' + pvEsc(typeof val === 'boolean' ? (val ? 'on' : 'off') : val) + '</span></div>';
+  let grid = '';
+  for (const [k, val] of Object.entries(sliders || {})) grid += cell(k, val);
+  for (const [k, val] of Object.entries(other)) if (val != null && typeof val !== 'object') grid += cell(k, val);
+  return (top ? '<div class="pvTop">' + top + '</div>' : '') + (grid ? '<div class="pvGrid">' + grid + '</div>' : '') +
+    '<a id="pvTry" href="index.html?try=' + encodeURIComponent(JSON.stringify(look)) + '" target="_blank" rel="noopener">try</a>';
+}
+// PHOTO EDIT: the editor runs invisibly in a frame here (the same engine the Gallery uses to make its sample
+// photos), with the original picture loaded. The tab draws its own controls — every slider the editor has,
+// plus tone, filter, dither and invert — in the settings panel's style, and each change re-makes the photo.
+// "undo all" puts everything back the way it was when the tab opened.
+async function pvStartEditing(panel, im, look, srcUrl, shownUrl) {
+  let frame;
+  try {
+    const srcBlob = await (await fetch(srcUrl)).blob(); // only works while the gallery tab that made it is still open
+    frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
+    frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:420px;height:900px;border:0;opacity:0;pointer-events:none;';
+    document.body.appendChild(frame);
+    panel.insertAdjacentHTML('afterbegin', '<div class="pvNote">getting the editing tools ready…</div>');
+    const ed = await new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error('timed out')), 20000);
+      frame.onload = () => { const check = (n) => { try { if (frame.contentWindow.curatorSet) { clearTimeout(t); res(frame.contentWindow); return; } } catch (e) { clearTimeout(t); rej(e); return; } if (n > 200) { clearTimeout(t); rej(new Error('not ready')); return; } setTimeout(() => check(n + 1), 50); }; check(0); };
+      frame.src = 'index.html?curator=1&n=' + Date.now();
+    });
+    await ed.curatorLoad(srcBlob);
+    pvBuildControls(panel, im, look, ed, ed.curatorControls(), shownUrl);
+  } catch (e) {
+    console.warn('photo tab: editing not available —', e.message);
+    const n = panel.querySelector('.pvNote'); if (n) n.remove();
+    if (frame) frame.remove();
+  }
+}
+function pvBuildControls(panel, im, look, ed, C, shownUrl) {
+  const N = C.tones.length;
+  const byLabel = {}; for (const sl of C.sliders) { byLabel[sl.label] = sl.id; byLabel[sl.id] = sl.id; }
+  // the look as it arrived → the editor's own terms
+  const toEditor = (lk) => {
+    let tone = C.tones.indexOf(lk.tone);
+    if (tone < 0) tone = Number.isFinite(+lk.toneLevel) ? Math.round(+lk.toneLevel / 3 * (N - 1)) : (Number.isFinite(+lk.tone) ? +lk.tone : 0);
+    const sliders = {};
+    for (const [k, val] of Object.entries(lk.sliders || {})) if (byLabel[k] && Number.isFinite(+val)) sliders[byLabel[k]] = +val;
+    return { tone: Math.max(0, Math.min(N - 1, tone)), filter: C.filters.includes(lk.filter) ? lk.filter : 'standard', dither: C.patterns.includes(lk.dither || lk.pattern) ? (lk.dither || lk.pattern) : 'floyd', invert: !!lk.invert, sliders };
+  };
+  const original = toEditor(look), st = JSON.parse(JSON.stringify(original));
+  const fromEditor = () => { // back to the shape the Gallery / editor's "try" link use
+    const sl = {}; for (const d of C.sliders) { const val = st.sliders[d.id]; if (val != null && val !== d.rest) sl[d.label] = val; }
+    return { tone: C.tones[st.tone], toneLevel: +(st.tone / Math.max(1, N - 1) * 3).toFixed(2), filter: st.filter, dither: st.dither, invert: st.invert, sliders: sl };
+  };
+  const range = (min, max, step, val) => '<input type="range" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '">';
+  // top: the tone + filter symbol (tap it to step through the filters, like tapping the editor's preview),
+  // the tone as a bar to drag, then dither and invert (tap to change)
+  // (tone works like the editor: drag up / down on the photo; tap the photo or the symbol for the next filter)
+  let h = '<div class="pvTop pvEdit"><button type="button" class="pvSym" id="pvSym" aria-label="filter"></button>' +
+          '<button type="button" class="pvChip" id="pvDither"></button><button type="button" class="pvChip" id="pvInvert"></button></div>';
+  // the sliders: the ones this photo used first; the rest folded away under an arrow
+  const used = C.sliders.filter(d => original.sliders[d.id] != null && original.sliders[d.id] !== d.rest), rest = C.sliders.filter(d => !used.includes(d));
+  const cellH = (d) => '<label class="pvCell pvEdit" data-id="' + d.id + '"><span class="pvL">' + pvEsc(d.label) + '</span>' + range(d.min, d.max, d.step, st.sliders[d.id] ?? d.rest) + '<span class="pvV"></span></label>';
+  if (used.length) h += '<div class="pvGrid">' + used.map(cellH).join('') + '</div>';
+  h += '<button type="button" id="pvMore" aria-label="all settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>';
+  h += '<div class="pvGrid" id="pvRest" hidden>' + rest.map(cellH).join('') + '</div>';
+  h += '<div class="pvFoot"><a href="#" id="pvUndo">undo all</a><a id="pvTry" target="_blank" rel="noopener">try</a></div>';
+  panel.innerHTML = h;
+  const sym = panel.querySelector('#pvSym');
+  panel.querySelector('#pvMore').addEventListener('click', () => { const r = panel.querySelector('#pvRest'), open = r.hidden; r.hidden = !open; panel.querySelector('#pvMore').classList.toggle('open', open); });
+  const fill = (el) => el.style.setProperty('--p', ((+el.value - +el.min) / Math.max(1e-9, +el.max - +el.min) * 100).toFixed(1) + '%');
+  const sync = () => { // controls ← state
+    sym.innerHTML = pvSymbol(st.tone / Math.max(1, N - 1) * 3, st.filter);
+    panel.querySelector('#pvDither').innerHTML = '<i>dither</i>' + pvEsc(st.dither);
+    panel.querySelector('#pvInvert').innerHTML = '<i>invert</i>' + (st.invert ? 'on' : 'off');
+    panel.querySelectorAll('.pvGrid .pvCell').forEach(c => {
+      const d = C.sliders.find(x => x.id === c.dataset.id), inp = c.querySelector('input'), val = st.sliders[d.id] ?? d.rest;
+      inp.value = val; fill(inp); c.querySelector('.pvV').textContent = val; c.classList.toggle('moved', val !== d.rest);
+    });
+    panel.querySelector('#pvTry').href = 'index.html?try=' + encodeURIComponent(JSON.stringify(fromEditor()));
+    const changed = JSON.stringify(st) !== JSON.stringify(original);
+    panel.querySelector('#pvUndo').classList.toggle('off', !changed);
+  };
+  // re-make the photo: one at a time, always with the latest settings
+  let busy = false, again = false, lastUrl = null;
+  const remake = async () => {
+    if (busy) { again = true; return; }
+    busy = true; im.classList.add('working');
+    try {
+      const blob = await ed.curatorSet(st);
+      if (JSON.stringify(st) === JSON.stringify(original)) { im.src = shownUrl; } // back where it started: the exact original
+      else { const u = URL.createObjectURL(blob); im.src = u; if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = u; }
+    } catch (e) { console.warn('photo tab: re-make failed —', e.message); }
+    busy = false; im.classList.remove('working');
+    if (again) { again = false; remake(); }
+  };
+  // TONE, as in the editor: drag up on the photo for punchier, down for softer (16 px a step); a tap on it
+  // steps to the next filter, also as in the editor
+  const nextFilter = () => { st.filter = C.filters[(C.filters.indexOf(st.filter) + 1) % C.filters.length]; sync(); remake(); };
+  im.classList.add('pvDrag');
+  let drag = null;
+  im.addEventListener('pointerdown', (e) => { drag = { y: e.clientY, x: e.clientX, tone: st.tone, axis: null, id: e.pointerId }; });
+  im.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dy = e.clientY - drag.y, dx = e.clientX - drag.x;
+    if (!drag.axis && Math.max(Math.abs(dx), Math.abs(dy)) >= 10) { drag.axis = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x'; if (drag.axis === 'y') try { im.setPointerCapture(e.pointerId); } catch (er) {} }
+    if (drag.axis !== 'y') return;
+    const t = Math.max(0, Math.min(N - 1, drag.tone + Math.round(-dy / 16)));
+    if (t !== st.tone) { st.tone = t; sync(); remake(); }
+  });
+  const endDrag = (e) => { if (!drag) return; const wasTap = !drag.axis && e.type === 'pointerup'; drag = null; if (wasTap) nextFilter(); };
+  im.addEventListener('pointerup', endDrag); im.addEventListener('pointercancel', () => { drag = null; });
+
+  sym.addEventListener('click', nextFilter);
+  panel.querySelector('#pvDither').addEventListener('click', () => { st.dither = C.patterns[(C.patterns.indexOf(st.dither) + 1) % C.patterns.length]; sync(); remake(); });
+  panel.querySelector('#pvInvert').addEventListener('click', () => { st.invert = !st.invert; sync(); remake(); });
+  panel.querySelectorAll('.pvGrid .pvCell').forEach(c => { const inp = c.querySelector('input'); inp.addEventListener('input', () => { st.sliders[c.dataset.id] = +inp.value; sync(); remake(); }); });
+  panel.querySelector('#pvUndo').addEventListener('click', (e) => {
+    e.preventDefault();
+    Object.assign(st, JSON.parse(JSON.stringify(original))); st.sliders = JSON.parse(JSON.stringify(original.sliders));
+    sync(); im.src = shownUrl; // snaps straight back to the original photo
+  });
+  sync();
+}
 </script>
 <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.10.0/dist/maplibre-gl.css" rel="stylesheet">
 <style>
@@ -59,6 +229,9 @@
     --sphere-edge: #6b5230;
   }
   * { box-sizing: border-box; touch-action: none; }
+  /* holding a finger down anywhere should never start a text selection, the magnifier loupe, a callout or
+     a drag preview (they got in the way of hold-to-scrub); the card photo opts back in for Save / Share */
+  html, body, body * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
   html, body {
     height: 100%; height: 100dvh; margin: 0; background: var(--bg); color: var(--cream);
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -256,7 +429,9 @@
   /* a photo on the card can be tapped to open it full size in a new tab */
   #ecImgWrap.has-photo { pointer-events: auto; cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
   #ecImgWrap.revealing #ecShow { display: block; }
-  #ecImgWrap.revealing #ecImg { visibility: hidden; }
+  /* the canvas stays up as the final picture, so the real <img> lies invisibly on top of it: press and hold
+     lands on the image itself (the phone's Save / Share menu) instead of on a canvas, which offers nothing */
+  #ecImgWrap.revealing #ecImg { position: absolute; inset: 0; z-index: 3; opacity: 0.001; } /* above the canvas (canvases get z-index 2 page-wide) */
   #ecImg { width: 100%; height: 100%; object-fit: cover; display: none; image-rendering: pixelated;
            -webkit-touch-callout: default; pointer-events: auto; } /* press and hold: the phone's own Save / Share / Open menu */
   /* no panel: each line is its own small dark chip, hugging just its letters */
@@ -281,23 +456,26 @@
   /* who took the photo (curated Commons pictures keep their author + licence) */
   #ecCredit { max-width: var(--card-w, 128px); font-size: 7px; line-height: 1.3; color: var(--cream-dim); text-align: right; background: var(--panel); border-radius: 2px; padding: 1px 4px; box-sizing: border-box; overflow-wrap: anywhere; }
   #ecCredit:empty { display: none; }
+  /* with a source page known, the credit opens it (Wikimedia Commons) in a new tab */
+  #ecCredit.link { pointer-events: auto; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(240,224,190,0.35); text-underline-offset: 1.5px; -webkit-tap-highlight-color: transparent; }
   /* THE EDITOR SETTINGS this photo was made with, when known: a small down-arrow tab centred just under
      the photo; tapping it unfolds a panel below the photo, the photo's width, laid out like the editor's
      sliders (two columns). The arrow flips up while open. */
   #ecImgWrap { order: 1; } #ecThumbs { order: 3; } #ecCredit { order: 4; }
-  #ecLook { order: 2; width: var(--card-w, 128px); display: flex; flex-direction: column; align-items: center; gap: 0; letter-spacing: 0.02em; }
+  #ecLook { order: 2; width: var(--card-w, 128px); display: flex; flex-direction: column; align-items: flex-start; gap: 0; letter-spacing: 0.02em; position: relative; margin-top: -3px; } /* cancels #ecMedia's gap: tab / panel sit flush against the photo */
   #ecLook:empty { display: none; }
-  #ecLookBtn { width: 30px; height: 13px; padding: 0; margin-top: -1px; border: 0; border-radius: 0 0 3px 3px; background: var(--panel); color: var(--cream-dim);
+  #ecLookBtn { width: 26px; height: 13px; padding: 0; margin-top: 0; border: 0; border-radius: 0 0 3px 3px; background: var(--panel); color: var(--cream-dim);
                display: grid; place-items: center; cursor: pointer; pointer-events: auto; position: relative; -webkit-tap-highlight-color: transparent; }
-  #ecLookBtn::before { content: ''; position: absolute; inset: -8px -14px; } /* a bigger tap target than it looks */
+  #ecLookBtn::before { content: ''; position: absolute; inset: -8px -10px -8px -6px; } /* a bigger tap target than it looks */
   #ecLookBtn svg { width: 11px; height: 11px; display: block; transition: transform 0.2s ease; }
-  #ecLook.open #ecLookBtn { color: var(--cream); }
+  /* open: the panel sits flush under the photo, and the arrow (now pointing up) tucks into its top-right corner */
+  #ecLook.open #ecLookBtn { position: absolute; right: 3px; top: 3px; z-index: 1; margin: 0; background: none; color: var(--cream); width: 18px; height: 13px; }
   #ecLook.open #ecLookBtn svg { transform: rotate(180deg); }
-  #ecLookList { width: 100%; box-sizing: border-box; background: var(--panel); border-radius: 3px; font-size: 7px; line-height: 1.35; color: var(--cream-dim);
+  #ecLookList { width: 100%; box-sizing: border-box; background: var(--panel); border-radius: 0 0 3px 3px; font-size: 7px; line-height: 1.35; color: var(--cream-dim);
                 display: none; flex-direction: column; gap: 4px; padding: 5px 6px 4px; pointer-events: auto; }
   #ecLook.open #ecLookList { display: flex; animation: ecLookIn 0.18s ease-out; }
   @keyframes ecLookIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
-  .ecLookTop { display: flex; align-items: center; gap: 8px; }
+  .ecLookTop { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding-right: 18px; min-height: 11px; } /* room on the right for the arrow */
   .ecLookTop .ecLookSym { color: var(--cream); line-height: 0; }
   .ecLookTop .chip { color: var(--cream); }
   .ecLookTop .chip i { font-style: normal; color: var(--cream-dim); margin-right: 3px; }
@@ -307,6 +485,12 @@
   .ecLookGrid .lkBar { flex: 0 0 16px; height: 2px; background: rgba(240,224,190,0.18); position: relative; }
   .ecLookGrid .lkBar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--cream); }
   .ecLookGrid .lkV { flex: 0 0 auto; color: var(--cream); min-width: 12px; text-align: right; }
+  /* text below the photo: everything mirrors upward — tab at the top-right corner pointing up, panel above the photo */
+  #ecLook.above { flex-direction: column-reverse; align-items: flex-end; margin-top: 0; margin-bottom: -3px; }
+  #ecLook.above #ecLookBtn { border-radius: 3px 3px 0 0; }
+  #ecLook.above #ecLookBtn svg { transform: rotate(180deg); }
+  #ecLook.above.open #ecLookBtn svg { transform: none; }
+  #ecLook.above #ecLookList { border-radius: 3px 3px 0 0; }
   #ecLookTry { align-self: flex-end; margin-top: 1px; padding: 2px 0 1px 12px; color: var(--cream); text-decoration: underline; text-underline-offset: 2px; font-size: 8px; -webkit-tap-highlight-color: transparent; }
   #ecThumbs img { display: block; width: 22px; height: 16.5px; object-fit: cover; image-rendering: pixelated; opacity: 0.7; }
   #ecThumbs img.portrait { width: 16.5px; height: 22px; }
@@ -412,8 +596,7 @@
      past the map's edge: up over the ticker's faded tail for the reach bar, down into the dashboard for the timeline */
   #barsHit { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 20; touch-action: none; cursor: ew-resize; }
   /* hold-to-scrub close-up of the timeline, floating just above the bars */
-  #barsScrub { position: fixed; z-index: 21; pointer-events: none; opacity: 0; transform: translateY(6px) scale(0.98); transform-origin: 50% 100%;
-               transition: opacity 0.16s ease, transform 0.16s ease; box-shadow: 0 6px 18px rgba(0,0,0,0.25); border-radius: 8px; }
+  #barsScrub { position: fixed; z-index: 21; pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity 0.16s ease, transform 0.16s ease; }
   #barsScrub.open { opacity: 1; transform: none; }
   /* hide-toggles button: tucks every control button away (tap again to bring them back) */
   #togglesBtn { position: absolute; right: 12px; bottom: 36px; z-index: 6; width: 26px; height: 26px; padding: 0;
@@ -1601,66 +1784,38 @@ function drawEvents(lw, pr) {
     }
     return x1 >= -VM && x0 <= VW + VM && y1 >= -VM && y0 <= VH + VM;
   };
-  // CROWDING (open flat map): icons shrink as their nearest neighbour gets close — down to
-  // two-thirds of their normal size. Any that would still overlap are nudged apart just enough to
-  // sit side by side, packed around where they really are. The nudge is measured on screen,
-  // so as you zoom in and they truly spread out, it shrinks away and every icon settles
-  // onto its real spot. (Routes keep their true ends; the small offset is accepted.)
-  const iconScale = new Map(), iconOff = new Map();
+  // CROWDING (open flat map): nothing is ever moved off its real spot. Instead, where icons crowd
+  // together on screen, each one smoothly turns into a small crisp point with no glow — like a city's
+  // lights seen from orbit — and as you zoom in and they spread apart they grow back into full circles
+  // and squares. How "pointed" an icon is (0 = full icon, 1 = point) comes from the distance to its
+  // nearest neighbour on screen, eased over a short moment so nothing flickers as icons come and go.
+  const iconPt = new Map(), iconOff = new Map(); // iconOff stays empty now (kept for taps / routes)
   if (!dk) {
-    const k = transform.k, D = ICON_FOOTPRINT_PX, minS = ICON_MIN_SCALE, gap = D * minS;
+    const k = transform.k, cell = CROWD_FULL_PX, ck = (cx, cy) => cx + ',' + cy;
     const items = []; const seenG = new Set();
     for (const { ev, from, to, key } of pts) {
       const g = groupKeyOf(ev);
       if (from && !seenG.has(g)) { seenG.add(g); const p = projection(from); if (p) items.push({ id: 's|' + g, x: p[0] * k, y: p[1] * k }); }
       if (to && !(drawn.get(key) < 1)) { const p = projection(to); if (p) items.push({ id: 'r|' + key, x: p[0] * k, y: p[1] * k }); }
     }
-    const cell = D, ck = (cx, cy) => cx + ',' + cy;
-    const buildGrid = (xs) => { const g = new Map(); xs.forEach((it, i) => { const c = ck(Math.floor(it.px / cell), Math.floor(it.py / cell)); (g.get(c) || g.set(c, []).get(c)).push(i); }); return g; };
-    for (const it of items) { it.px = it.x; it.py = it.y; }
-    // size from the nearest neighbour (true positions)
-    let grid = buildGrid(items);
+    const grid = new Map();
+    items.forEach((it, i) => { const c = ck(Math.floor(it.x / cell), Math.floor(it.y / cell)); (grid.get(c) || grid.set(c, []).get(c)).push(i); });
+    const tNow = performance.now(), dt = Math.min(100, tNow - (iconOffT || tNow)); iconOffT = tNow;
+    const a = dt > 0 ? 1 - Math.exp(-dt / CROWD_EASE_MS) : 1, seen = new Set();
     items.forEach((it, i) => {
       let nn = Infinity; const cx = Math.floor(it.x / cell), cy = Math.floor(it.y / cell);
       for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of grid.get(ck(cx + dx, cy + dy)) || []) if (j !== i) nn = Math.min(nn, Math.hypot(items[j].x - it.x, items[j].y - it.y));
-      iconScale.set(it.id, Math.max(minS, Math.min(1, nn / D)));
+      const u = Math.max(0, Math.min(1, (CROWD_FULL_PX - nn) / (CROWD_FULL_PX - CROWD_POINT_PX)));
+      const target = u * u * (3 - 2 * u), prev = iconOffSmooth.get(it.id);
+      const cur = prev == null ? target : prev + (target - prev) * a;
+      seen.add(it.id); iconOffSmooth.set(it.id, cur); if (cur > 0.002) iconPt.set(it.id, cur);
     });
-    // nudge apart whatever still overlaps at the smallest size (a few relaxation passes)
-    const hash = (str) => { let h = 2166136261; for (let q = 0; q < str.length; q++) { h ^= str.charCodeAt(q); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
-    for (let pass = 0; pass < 12; pass++) { // enough passes to settle, so the answer is steadier frame to frame
-      grid = buildGrid(items); let moved = false;
-      items.forEach((it, i) => {
-        const cx = Math.floor(it.px / cell), cy = Math.floor(it.py / cell);
-        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of grid.get(ck(cx + dx, cy + dy)) || []) {
-          if (j <= i) continue;
-          const o = items[j]; let vx = o.px - it.px, vy = o.py - it.py, d = Math.hypot(vx, vy);
-          if (d >= gap) continue;
-          if (d < 1e-3) { const a = hash(it.id + o.id) * Math.PI * 2; vx = Math.cos(a); vy = Math.sin(a); d = 1; } else { vx /= d; vy /= d; }
-          const push = (gap - (d < 1e-3 ? 0 : d)) / 2;
-          it.px -= vx * push; it.py -= vy * push; o.px += vx * push; o.py += vy * push; moved = true;
-        }
-      });
-      if (!moved) break;
-    }
-    // The relaxation is worked out afresh every frame, and with several icons pushing on each other it
-    // can land a pixel or two differently from one frame to the next as the zoom changes, which reads
-    // as icons twitching back and forth. So the nudges shown glide toward the worked-out ones
-    // (about a 0.15 s lag) instead of jumping: still settles exactly, just without the shake.
-    const tNow = performance.now(), dt = Math.min(100, tNow - (iconOffT || tNow)); iconOffT = tNow;
-    const a = dt > 0 ? 1 - Math.exp(-dt / ICON_NUDGE_TAU_MS) : 1;
-    const seen = new Set();
-    for (const it of items) {
-      seen.add(it.id);
-      const tx = it.px - it.x, ty = it.py - it.y, prev = iconOffSmooth.get(it.id);
-      const cur = prev ? [prev[0] + (tx - prev[0]) * a, prev[1] + (ty - prev[1]) * a] : [tx, ty];
-      if (Math.abs(cur[0]) < 0.05 && Math.abs(cur[1]) < 0.05 && !tx && !ty) { iconOffSmooth.delete(it.id); continue; }
-      iconOffSmooth.set(it.id, cur); iconOff.set(it.id, cur);
-    }
     for (const id of iconOffSmooth.keys()) if (!seen.has(id)) iconOffSmooth.delete(id);
   } else { iconOffSmooth.clear(); iconOffT = 0; }
-  lightIconOffsets = iconOff; // for taps
-  const offP = (id, p) => { const o = iconOff.get(id); return o ? [p[0] + o[0] / transform.k, p[1] + o[1] / transform.k] : p; };
-  const sc = (id) => iconScale.get(id) || 1;
+  lightIconOffsets = iconOff; // for taps (no nudges any more)
+  const offP = (id, p) => p;
+  const ptOf = (id) => iconPt.get(id) || 0;
+  const sc = () => 1;
   // ROUTES MEET THE ICONS: when crowded icons are nudged aside, their routes are bent to match. The
   // route is traced along its great circle, and the sender's nudge is blended into the receiver's
   // along the way, so each end sits exactly on its (moved) icon and the line stays smooth between.
@@ -1698,10 +1853,11 @@ function drawEvents(lw, pr) {
     }
     // a selected route isn't a separate highlight line: the route itself just turns yellow
     // (same line, same width, same animated style — only the colour changes)
-    const baseA = Math.min(1, (routeStyle === 'plain' ? (dk ? 0.5 : 0.6) : (dk ? 0.20 : 0.26)) + SPIN_GLOW_STRENGTH * 0.3 * pg);
+    const crowd = sel ? 0 : (ptOf('s|' + groupKeyOf(ev)) + ptOf('r|' + key)) / 2; // ends in a crowded patch: quieter line
+    const baseA = Math.min(1, (routeStyle === 'plain' ? (dk ? 0.5 : 0.6) : (dk ? 0.20 : 0.26)) + SPIN_GLOW_STRENGTH * 0.3 * pg) * (1 - 0.5 * crowd);
     // the selected line is drawn fully opaque: see-through yellow over the blue ocean mixes into green
     ctx.strokeStyle = sel ? 'rgb(255,221,0)' : spinLineColour(pg, baseA);
-    ctx.lineWidth = lw(routeStyle === 'plain' ? (dk ? 0.6 : 0.9) : (dk ? 0.5 : 0.7)); ctx.stroke();
+    ctx.lineWidth = lw(routeStyle === 'plain' ? (dk ? 0.6 : 0.9) : (dk ? 0.5 : 0.7)) * (1 - 0.3 * crowd); ctx.stroke();
     if (prog < 1) continue; // just the line while it draws; the animated route style starts once it's complete
     const fn = ROUTE_STYLES[routeStyle];
     if (!fn) continue;
@@ -1710,7 +1866,7 @@ function drawEvents(lw, pr) {
     {
       const secs = deliverySecs(ev), x = deliveryX(secs);
       routeTrace = trace; // the animated style follows the same (possibly bent) line
-      fn({ seed: routeSeed(key), T: T * ROUTE_TIME, Tr: T, gidx: Number.isFinite(+ev.id) ? +ev.id : routeSeed(key) * 1000, ageMs: ev.downloadedAt ? now - toMs(ev.downloadedAt) : null, dk, kz, mapPx, rgba: sel ? rgbaSel : rgba, A_MAIN, lw, pr, lightFill, from, to, secs, x, GLOW, tempo: 1.9 - 1.5 * x });
+      fn({ seed: routeSeed(key), T: T * ROUTE_TIME, Tr: T, gidx: Number.isFinite(+ev.id) ? +ev.id : routeSeed(key) * 1000, ageMs: ev.downloadedAt ? now - toMs(ev.downloadedAt) : null, dk, kz, mapPx, rgba: sel ? rgbaSel : (crowd > 0.01 ? Object.assign((a) => rgba(a * (1 - 0.5 * crowd)), { glow: rgba(0.7 * (1 - crowd)) }) : rgba), A_MAIN, lw, pr, lightFill, from, to, secs, x, GLOW, tempo: 1.9 - 1.5 * x });
       routeTrace = null;
     }
   }
@@ -1732,7 +1888,8 @@ function drawEvents(lw, pr) {
       drawnCircle.add(g);
       const p0 = projection(from), p = p0 && offP('s|' + g, p0); // nudged aside if crowded
       const sel = g === selCircle;
-      const ks = sc('s|' + g), R_DOT = R_DOT0 * ks; // shrunk when crowded
+      const ks = 1, fp = sel ? 0 : ptOf('s|' + g); // fp: 0 = full icon … 1 = crowded point (a picked one stays full)
+      const R_DOT = R_DOT0 + (POINT_PX / 2 - R_DOT0) * fp;
       if (p) {
         const flying = groupInFlight.has(g);
         // in flight: its yellow highlight ring (when picked) breathes gently, a touch wider and brighter, then back
@@ -1740,21 +1897,22 @@ function drawEvents(lw, pr) {
         if (flying) { // in flight: slow expanding ring
           const ph = (now / 1800 + (p[0] * 0.013)) % 1;
           ctx.beginPath(); ctx.arc(p[0], p[1], pr(R_DOT + (dk ? 5 : 10) * ph), 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},${0.5 * (1 - ph)})`; ctx.lineWidth = lw(dk ? 0.9 : 1.4); ctx.stroke();
+          ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},${0.5 * (1 - ph) * (1 - fp)})`; ctx.lineWidth = lw(dk ? 0.9 : 1.4); ctx.stroke();
         }
         if (sel) {
           ctx.beginPath(); ctx.arc(p[0], p[1], pr((dk ? 4.6 : 8.5) * ks * (1 + 0.1 * br)), 0, Math.PI * 2);
           ctx.strokeStyle = flying ? `rgba(255,221,0,${0.5 + 0.45 * br})` : SELECTED_ROUTE_COLOR; ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.stroke();
         }
         ctx.beginPath(); ctx.arc(p[0], p[1], pr(R_DOT), 0, Math.PI * 2);
-        ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW;
-        ctx.fillStyle = lightFill(p[0], p[1], pr(R_DOT)); ctx.fill(); ctx.shadowBlur = 0;
+        ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * (1 - fp); // points have no glow
+        ctx.fillStyle = fp > 0.6 ? 'rgba(181,251,0,0.95)' : lightFill(p[0], p[1], pr(R_DOT)); ctx.fill(); ctx.shadowBlur = 0; // a point stays a lime circle
       }
     }
     if (to && !(drawn.get(key) < 1)) { // the received square shows once the route has reached it
       const p0 = projection(to), p = p0 && offP('r|' + key, p0); // nudged aside if crowded
       const ia = receivedInProgress(key); // just landed: grows in rather than snapping on
-      const ks = sc('r|' + key) * (ia < 1 ? RECEIVED_IN_EASE(ia) : 1); // shrunk when crowded
+      const fp = sel ? 0 : ptOf('r|' + key); // 0 = full icon … 1 = crowded point
+      const ks = (1 + (POINT_PX / SQ - 1) * fp) * (ia < 1 ? RECEIVED_IN_EASE(ia) : 1); // shrinks to a point when crowded
       if (p && ia < 1) { // a faint ripple spreading off the spot as it lands
         const rr = pr(SQ * sc('r|' + key) * (0.8 + 1.8 * d3.easeCubicOut(ia)));
         ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, Math.PI * 2);
@@ -1765,30 +1923,38 @@ function drawEvents(lw, pr) {
         const side = pr(SQ * ks);
         if (isSelfSend(ev)) { // self-send: a filled sage circle with a lime edge
           if (sel) { ctx.beginPath(); ctx.arc(p[0], p[1], pr(dk ? 4.6 : 8.5), 0, Math.PI * 2); ctx.strokeStyle = SELECTED_ROUTE_COLOR; ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.stroke(); }
-          const rr = side / 2, ow = lw(dk ? 0.9 : 1.3);
-          ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, Math.PI * 2); ctx.fillStyle = 'rgba(182,197,155,0.95)'; ctx.fill();
-          ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * 0.7;
-          ctx.beginPath(); ctx.arc(p[0], p[1], rr - ow / 2, 0, Math.PI * 2); ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; ctx.lineWidth = ow; ctx.stroke(); ctx.shadowBlur = 0;
+          const rr = side / 2, ow = lw((dk ? 0.9 : 1.3) + (0.6 - (dk ? 0.9 : 1.3)) * fp);
+          ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, Math.PI * 2); ctx.fillStyle = pointFill(fp); ctx.fill();
+          if (ow > lw(0.1)) {
+            ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * 0.7 * (1 - fp);
+            ctx.beginPath(); ctx.arc(p[0], p[1], rr - ow / 2, 0, Math.PI * 2); ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; ctx.lineWidth = ow; ctx.stroke(); ctx.shadowBlur = 0;
+          }
           ctx.globalAlpha = 1; continue;
         }
         if (sel) { const o = pr((dk ? 9 : 12.5) * ks); ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.strokeStyle = SELECTED_ROUTE_COLOR; ctx.strokeRect(p[0] - o / 2, p[1] - o / 2, o, o); }
         // matte sage-olive square (color sampled from the reference swatch) with a lime outline
-        ctx.fillStyle = 'rgba(182,197,155,0.95)'; ctx.fillRect(p[0] - side / 2, p[1] - side / 2, side, side);
-        const ow = lw((dk ? 0.9 : 1.3) * Math.max(0.6, ks)); // outline drawn inset so the square keeps its overall size
-        ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * 0.7;
-        ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; ctx.lineWidth = ow;
-        ctx.strokeRect(p[0] - side / 2 + ow / 2, p[1] - side / 2 + ow / 2, side - ow, side - ow); ctx.shadowBlur = 0;
+        ctx.fillStyle = pointFill(fp); ctx.fillRect(p[0] - side / 2, p[1] - side / 2, side, side);
+        const ow = lw((dk ? 0.9 : 1.3) + (0.6 - (dk ? 0.9 : 1.3)) * fp); // outline drawn inset so the square keeps its overall size; a hairline on a point
+        if (ow > lw(0.1)) {
+          ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * 0.7 * (1 - fp);
+          ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; ctx.lineWidth = ow;
+          ctx.strokeRect(p[0] - side / 2 + ow / 2, p[1] - side / 2 + ow / 2, side - ow, side - ow); ctx.shadowBlur = 0;
+        }
       }
       ctx.globalAlpha = 1;
     }
   }
   if (events.length) routeBornSeeded = true; // from here on, newly seen routes draw out
 }
-const ICON_FOOTPRINT_PX = 11; // an icon's normal footprint on screen (px): neighbours closer than this make it shrink
-const ICON_MIN_SCALE = 0.8;  // icons shrink no smaller than this; closer than that, they're nudged apart
 let lightIconOffsets = new Map(); // crowded icons' on-screen nudges (px, before the map's spin), for taps
-const ICON_NUDGE_TAU_MS = 150; // how quickly a shown nudge follows the worked-out one (smooths out frame-to-frame twitch)
-const iconOffSmooth = new Map(); let iconOffT = 0;
+// a received square stays a sage square all the way down to a point (just solid, so it still reads small);
+// its lime edge thins to a hairline rather than vanishing, so it keeps its look
+const pointFill = (f) => `rgba(182,197,155,${0.95 + 0.05 * f})`;
+const CROWD_FULL_PX = 16;   // nearest neighbour at least this far away on screen: full icon
+const CROWD_POINT_PX = 6;   // this close or closer: a small crisp point
+const CROWD_EASE_MS = 220;  // how quickly an icon eases between the two
+const POINT_PX = 3;         // a point's size on screen (px): sent = lime circle, received = sage square
+const iconOffSmooth = new Map(); let iconOffT = 0; // per icon: how pointed it is, eased
 
 // ---- pan / pinch-zoom, plus two-finger twist-to-spin read from the same
 // gesture — d3.zoom suppresses propagation of the raw touch events it
@@ -5091,7 +5257,11 @@ function renderCard() {
     img.onerror = () => { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = 'image unavailable'; imgWrap.classList.remove('has-photo'); };
     imgWrap.classList.add('has-photo');
   } else { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = /^pending-/.test(ev.imageId || '') ? 'developing…' : 'no image'; img.dataset.src = ''; imgWrap.classList.remove('has-photo'); }
-  document.getElementById('ecCredit').textContent = url && ev.credit ? 'photo: ' + ev.credit : '';
+  const credEl = document.getElementById('ecCredit');
+  credEl.textContent = url && ev.credit ? 'photo: ' + ev.credit : '';
+  const src = url && (ev.source || ev.sourceUrl || ev.creditUrl); // the picture's page on Wikimedia Commons, when known
+  if (src && /^https:\/\//.test(src)) credEl.dataset.href = src; else delete credEl.dataset.href;
+  credEl.classList.toggle('link', !!credEl.dataset.href);
   renderLook(url ? evLook(ev) : null);
   document.getElementById('ecFrom').textContent = placeName(ev.sentGeo);
   const grouped = !!selectedGroup;
@@ -5144,6 +5314,7 @@ function nearestRouteT(ev, x, y) {
 }
 // hang the card off the tapped dot (re-run every frame so it follows pan / zoom / spin)
 let lastCardPos = '';
+let nextCardPlacement = null; // { side, imgAbove } for the next card: worked out for where its light is gliding to
 function positionCard() {
   if (!selectedKey || !cardEl.classList.contains('open') || !cardAnchor) return;
   const ev = events.find(e => evKey(e) === selectedKey); if (!ev) return;
@@ -5158,11 +5329,15 @@ function positionCard() {
   // text if the dot is in the lower half of the map, below it if in the upper half) are chosen once when the
   // card opens and then kept, so nothing jumps around while panning. The TEXT block is what sits level with the dot.
   if (!cardAnchor.side) {
-    cardAnchor.side = (ax + GAP + w <= pr_.width - M || ax - GAP - w < M) ? 'right' : 'left';
-    cardAnchor.imgAbove = ay > pr_.height / 2;
+    const forced = nextCardPlacement; nextCardPlacement = null; // a bar pick: the usual rule, applied at the light's destination (see openCardFramed)
+    cardAnchor.side = forced ? forced.side : (ax + GAP + w <= pr_.width - M || ax - GAP - w < M) ? 'right' : 'left';
+    cardAnchor.imgAbove = forced ? forced.imgAbove : ay > pr_.height / 2;
     cardEl.style.flexDirection = cardAnchor.imgAbove ? 'column' : 'column-reverse';
     document.getElementById('ecMedia').style.flexDirection = cardAnchor.imgAbove ? 'column' : 'column-reverse'; // thumbnails sit between photo and text
-    document.getElementById('ecLook').style.order = cardAnchor.imgAbove ? 2 : 0; // the settings tab + panel always sit just below the photo
+    // the settings tab + panel sit on the photo's far side from the place text: below it (tab bottom-left) when the
+    // text is above the photo, above it (tab top-right, panel opening upward) when the text is below.
+    // order 0 is the photo's outer side either way (#ecMedia runs column or column-reverse)
+    const lookEl = document.getElementById('ecLook'); lookEl.style.order = 0; lookEl.classList.toggle('above', !!cardAnchor.imgAbove);
     document.getElementById('ecBody').style.flexDirection = cardAnchor.imgAbove ? 'column-reverse' : 'column'; // the received box always sits next to the photo
     // photo below the text → left-aligned (an L); photo above the text → right-aligned (a J)
     cardEl.style.alignItems = document.getElementById('ecBody').style.alignItems = document.getElementById('ecMedia').style.alignItems = cardAnchor.imgAbove ? 'flex-end' : 'flex-start';
@@ -5215,12 +5390,20 @@ imgEl.addEventListener('load', fitImgBox); fitImgBox();
 // pixels (image-rendering: pixelated). Opened bare, the browser would smooth the 400x300 dither while
 // fitting it to the screen, and the dots would melt back into what looks like the original photo.
 imgWrap.addEventListener('pointerdown', (e) => { if (imgWrap.classList.contains('has-photo')) e.stopPropagation(); });
+{ // tap the credit: the picture's own page on Wikimedia Commons, in a new tab
+  const credEl = document.getElementById('ecCredit');
+  credEl.addEventListener('pointerdown', (e) => { if (credEl.dataset.href) e.stopPropagation(); });
+  credEl.addEventListener('click', (e) => { if (!credEl.dataset.href) return; e.stopPropagation(); window.open(credEl.dataset.href, '_blank', 'noopener'); });
+}
 imgWrap.addEventListener('click', (e) => {
   if (!imgWrap.classList.contains('has-photo') || e.target.closest('#ecLook')) return;
   e.stopPropagation();
   const url = imgEl.dataset.src || imgEl.src; if (!url) return;
   const ev = events.find(x => evKey(x) === selectedKey);
-  window.open(location.pathname + '#photo=' + encodeURIComponent(url) + '&title=' + encodeURIComponent(photoTitle(ev)), '_blank');
+  const look = ev ? evLook(ev) : null;
+  window.open(location.pathname + '#photo=' + encodeURIComponent(url) + '&title=' + encodeURIComponent(photoTitle(ev)) +
+    (look ? '&look=' + encodeURIComponent(typeof look === 'string' ? look : JSON.stringify(look)) : '') +
+    (ev && ev.origUrl ? '&src=' + encodeURIComponent(ev.origUrl) : ''), '_blank'); // src: the original picture, so the tab can re-edit it
 });
 // a title for the photo's own tab, from what's known about it: "Toronto → Rome · Nov 30, 12:13 AM · photo: <credit>"
 function photoTitle(ev) {
@@ -5658,8 +5841,8 @@ function fillPendingPhotos(usePainted) {
     const ph = pendingPhotos.shift();
     if (!events.some(e => e.imageId === ph.imageId)) continue; // its lights have gone already
     const p = livePhotos.length ? livePhotos.shift() : paintedPhoto();
-    Object.assign(ph, { imageUrl: p.imageUrl, credit: p.credit || null, look: p.look || null, pending: false }); // senders reusing it get it too
-    for (const e of events) if (e.imageId === ph.imageId) { e.imageUrl = ph.imageUrl; e.credit = ph.credit; e.look = ph.look; }
+    Object.assign(ph, { imageUrl: p.imageUrl, origUrl: p.origUrl || null, credit: p.credit || null, source: p.source || null, look: p.look || null, pending: false }); // senders reusing it get it too
+    for (const e of events) if (e.imageId === ph.imageId) { e.imageUrl = ph.imageUrl; e.origUrl = ph.origUrl; e.credit = ph.credit; e.source = ph.source; e.look = ph.look; }
     changed = true;
   }
   if (changed) { events = events.slice(); nudge(); if (cardEl.classList.contains('open')) renderCard(); }
@@ -5718,7 +5901,8 @@ async function randomCommonsPhoto() { // a free-licence picture not used yet in 
     if (COMMONS_BLOCK.test(name)) continue;
     const res = await fetch(ii.thumburl || ii.url); if (!res.ok) continue;
     const artist = (stripTags(m.Artist?.value) || 'unknown').slice(0, 80);
-    return { blob: await res.blob(), credit: `${artist} · ${license} · Wikimedia Commons`.slice(0, 150), title: name };
+    const source = ii.descriptionurl || 'https://commons.wikimedia.org/wiki/' + encodeURIComponent(title.replace(/ /g, '_')); // its page on Commons
+    return { blob: await res.blob(), credit: `${artist} · ${license} · Wikimedia Commons`.slice(0, 150), title: name, source };
   }
   throw new Error('no usable picture after 8 tries');
 }
@@ -5755,7 +5939,8 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       const { blob, look: picked, settings } = await ed.curatorRender(pic.blob);
       const look = settings || picked; // the editor's own readout (same shape real sends carry), else the raw pick
       const url = URL.createObjectURL(blob); liveUrls.add(url);
-      livePhotos.push({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, credit: pic.credit, look });
+      const origUrl = URL.createObjectURL(pic.blob); liveUrls.add(origUrl); // the original picture, kept while its lights are around, so the photo tab can re-edit it
+      livePhotos.push({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, origUrl, credit: pic.credit, source: pic.source, look });
       liveFails = 0;
       fillPendingPhotos(); // lights waiting on a photo get it first
     }
@@ -5768,12 +5953,12 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
 function takeLivePhoto() {
   const p = livePhotos.shift();
   fillLivePhotos();
-  return p ? { imageId: p.imageId, imageUrl: p.imageUrl, credit: p.credit, look: p.look || null } : null;
+  return p ? { imageId: p.imageId, imageUrl: p.imageUrl, origUrl: p.origUrl || null, credit: p.credit, source: p.source || null, look: p.look || null } : null;
 }
 const liveWaiting = () => !liveBroken && !livePhotos.length && liveFilling; // a fresh photo is on its way
 function releaseLiveUrls() { // photos whose lights have all gone are let go
-  const inUse = new Set(events.map(e => e.imageUrl));
-  for (const u of liveUrls) if (!inUse.has(u) && !livePhotos.some(p => p.imageUrl === u)) { URL.revokeObjectURL(u); liveUrls.delete(u); }
+  const inUse = new Set(events.flatMap(e => [e.imageUrl, e.origUrl]));
+  for (const u of liveUrls) if (!inUse.has(u) && !livePhotos.some(p => p.imageUrl === u || p.origUrl === u)) { URL.revokeObjectURL(u); liveUrls.delete(u); }
 }
 // sample senders, each with a home, so the same person sends again and again
 // from the same place (that's what makes sender groups show up). Made once the
@@ -5790,7 +5975,7 @@ function mockSend(ageMs, inFlightFor) { // ageMs = how long ago it was sent; inF
   const out = [];
   for (let k = 0; k < n; k++) {
     const ev = {
-      id: ++mockSeq, senderId: sender.id, imageId: sender.lastImage.imageId, imageUrl: sender.lastImage.imageUrl, credit: sender.lastImage.credit, look: sender.lastImage.look || null,
+      id: ++mockSeq, senderId: sender.id, imageId: sender.lastImage.imageId, imageUrl: sender.lastImage.imageUrl, credit: sender.lastImage.credit, origUrl: sender.lastImage.origUrl || null, source: sender.lastImage.source || null, look: sender.lastImage.look || null,
       sentGeo: mockGeo(sender.home), sentAt: now - ageMs, downloadGeo: null, downloadedAt: null, deliveryMs: null,
       _from: sender.home, _dueAt: inFlightFor == null ? 0 : now + inFlightFor * (1 + 0.6 * k), // recipients open it at different times
     };
@@ -6197,18 +6382,23 @@ const endBarsDrag = (e) => {
   barsKick();
 };
 barsHit.addEventListener('pointerup', endBarsDrag); barsHit.addEventListener('pointercancel', endBarsDrag);
+// no long-press side effects on the bars (selection, magnifier, link previews): the touch is ours
+barsHit.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+barsHit.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ============================================================
-// HOLD TO SCRUB: press and hold anywhere on the bars and a close-up of the timeline opens above them,
-// starting at the send / arrival under your finger. Then slide sideways: every SCRUB_STEP_PX of travel
-// steps to the next one along (right = further back, like the bar), so every send and arrival of the
-// last 24 hours can be reached one by one, however tightly they're packed on the bar. The close-up lays
-// them out evenly, like a picker. The one under the cursor is highlighted everywhere as you go; let go
-// to keep it (the map turns / glides to it then). Near either edge of the screen it keeps stepping on.
+// HOLD TO SCRUB: press and hold anywhere on the bars and a zoomed-in copy of the timeline bar rises just
+// above them: the same faint track, the same ticks and hour marks, SCRUB_ZOOM times closer. It's a
+// shuttle: lean your finger a little to one side of where you pressed and the timeline keeps rolling that
+// way (right = further back, like the bar), faster the further you lean; bring it back to stop, and it
+// settles on the nearest send / arrival. So it never runs out of room, and a smidge of movement keeps it
+// going. The one under the centre is highlighted everywhere as you go; let go to keep it.
 // ============================================================
-const SCRUB_HOLD_MS = 380;  // how long to hold before the close-up opens
-const SCRUB_STEP_PX = 16;  // finger travel per step to the next send / arrival
-const SCRUB_EDGE_PX = 28;   // finger this close to a screen edge: keep rolling that way
+const SCRUB_HOLD_MS = 380;    // how long to hold before it opens
+const SCRUB_ZOOM = 6;         // how much closer than the bar itself
+const SCRUB_DEAD_PX = 5;      // finger within this of where it pressed: stopped
+const SCRUB_SPEED = 1.2;      // rolling speed: zoomed px per second ≈ SCRUB_SPEED × lean^1.3 (10 px lean ≈ 24 px/s, 60 px ≈ 250 px/s)
+const SCRUB_MAX_PX_S = 1600;  // fastest roll (zoomed px per second)
 let barsHoldTimer = 0, barsScrub = null;
 const scrubCv = document.createElement('canvas'); scrubCv.id = 'barsScrub';
 document.body.appendChild(scrubCv);
@@ -6218,93 +6408,78 @@ function scrubGeom() {
   const pxPerMs = (W - X0 - BARS_TICK_PX) / (TIMELINE_H * 3600e3);
   return { r, W, X0, pxPerMs, offL: Math.min(scL.s, scL.max) };
 }
-const scrubMarks = () => [...lineState.entries()].filter(([, st]) => st.alive).map(([mk, st]) => ({ mk, key: mk.slice(0, -2), t: st.t, col: st.col, recv: mk.endsWith('|r') }))
-  .sort((a, b) => b.t - a.t); // newest first, i.e. left to right on the bar
-function openScrub(x, y) {
-  const g = scrubGeom(), nowMs = Date.now();
-  const t = nowMs - Math.max(0, x - g.r.left - g.X0 + g.offL) / g.pxPerMs; // the moment under the finger on the timeline
-  const near = scrubPick(t);
-  barsScrub = { x0: x, anchor: near ? near.mk : null, anchorT: t, x, t, pick: null, edgeV: 0, pos: 0, list: [] };
-  scL.v = 0; scR.v = 0;
-  scrubCv.classList.add('open');
-  moveScrub(x);
-  requestAnimationFrame(scrubFrame);
-}
+const scrubMarks = () => [...lineState.entries()].filter(([, st]) => st.alive).map(([mk, st]) => ({ mk, key: mk.slice(0, -2), t: st.t, col: st.col, recv: mk.endsWith('|r') }));
 function scrubPick(t) {
   let best = null, bd = Infinity;
   for (const m of scrubMarks()) { const d = Math.abs(m.t - t); if (d < bd) { bd = d; best = m; } }
   return best;
 }
-function moveScrub(x) {
-  const sb = barsScrub; if (!sb) return;
+function openScrub(x, y) {
   const g = scrubGeom(), nowMs = Date.now();
-  sb.x = x;
-  const list = scrubMarks(); sb.list = list;
-  if (!list.length) { drawScrub(); return; }
-  let a = list.findIndex(m => m.mk === sb.anchor);
-  if (a < 0) { const n = scrubPick(sb.anchorT); a = n ? list.indexOf(list.find(m => m.mk === n.mk)) : 0; sb.anchor = list[a].mk; }
-  sb.pos = Math.max(0, Math.min(list.length - 1, a + (x - sb.x0) / SCRUB_STEP_PX)); // fractional place along the list
-  if (a + (x - sb.x0) / SCRUB_STEP_PX < 0) sb.x0 = x + a * SCRUB_STEP_PX; // ran off the newest end: don't bank the overshoot
-  if (a + (x - sb.x0) / SCRUB_STEP_PX > list.length - 1) sb.x0 = x - (list.length - 1 - a) * SCRUB_STEP_PX; // or the oldest
-  const m = list[Math.round(sb.pos)];
-  sb.t = m.t;
-  // at an edge: keep stepping
-  sb.edgeV = x < g.r.left + SCRUB_EDGE_PX ? -1 : x > g.r.right - SCRUB_EDGE_PX ? 1 : 0;
+  const t = nowMs - Math.max(0, x - g.r.left - g.X0 + g.offL) / g.pxPerMs; // the moment under the finger on the bar
+  barsScrub = { x0: x, x, t: Math.min(nowMs, Math.max(nowMs - TIMELINE_MAX_H * 3600e3, t)), pick: null, last: performance.now() };
+  scL.v = 0; scR.v = 0;
+  try { window.getSelection().removeAllRanges(); } catch (e) {}
+  scrubCv.classList.add('open');
+  scrubStep(); requestAnimationFrame(scrubFrame);
+}
+function moveScrub(x) { if (barsScrub) barsScrub.x = x; }
+function scrubStep() {
+  const sb = barsScrub; if (!sb) return;
+  const g = scrubGeom(), nowMs = Date.now(), now = performance.now(), dtS = Math.min(0.05, (now - sb.last) / 1000); sb.last = now;
+  const zpx = g.pxPerMs * SCRUB_ZOOM; // zoomed px per ms
+  const lean = sb.x - sb.x0, mag = Math.max(0, Math.abs(lean) - SCRUB_DEAD_PX);
+  if (mag > 0) {
+    const v = Math.min(SCRUB_MAX_PX_S, SCRUB_SPEED * Math.pow(mag, 1.3)); // zoomed px / s: a smidge of lean creeps, a big lean flies
+    sb.t -= Math.sign(lean) * v * dtS / zpx; // lean right → further back
+  } else if (sb.pick) {
+    sb.t += (sb.pick.t - sb.t) * (1 - Math.exp(-dtS / 0.08)); // at rest: settle onto the nearest one
+  }
+  sb.t = Math.min(nowMs, Math.max(nowMs - TIMELINE_MAX_H * 3600e3, sb.t));
+  const m = scrubPick(sb.t);
   if (m && (!sb.pick || sb.pick.mk !== m.mk)) { sb.pick = m; highlightLight(m.key); }
-  // keep the bar itself following, so the picked tick stays on screen
+  // the bar below follows, so the spot stays on screen there too
   const tx = (nowMs - sb.t) * g.pxPerMs, vw = g.W - g.X0;
   if (tx < scL.s + 20 || tx > scL.s + vw - 20) scL.s = clampSc(scL, tx - vw / 2);
-  barsScrolledAt = performance.now(); // keep the hour labels up
+  barsScrolledAt = now; // keeps the bar's hour labels up
   drawScrub(); barsKick();
 }
-function scrubFrame() {
-  const sb = barsScrub; if (!sb) return;
-  if (sb.edgeV) { // rolling on at the edge: shift the anchor so the same finger position means a later / earlier time
-    sb.x0 -= sb.edgeV * 1.6; moveScrub(sb.x); // about six steps a second
-  }
-  requestAnimationFrame(scrubFrame);
-}
+function scrubFrame() { if (!barsScrub) return; scrubStep(); requestAnimationFrame(scrubFrame); }
+// the zoomed strip, drawn exactly like the timeline bar: faint track, ticks (lime sends, sage arrivals),
+// a yellow dot under the highlighted one, hairline hour marks and HH:00 labels underneath
 function drawScrub() {
   const sb = barsScrub; if (!sb) return;
-  const g = scrubGeom(), w = Math.round(g.W - 24), h = 52;
+  const g = scrubGeom(), w = Math.round(g.W), Z = 2.2, barH = BARS_H * Z, tick = BARS_TICK_PX * Z, h = Math.round(barH + 22);
   if (scrubCv.width !== w * dpr || scrubCv.height !== h * dpr) { scrubCv.width = w * dpr; scrubCv.height = h * dpr; scrubCv.style.width = w + 'px'; scrubCv.style.height = h + 'px'; }
-  scrubCv.style.left = (g.r.left + 12) + 'px';
-  scrubCv.style.top = (g.r.top + BARS_PAD - h - 14) + 'px';
+  scrubCv.style.left = g.r.left + 'px';
+  scrubCv.style.top = (g.r.top + BARS_PAD - h - 6) + 'px';
   const c = scrubCtx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
-  const css = getComputedStyle(document.documentElement);
-  c.fillStyle = css.getPropertyValue('--panel').trim() || 'rgba(40,36,30,0.92)';
-  c.beginPath(); c.roundRect ? c.roundRect(0, 0, w, h, 8) : c.rect(0, 0, w, h); c.fill();
-  const cx = w / 2, barY = 30, nowMs = Date.now();
-  // faint track, the sends / arrivals evenly spaced (sliding with the finger), then the cursor
-  c.fillStyle = 'rgba(222,196,140,0.25)'; c.fillRect(8, barY, w - 16, 6);
-  sb.list.forEach((m, j) => {
-    const x = cx + (j - sb.pos) * SCRUB_STEP_PX; if (x < 10 || x > w - 10) return;
-    const picked = sb.pick && sb.pick.mk === m.mk, fade = Math.max(0.25, 1 - Math.abs(x - cx) / (w / 2));
-    c.fillStyle = picked ? 'rgb(255,221,0)' : rgbC(m.col, 0.95 * fade);
-    c.fillRect(x - (picked ? 2 : 1.5), picked ? barY - 5 : barY - 1, picked ? 4 : 3, picked ? 16 : 8);
-  });
-  c.fillStyle = 'rgba(255,221,0,0.55)'; c.fillRect(cx - 0.5, barY - 9, 1, 24); // where the finger is in time
-  // labels: the time under the cursor, and what the picked tick is
-  c.font = '300 9px "SF Mono", Menlo, monospace'; c.textBaseline = 'top';
-  const d = new Date(sb.t), hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
-  c.fillStyle = 'rgba(240,230,210,0.6)'; c.textAlign = 'left'; c.fillText(hh + ':' + mm, 10, 8);
-  if (sb.pick) {
-    const ev = events.find(e => evKey(e) === sb.pick.key);
-    const geo = ev && (sb.pick.recv ? ev.downloadGeo : ev.sentGeo);
-    const where = geo ? (geo.city || geo.country || '') : '';
-    const ago = fmtAgo(nowMs - sb.pick.t);
-    c.fillStyle = 'rgba(245,238,220,0.95)'; c.textAlign = 'right';
-    c.fillText((sb.pick.recv ? 'received' : 'sent') + (where ? ' · ' + where : '') + ' · ' + ago + ' ago', w - 10, 8);
+  const zpx = g.pxPerMs * SCRUB_ZOOM, cx = w / 2, y = 4, nowMs = Date.now();
+  const xOf = (t) => cx + (sb.t - t) * zpx;
+  c.fillStyle = rgbC(FAINT, 0.5); c.fillRect(0, y, w, barH); // the track
+  for (const m of scrubMarks()) {
+    const x = xOf(m.t); if (x < -tick || x > w + tick) continue;
+    c.fillStyle = rgbC(m.col, 1); c.fillRect(x - tick / 2, y, tick, barH);
+    if (sb.pick && sb.pick.mk === m.mk) { c.fillStyle = 'rgba(255,221,0,0.95)'; c.beginPath(); c.arc(x, y + barH + 3.5, 1.8, 0, Math.PI * 2); c.fill(); }
+  }
+  // hour marks: hairline every quarter hour, labels on the hour (zoomed in, the hours are far apart)
+  c.font = '300 7px "SF Mono", Menlo, "Courier New", monospace'; c.textAlign = 'center'; c.textBaseline = 'top';
+  const q = 15 * 60e3, tLeft = sb.t + cx / zpx, tRight = sb.t - (w - cx) / zpx;
+  for (let t = Math.floor(tLeft / q) * q; t >= tRight; t -= q) {
+    if (t > nowMs) continue;
+    const x = Math.round(xOf(t)), d = new Date(t), onHour = d.getMinutes() === 0;
+    c.fillStyle = `rgba(168,137,79,${onHour ? 0.55 : 0.3})`; c.fillRect(x, y + barH, 1 / dpr, onHour ? 3 : 2);
+    if (onHour) { c.fillStyle = 'rgba(168,137,79,1)'; c.fillText(String(d.getHours()).padStart(2, '0') + ':00', x, y + barH + 6); }
   }
 }
 function closeScrub(keep) {
   const sb = barsScrub; barsScrub = null;
   scrubCv.classList.remove('open');
-  if (keep && sb && sb.pick) { // settle on it: the map turns / glides over now
+  if (keep && sb && sb.pick) {
     const ev = events.find(e => evKey(e) === sb.pick.key);
     if (ev) {
       const ll = lightLonLat(ev, ev.downloadedAt ? 'received' : 'sent');
-      if (docked) turnDockedTo(ll); else panMapToLight(ll);
+      if (docked) turnDockedTo(ll); else openCardFramed(ev); // the card re-opens set off to one side, fully on screen
     }
   }
   barsScrolledAt = performance.now();
@@ -6335,8 +6510,8 @@ function tapBars(clientX, clientY) {
   }
   if (best) selectLightByKey(best);
 }
-// open (undocked) map: glide so the light is in the middle, keeping the current zoom
-function panMapToLight(ll) {
+// open (undocked) map: glide so the light is in the middle (or at a given screen spot), keeping the current zoom
+function panMapToLight(ll, sx, sy) {
   if (!ll) return;
   if (in3D && terrainMapInstance) { try { terrainMapInstance.easeTo({ center: ll, duration: 1100 }); } catch (e) {} return; }
   const base = projection(ll); if (!base) return;
@@ -6345,8 +6520,22 @@ function panMapToLight(ll) {
   const rx = dx * Math.cos(rad) - dy * Math.sin(rad) + discCenter.x;
   const ry = dx * Math.sin(rad) + dy * Math.cos(rad) + discCenter.y;
   const rect = canvas.getBoundingClientRect();
-  const target = d3.zoomIdentity.translate(rect.width / 2 - k * rx, rect.height * 0.42 - k * ry).scale(k); // a little above centre, clear of the bars
+  const target = d3.zoomIdentity.translate((sx ?? rect.width / 2) - k * rx, (sy ?? rect.height * 0.42) - k * ry).scale(k); // default: a little above centre, clear of the bars
   d3.select(canvas).interrupt().transition().duration(1100).ease(d3.easeCubicInOut).call(zoomBehavior.transform, target);
+}
+// open a light's card and glide the map to it, setting the light a little off centre — alternately
+// left and right of middle — so its card (which picks its own side as usual) fits fully on screen
+let framedLeft = false;
+function openCardFramed(ev) {
+  const part = ev.downloadedAt ? 'received' : 'sent', ll = lightLonLat(ev, part);
+  if (in3D) { openCard(ev, part, 0, 0); panMapToLight(ll); return; }
+  framedLeft = !framedLeft;
+  const rect = canvas.getBoundingClientRect(), sx = rect.width * (framedLeft ? 0.3 : 0.7), sy = rect.height * 0.42;
+  // the card's usual side rule, applied to where the light is about to be rather than where it is now
+  const w = cardEl.classList.contains('open') ? cardEl.offsetWidth : 220, GAP = 16, M = 8;
+  nextCardPlacement = { side: (sx + GAP + w <= rect.width - M || sx - GAP - w < M) ? 'right' : 'left', imgAbove: sy > rect.height / 2 };
+  openCard(ev, part, 0, 0);
+  panMapToLight(ll, sx, sy);
 }
 function selectLightByKey(key) {
   const ev = events.find(e => evKey(e) === key);
@@ -6358,7 +6547,7 @@ function selectLightByKey(key) {
     if (opening) turnDockedTo(lightLonLat(ev, ev.downloadedAt ? 'received' : 'sent'));
   } else { // like tapping it on the map — and the map glides over to it
     if (selectedKey === key && cardEl.classList.contains('open')) closeCard();
-    else { openCard(ev, ev.downloadedAt ? 'received' : 'sent', 0, 0); panMapToLight(lightLonLat(ev, ev.downloadedAt ? 'received' : 'sent')); }
+    else openCardFramed(ev);
   }
   wake();
 }

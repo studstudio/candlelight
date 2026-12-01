@@ -7096,12 +7096,21 @@ updateIndicators(); // sync the ring indicators to the default state
   updateIndicators();
   document.getElementById('texSection')?.classList.remove('collapsed');
   const cyc = cycleTryTemplate();
+  const sendReady = tryParam('send') != null; // from the photo tab's "send": everything's here, ready to go
+  const photoUrl = tryParam('photo');
+  if (!cyc && photoUrl && /^(blob:|https?:)/.test(photoUrl)) { // a still: its own photo comes along too
+    fetch(photoUrl).then(r => r.blob()).then(b => {
+      const f = new File([b], 'photo.jpg', { type: b.type || 'image/jpeg' }), dt = new DataTransfer(); dt.items.add(f);
+      fileInput.files = dt.files; fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      flashStatus(sendReady ? 'all set — send it as it is, or change anything first' : 'photo and look loaded');
+    }).catch(() => flashStatus('the photo didn\'t come along (is its Gallery tab still open?) — add your own'));
+  }
   if (cyc) { // a tried cycle: straight into cycle mode, boomerang as the cycle had it
     setMode('cycle');
     cycleBoomerang = cyc.boom; if (typeof updateBoomBtn === 'function') updateBoomBtn(0);
     if (cyc.src) { // a video cycle: its own frames come along (while the Gallery that made them is open)
       Promise.all(cyc.src.map(u => fetch(u).then(r => r.blob()).then(loadImageFile).catch(() => null))).then(imgs => {
-        if (imgs.every(Boolean) && !frames.some(frameIsFilled)) { fillTemplateFrames(cyc, imgs); flashStatus('the video\'s ' + imgs.length + ' frames are in'); }
+        if (imgs.every(Boolean) && !frames.some(frameIsFilled)) { fillTemplateFrames(cyc, imgs); flashStatus(sendReady ? 'all ' + imgs.length + ' frames are in — send it as it is, or change anything first' : 'the video\'s ' + imgs.length + ' frames are in'); }
         else flashStatus('cycle loaded — add a photo and it goes on all ' + cyc.perFrame.length + ' frames');
       });
     } else flashStatus('cycle loaded — add a photo and it goes on all ' + cyc.perFrame.length + ' frames');
@@ -7499,7 +7508,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
           if (!cut && motion > 1.5 && motion < 20 && k >= 1) break; // good enough
         }
         tries.sort((a, b) => b.sc - a.sc); const best = tries[0]; times = best.times; score = best;
-        if (best.motion < 0.5) throw new Error('clip barely moves'); // a still shot / screenshot: let the Gallery try another
+        if (best.motion < 0.5) throw Object.assign(new Error('skipped: clip barely moves'), { quality: true }); // a still shot / screenshot: let the Gallery try another (a dull one, not a failure)
       }
       // grab the 10 frames, full size (up to 800 wide), as pictures for the editor
       const fw = Math.min(800, cw), fh = Math.round(fw / ar), fc = document.createElement('canvas'); fc.width = fw; fc.height = fh; const fg = fc.getContext('2d');

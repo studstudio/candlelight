@@ -1251,9 +1251,10 @@ html, body { background-color: #fdd48d; background-image: none; }
 <div class="moire-row"><span class="moire-label">light rays</span><input type="range" id="raysSlider" min="0" max="100" value="0"></div>
 <div class="moire-row"><span class="moire-label">depth fog</span><input type="range" id="fogSlider" min="0" max="100" value="0"></div>
 <div class="moire-row"><span class="moire-label">gloss</span><input type="range" id="glossSlider" min="0" max="100" value="0"></div>
+<div class="moire-row"><span class="moire-label">soften</span><input type="range" id="softenSlider" min="0" max="100" value="0"></div>
 </div>
 </div>
-<div class="reset-row"><button class="link-btn" id="applyAllBtn" type="button" style="display:none;">apply to all</button><div id="resetSlidersBtn" role="button" tabindex="0" style="margin:0 0 0 auto; text-align:right; font-size:10px; opacity:.55; color:var(--neutral-grey); text-decoration:underline; text-underline-offset:3px; cursor:pointer; user-select:none; -webkit-user-select:none;">reset sliders</div></div>
+<div class="reset-row"><div id="randomLookBtn" role="button" tabindex="0" style="margin:0; font-size:10px; opacity:.55; color:var(--neutral-grey); text-decoration:underline; text-underline-offset:3px; cursor:pointer; user-select:none; -webkit-user-select:none;">random</div><div id="autoCycleBtn" role="button" tabindex="0" style="display:none; margin:0 auto 0 14px; font-size:10px; opacity:.55; color:var(--neutral-grey); text-decoration:underline; text-underline-offset:3px; cursor:pointer; user-select:none; -webkit-user-select:none;">auto</div><button class="link-btn" id="applyAllBtn" type="button" style="display:none;">apply to all</button><div id="resetSlidersBtn" role="button" tabindex="0" style="margin:0 0 0 auto; text-align:right; font-size:10px; opacity:.55; color:var(--neutral-grey); text-decoration:underline; text-underline-offset:3px; cursor:pointer; user-select:none; -webkit-user-select:none;">reset sliders</div></div>
 <p class="crop-hint" id="cropHint" style="display:none;">drag box to move · drag corners to reshape · drag preview up/down for shading · tap preview to cycle filter · <span id="activeFontLabel" style="color:var(--ember);white-space:nowrap;">font: Pixelcastle</span></p>
 
 <hr class="divider">
@@ -1487,7 +1488,7 @@ function tryPresetParams() {
     if (typeof t.tone === 'number') out.stepIndex = Math.max(0, Math.min(STEPS.length - 1, t.tone | 0));
     else if (typeof t.tone === 'string') { const i = STEPS.findIndex(st => st.label === t.tone); if (i >= 0) out.stepIndex = i; }
     const fi = FILTER_STEPS.findIndex(st => st.label === t.filter); if (fi >= 0) out.filterStepIndex = fi;
-    const d = t.dither || t.pattern; if (['floyd', 'atkinson', 'ordered'].includes(d)) out.ditherPattern = d;
+    const d = t.dither || t.pattern; if (['floyd', 'atkinson', 'ordered', 'bluenoise'].includes(d)) out.ditherPattern = d;
     if (typeof t.invert === 'boolean') out.invert = t.invert;
     const byKey = {};
     document.querySelectorAll('#texSection input[type=range]').forEach(el => {
@@ -1505,6 +1506,33 @@ function tryPresetParams() {
   } catch (e) { console.warn('try link: settings not readable', e); }
   return tryPresetCache;
 }
+// TRY A CYCLE: index.html?try=<frame 1's settings>&cycle=<{ anim: { <slider label>: [10 values] }, boom }>
+// (the Gallery photo tab's "try" on a cycle) opens the editor in cycle mode with that cycle's motion ready:
+// the first photo added goes on all 10 frames, each frame with its own slider settings (the try settings,
+// with the moving sliders at that frame's values). After that the cycle is an ordinary one.
+let cycleTryCache;
+function cycleTryTemplate() {
+  if (cycleTryCache !== undefined) return cycleTryCache;
+  cycleTryCache = null;
+  if (CURATOR_MODE) return null;
+  try {
+    const raw = new URLSearchParams(location.search).get('cycle'); if (!raw) return null;
+    const c = JSON.parse(raw); if (!c || typeof c.anim !== 'object') return null;
+    const byKey = {};
+    document.querySelectorAll('#texSection input[type=range]').forEach(el => {
+      if (el.id === 'opacitySlider') return;
+      const lab = el.closest('.moire-row')?.querySelector('.moire-label')?.textContent?.trim();
+      byKey[el.id] = el.id; if (lab) byKey[lab] = el.id;
+    });
+    const n = Math.max(1, Math.min(MAX_FRAMES, ...Object.values(c.anim).map(a => (Array.isArray(a) ? a.length : 1))));
+    const perFrame = Array.from({ length: n }, () => ({}));
+    for (const [k, vals] of Object.entries(c.anim)) { const id = byKey[k]; if (!id || !Array.isArray(vals)) continue; vals.slice(0, n).forEach((v, i) => { perFrame[i][id] = Math.max(0, Math.min(100, Math.round(+v || 0))); }); }
+    const src = Array.isArray(c.src) ? c.src.filter(u => typeof u === 'string' && /^(blob:|https?:)/.test(u)).slice(0, MAX_FRAMES) : null;
+    if (src && src.length > 1 && perFrame.length < src.length) while (perFrame.length < src.length) perFrame.push({});
+    cycleTryCache = { perFrame, boom: !!c.boom, src: src && src.length > 1 ? src : null }; // src: each frame's own picture (a video cycle)
+  } catch (e) { console.warn('try link: cycle not readable', e); }
+  return cycleTryCache;
+}
 function baseLayerParams() {
   return {
     stepIndex: DEFAULT_STEP_INDEX,
@@ -1514,7 +1542,7 @@ function baseLayerParams() {
     gridAmount: 0, hatchAmount: 0, scanAmount: 0, grainAmount: 0, chromaAmount: 0, reliefAmount: 0,
     outlineAmount: 0,
     dotStippleAmount: 0,
-    halationAmount: 0, echoAmount: 0, engraveAmount: 0, tiltshiftAmount: 0, wovenAmount: 0, solarizeAmount: 0, kuwaharaAmount: 0, sliceAmount: 0, pixelsortAmount: 0, contourAmount: 0, rimAmount: 0, radialAmount: 0, misregAmount: 0, paperAmount: 0, raysAmount: 0, fogAmount: 0, glossAmount: 0,
+    halationAmount: 0, echoAmount: 0, engraveAmount: 0, tiltshiftAmount: 0, wovenAmount: 0, solarizeAmount: 0, kuwaharaAmount: 0, sliceAmount: 0, pixelsortAmount: 0, contourAmount: 0, rimAmount: 0, radialAmount: 0, misregAmount: 0, paperAmount: 0, raysAmount: 0, fogAmount: 0, glossAmount: 0, softenAmount: 0,
     opacityAmount: 1 // 0..1 — only meaningful for overlay layers (1 and 2); base is always fully opaque
   };
 }
@@ -1596,6 +1624,7 @@ function snapshotActiveLayerState() {
   layer.raysAmount = raysAmount;
   layer.fogAmount = fogAmount;
   layer.glossAmount = glossAmount;
+  layer.softenAmount = softenAmount;
   layer.opacityAmount = opacityAmount;
 }
 
@@ -1641,6 +1670,7 @@ function loadLayerStateToGlobals(idx) {
   raysAmount = layer.raysAmount || 0;
   fogAmount = layer.fogAmount || 0;
   glossAmount = layer.glossAmount || 0;
+  softenAmount = layer.softenAmount || 0;
   opacityAmount = layer.opacityAmount;
 
   applyBoxStyle();
@@ -1673,6 +1703,7 @@ function loadLayerStateToGlobals(idx) {
   document.getElementById('raysSlider').value = Math.round(raysAmount * 100);
   document.getElementById('fogSlider').value = Math.round(fogAmount * 100);
   document.getElementById('glossSlider').value = Math.round(glossAmount * 100);
+  document.getElementById('softenSlider').value = Math.round(softenAmount * 100);
   invertBtn.classList.toggle('active', invert);
   patternBtn.textContent = PATTERN_LABELS[ditherPattern];
   filterButtons.forEach(b => b.classList.toggle('active', b.dataset.filter === FILTER_STEPS[filterStepIndex].label));
@@ -2042,6 +2073,7 @@ function updateFrameFilmstrip() {
     frameFilmstrip.appendChild(add);
   }
   updateBoomBtn(filledFrames.length);
+  if (typeof updateAutoCycleBtn === 'function') updateAutoCycleBtn();
   requestAnimationFrame(placeDupBtn);
 }
 // the duplicate button sits centred under whichever frame is selected
@@ -4734,7 +4766,7 @@ shaderBakeBtn.onclick = () => bakeShaderFrames();
 // ---------- cycle mode: multi-photo import + settings inheritance ----------
 const SETTING_KEYS = ['stepIndex', 'ditherPattern', 'invert', 'filterStepIndex',
   'gridAmount', 'hatchAmount', 'scanAmount', 'grainAmount', 'chromaAmount', 'reliefAmount',
-  'outlineAmount', 'dotStippleAmount', 'halationAmount', 'echoAmount', 'engraveAmount', 'tiltshiftAmount', 'wovenAmount', 'solarizeAmount', 'kuwaharaAmount', 'sliceAmount', 'pixelsortAmount', 'contourAmount', 'rimAmount', 'radialAmount', 'misregAmount', 'paperAmount', 'raysAmount', 'fogAmount', 'glossAmount', 'opacityAmount'];
+  'outlineAmount', 'dotStippleAmount', 'halationAmount', 'echoAmount', 'engraveAmount', 'tiltshiftAmount', 'wovenAmount', 'solarizeAmount', 'kuwaharaAmount', 'sliceAmount', 'pixelsortAmount', 'contourAmount', 'rimAmount', 'radialAmount', 'misregAmount', 'paperAmount', 'raysAmount', 'fogAmount', 'glossAmount', 'softenAmount', 'opacityAmount'];
 function copyLayerSettings(src, dst) { SETTING_KEYS.forEach(k => { dst[k] = src[k]; }); }
 
 // crop-area size, measured even while the section is collapsed to its strip
@@ -4793,8 +4825,36 @@ function inheritOverlays(stack, pos) {
   }
   return stack;
 }
+// a tried cycle's frames: one picture per frame (the same photo ten times, or a video's own frames), each
+// frame with its own slider settings
+function fillTemplateFrames(tpl, imgs) {
+  tpl.used = true;
+  if (photoWrap.classList.contains('collapsed')) setCropCollapsed(false);
+  const { cw, ch } = measureContainer();
+  let first = null;
+  frames = tpl.perFrame.map((over, i) => {
+    const im = imgs[i] || imgs[imgs.length - 1], layer = makeDefaultLayerParams();
+    layer.img = im; layer.naturalW = im.naturalWidth; layer.naturalH = im.naturalHeight;
+    placeLayerImage(layer, cw, ch);
+    if (first) layer.box = mapCropBox(first, layer);
+    else { layer.box = computeFittedBox(computeVisibleBoundsFor(layer.coverScale, layer.coverX0, layer.coverY0, layer.naturalW, layer.naturalH), presetAspect); first = layer; }
+    for (const [id, v] of Object.entries(over)) layer[id.replace(/Slider$/, 'Amount')] = v / 100;
+    return [layer, null, null];
+  });
+  hasPhoto = true; activeFrameIdx = 0; activeLayerIdx = 0;
+  loadLayerStateToGlobals(0); updateLayerTabs(); updateFrameFilmstrip(); render();
+  lastWrapW = photoWrap.clientWidth; updateSendState();
+}
 async function importFramesFromFiles(files) {
   if (animPlaying) stopAnimPreview(true);
+  const tpl = cycleTryTemplate();
+  if (tpl && !tpl.used && !frames.some(frameIsFilled)) { // a tried cycle: this one photo goes on every frame, each with its own settings
+    const im = await loadImageFile(files[0]); if (!im) return;
+    fillTemplateFrames(tpl, tpl.perFrame.map(() => im));
+    flashStatus('your photo is on all ' + frames.length + ' frames');
+    return;
+  }
+
   const filledCount = frames.filter(frameIsFilled).length;
   const capacity = MAX_FRAMES - filledCount;
   if (capacity <= 0) { flashStatus('all ' + MAX_FRAMES + ' frames are full', 'fail'); return; }
@@ -4928,7 +4988,7 @@ function resetActiveSliders() {
   const layer = currentStack()[activeLayerIdx];
   if (!layer) return;
   snapshotActiveLayerState();
-  ['gridAmount','hatchAmount','scanAmount','grainAmount','chromaAmount','reliefAmount','outlineAmount','dotStippleAmount','halationAmount','echoAmount','engraveAmount','tiltshiftAmount','wovenAmount','solarizeAmount','kuwaharaAmount','sliceAmount','pixelsortAmount','contourAmount','rimAmount','radialAmount','misregAmount','paperAmount','raysAmount','fogAmount','glossAmount'].forEach(k => { layer[k] = 0; });
+  ['gridAmount','hatchAmount','scanAmount','grainAmount','chromaAmount','reliefAmount','outlineAmount','dotStippleAmount','halationAmount','echoAmount','engraveAmount','tiltshiftAmount','wovenAmount','solarizeAmount','kuwaharaAmount','sliceAmount','pixelsortAmount','contourAmount','rimAmount','radialAmount','misregAmount','paperAmount','raysAmount','fogAmount','glossAmount','softenAmount'].forEach(k => { layer[k] = 0; });
   layer.opacityAmount = 1;
   if (layer.shader) {
     const preset = shaderPreset(layer.shader.id);
@@ -4943,7 +5003,7 @@ function resetActiveSliders() {
 document.getElementById('resetSlidersBtn').onclick = resetActiveSliders;
 
 // reset all: the same sliders as above, on every layer of every frame, and any shader is taken off (each frame gets its photo back)
-const SLIDER_KEYS = ['gridAmount','hatchAmount','scanAmount','grainAmount','chromaAmount','reliefAmount','outlineAmount','dotStippleAmount','halationAmount','echoAmount','engraveAmount','tiltshiftAmount','wovenAmount','solarizeAmount','kuwaharaAmount','sliceAmount','pixelsortAmount','contourAmount','rimAmount','radialAmount','misregAmount','paperAmount','raysAmount','fogAmount','glossAmount'];
+const SLIDER_KEYS = ['gridAmount','hatchAmount','scanAmount','grainAmount','chromaAmount','reliefAmount','outlineAmount','dotStippleAmount','halationAmount','echoAmount','engraveAmount','tiltshiftAmount','wovenAmount','solarizeAmount','kuwaharaAmount','sliceAmount','pixelsortAmount','contourAmount','rimAmount','radialAmount','misregAmount','paperAmount','raysAmount','fogAmount','glossAmount','softenAmount'];
 function resetAllFrameSliders() {
   if (animPlaying) stopAnimPreview(true);
   stopShaderPlay();
@@ -5786,6 +5846,12 @@ function baseGrayOf(layer, W, H) {
 }
 function computeLayerGray(layer, W, H) {
   const gray = baseGrayOf(layer, W, H);
+  // SOFTEN: a gentle blur of the photo itself before anything else (and before dithering), for calmer,
+  // smoother gradients and less harsh fine detail. The dots stay crisp; what's pictured gets softer.
+  if (layer.softenAmount > 0) {
+    const a = layer.softenAmount, b = fxBlur(gray, W, H, 1 + a * 3.5), m = Math.min(1, 0.35 + a * 0.9);
+    for (let i = 0; i < gray.length; i++) gray[i] += (b[i] - gray[i]) * m;
+  }
 
   if (layer.echoAmount > 0) fxEcho(gray, layer, W, H);
   if (layer.sliceAmount > 0) fxSlice(gray, layer, W, H);
@@ -6061,6 +6127,26 @@ function stampPostcardText(composite, W, H) {
 }
 
 // ---------- dither implementations ----------
+// BLUE NOISE: a 64×64 threshold map whose ranks are spread as evenly as possible (void-and-cluster style:
+// each next pixel goes where the already-placed ones are thinnest, measured with a soft wrap-around
+// falloff). Worked out once, the first time it's needed (a few tens of ms), then kept.
+let BLUE_NOISE = null;
+function blueNoise64() {
+  if (BLUE_NOISE) return BLUE_NOISE;
+  const N = 64, NN = N * N, energy = new Float32Array(NN), rank = new Float32Array(NN), taken = new Uint8Array(NN);
+  const R = 6, sig2 = 2 * 1.9 * 1.9, ker = [];
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) ker.push([dx, dy, Math.exp(-(dx * dx + dy * dy) / sig2)]);
+  let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
+  for (let r = 0; r < NN; r++) {
+    let best = -1, bestE = Infinity;
+    if (r === 0) best = (rnd() * NN) | 0;
+    else for (let i = 0; i < NN; i++) if (!taken[i]) { const e = energy[i] + rnd() * 1e-6; if (e < bestE) { bestE = e; best = i; } }
+    taken[best] = 1; rank[best] = (r + 0.5) / NN;
+    const bx = best & 63, by = best >> 6;
+    for (const [dx, dy, w] of ker) energy[(((by + dy) & 63) << 6) | ((bx + dx) & 63)] += w;
+  }
+  return (BLUE_NOISE = rank);
+}
 const BAYER4 = [
   [0,8,2,10],
   [12,4,14,6],
@@ -6084,6 +6170,13 @@ function applyDither(gray, W, H, quantize, step, pattern, strength) {
       if(x+2<W) gray[idx+2]+=err;
       if(y+1<H){ if(x-1>=0) gray[idx+W-1]+=err; gray[idx+W]+=err; if(x+1<W) gray[idx+W+1]+=err; }
       if(y+2<H) gray[idx+2*W]+=err;
+    }
+  } else if (pattern === 'bluenoise') { // blue noise: an evenly scattered threshold map, no visible pattern, no worms
+    const bn = blueNoise64();
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+      const idx=y*W+x;
+      const offset = (bn[((y & 63) << 6) | (x & 63)] - 0.5) * step * strength;
+      gray[idx] = quantize(gray[idx] + offset);
     }
   } else { // 'ordered' — Bayer 4x4, no error diffusion, texture amplitude scaled by strength
     for(let y=0;y<H;y++) for(let x=0;x<W;x++){
@@ -6139,7 +6232,7 @@ function toneCycles(idx) {
 let stepIndex = DEFAULT_STEP_INDEX;
 
 let invert = false; // false = black content on white e-ink, true = white content on black
-let ditherPattern = 'floyd'; // 'floyd' | 'atkinson' | 'ordered' — cycled via the pattern button
+let ditherPattern = 'floyd'; // 'floyd' | 'atkinson' | 'ordered' | 'bluenoise' — cycled via the pattern button
 
 // pre-grayscale channel weighting, like classic B&W film filters — a red
 // filter lightens skin/darkens skies, etc. Tapping the preview cycles through
@@ -6185,7 +6278,7 @@ let grainAmount = 0;   // 0..1 — random noise, breaks up flat gradients organi
 let chromaAmount = 0;  // 0..1 — R/G/B channel offset before grayscale, ghostly fringing
 let reliefAmount = 0;  // 0..1 — bump-map style emboss, simulates a raking light for a "3D" carved look
 let outlineAmount = 0; // 0..1 — edge-detected contour extraction; suppresses interior tone, keeps only the line work
-let halationAmount = 0, echoAmount = 0, engraveAmount = 0, tiltshiftAmount = 0, wovenAmount = 0, solarizeAmount = 0, kuwaharaAmount = 0, sliceAmount = 0, pixelsortAmount = 0, contourAmount = 0, rimAmount = 0, radialAmount = 0, misregAmount = 0, paperAmount = 0, raysAmount = 0, fogAmount = 0, glossAmount = 0; // 0..1 — the eight extra look sliders (halation, echo, engrave, tilt shift, facets, solarize, kuwahara, slice)
+let halationAmount = 0, echoAmount = 0, engraveAmount = 0, tiltshiftAmount = 0, wovenAmount = 0, solarizeAmount = 0, kuwaharaAmount = 0, sliceAmount = 0, pixelsortAmount = 0, contourAmount = 0, rimAmount = 0, radialAmount = 0, misregAmount = 0, paperAmount = 0, raysAmount = 0, fogAmount = 0, glossAmount = 0, softenAmount = 0; // 0..1 — the eight extra look sliders (halation, echo, engrave, tilt shift, facets, solarize, kuwahara, slice)
 let dotStippleAmount = 0;    // 0..1 — dot-screen halftone: cells become circular dots sized by darkness
 let opacityAmount = 1; // 0..1 — overlay blend strength; base ignores this (nothing beneath it to blend with)
 
@@ -6367,8 +6460,8 @@ invertBtn.onclick = () => {
 };
 
 // cycles through the three dither patterns on tap
-const PATTERN_LABELS = { floyd: 'fl-steinberg', atkinson: 'atkinson', ordered: 'ordered' };
-const PATTERN_ORDER = ['floyd', 'atkinson', 'ordered'];
+const PATTERN_LABELS = { floyd: 'fl-steinberg', atkinson: 'atkinson', ordered: 'ordered', bluenoise: 'blue noise' };
+const PATTERN_ORDER = ['floyd', 'atkinson', 'ordered', 'bluenoise'];
 // the pattern button keeps the width of its longest label so the row never shifts when the name changes (shorter names sit centered)
 function lockPatternBtnWidth() {
   const keep = patternBtn.textContent; patternBtn.style.width = ''; patternBtn.textContent = PATTERN_LABELS.floyd;
@@ -6553,7 +6646,8 @@ const EFFECT_SLIDERS = [
   { id: 'paperSlider', setter: v => paperAmount = v },
   { id: 'raysSlider', setter: v => raysAmount = v },
   { id: 'fogSlider', setter: v => fogAmount = v },
-  { id: 'glossSlider', setter: v => glossAmount = v }
+  { id: 'glossSlider', setter: v => glossAmount = v },
+  { id: 'softenSlider', setter: v => softenAmount = v }
 ];
 EFFECT_SLIDERS.forEach(({ id, setter }) => {
   const el = document.getElementById(id);
@@ -6953,7 +7047,17 @@ updateIndicators(); // sync the ring indicators to the default state
   for (const [id, v] of Object.entries(t.sliders)) { const el = document.getElementById(id); if (el) { el.value = v; el.oninput && el.oninput(); el.dispatchEvent(new Event('input', { bubbles: true })); } }
   updateIndicators();
   document.getElementById('texSection')?.classList.remove('collapsed');
-  flashStatus('look loaded — add a photo to try it');
+  const cyc = cycleTryTemplate();
+  if (cyc) { // a tried cycle: straight into cycle mode, boomerang as the cycle had it
+    setMode('cycle');
+    cycleBoomerang = cyc.boom; if (typeof updateBoomBtn === 'function') updateBoomBtn(0);
+    if (cyc.src) { // a video cycle: its own frames come along (while the Gallery that made them is open)
+      Promise.all(cyc.src.map(u => fetch(u).then(r => r.blob()).then(loadImageFile).catch(() => null))).then(imgs => {
+        if (imgs.every(Boolean) && !frames.some(frameIsFilled)) { fillTemplateFrames(cyc, imgs); flashStatus('the video\'s ' + imgs.length + ' frames are in'); }
+        else flashStatus('cycle loaded — add a photo and it goes on all ' + cyc.perFrame.length + ' frames');
+      });
+    } else flashStatus('cycle loaded — add a photo and it goes on all ' + cyc.perFrame.length + ' frames');
+  } else flashStatus('look loaded — add a photo to try it');
 })();
 updateLayerTabs(); // empty until a base photo is chosen
 updateToolbarBlank();
@@ -7037,7 +7141,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
   document.addEventListener('touchcancel', end, true);
 })();
 
-// ---------- curator mode API (see CURATOR_MODE at the top) ----------
+// ---------- curator mode API (see CURATOR_MODE at the top); the look picker is also behind the editor's "random" link ----------
 // A random look, the way a person might play with the editor:
 //   tone:    one of the tone-curve steps (vertical scrub), leaning to the soft end the editor starts on
 //   filter:  the colour filter: standard half the time, else red / green / blue
@@ -7046,31 +7150,111 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
 //            typical photo has two or three on, sometimes none; the heavy-handed ones in SLIDER_ON_RARE
 //            far less often), and the ones that move lean gentle:
 //            5 + 95 * u^SLIDER_CURVE, so about half land under 20 and only ~4 % go above 90.
-if (CURATOR_MODE) {
+{ // (not curator-only any more: the "random" link uses the same picker)
   const LOOK_SLIDERS = ['gridSlider', 'hatchSlider', 'scanSlider', 'grainSlider', 'chromaSlider', 'reliefSlider', 'outlineSlider', 'dotStippleSlider',
     'halationSlider', 'engraveSlider', 'tiltshiftSlider', 'wovenSlider', 'solarizeSlider', 'kuwaharaSlider', 'sliceSlider', 'pixelsortSlider',
-    'contourSlider', 'rimSlider', 'radialSlider', 'misregSlider', 'paperSlider', 'raysSlider', 'fogSlider', 'glossSlider'];
-  const SLIDER_ON = 0.1, SLIDER_CURVE = 2.8;
-  const SLIDER_ON_RARE = { sliceSlider: 0.015, kuwaharaSlider: 0.015, outlineSlider: 0.04 }; // slice (the split-screen tear) and kuwahara very rarely, outline rarely
+    'contourSlider', 'rimSlider', 'radialSlider', 'misregSlider', 'paperSlider', 'raysSlider', 'fogSlider', 'glossSlider', 'softenSlider'];
+  // HOW MANY SLIDERS: successive random looks cycle through three busyness levels — about 2 on (usually
+  // 1–3), then about 4 (usually 3–7), then about 8 — and round again. Every 4th look also juices the slider
+  // values right up (strong rather than subtle). The count is kept for the browser tab, so the Gallery's
+  // sample photos cycle too even though its hidden editor gets reloaded now and then.
+  const SLIDER_ON_BY_PHASE = [0.1, 0.18, 0.35];      // each common slider's chance of turning on, per phase
+  const SLIDER_CURVE = 2.8, SLIDER_CURVE_JUICED = 0.6; // value shaping: 2.8 = mostly subtle (half at 19 or less); 0.6 = mostly strong (half at 67 or more)
+  const SLIDER_ON_RARE = { sliceSlider: 0.045, kuwaharaSlider: 0.045, outlineSlider: 0.07 }; // the rare ones (fixed whatever the phase)
+  // TONE: steps 80%–104% (0–20) all equally likely; 110%–165% (21–30) taper gently from 2% to 1.7% each;
+  // the strongest, 172%–190% (31–34), share just 3.5%. (weights in percent; whatever's left goes to the even ones)
+  const TONE_EVEN_TOP = 20, TONE_TOP_FROM = 31, TONE_TOP_SHARE = 3.5;
+  const TONE_W = STEPS.map((_, i) => i > TONE_EVEN_TOP && i < TONE_TOP_FROM ? 2 - 0.31 * (i - TONE_EVEN_TOP - 1) / Math.max(1, TONE_TOP_FROM - TONE_EVEN_TOP - 2) : 0);
+  { const nTop = STEPS.length - TONE_TOP_FROM, mid = TONE_W.reduce((a, b) => a + b, 0), even = (100 - mid - TONE_TOP_SHARE) / (TONE_EVEN_TOP + 1);
+    for (let i = 0; i < STEPS.length; i++) { if (i <= TONE_EVEN_TOP) TONE_W[i] = even; else if (i >= TONE_TOP_FROM) TONE_W[i] = TONE_TOP_SHARE / nTop; } }
+  const pickTone = () => { let r = Math.random() * 100; for (let i = 0; i < TONE_W.length; i++) { r -= TONE_W[i]; if (r < 0) return i; } return 0; };
+  const nextLookCount = () => { let n = 0; try { n = +sessionStorage.getItem('lookCount') || 0; sessionStorage.setItem('lookCount', String(n + 1)); } catch (e) { n = (window.__lookCount = (window.__lookCount || 0) + 1) - 1; } return n; };
   window.curatorPickLook = (plain) => {
-    if (plain) return { tone: 0, filter: 'standard', pattern: 'floyd', sliders: {} };
-    const r = Math.random(), pattern = r < 0.5 ? 'floyd' : r < 0.85 ? 'atkinson' : 'ordered';
-    const f = Math.random(), filter = f < 0.5 ? 'standard' : f < 0.67 ? 'red' : f < 0.84 ? 'green' : 'blue';
-    const tone = Math.min(STEPS.length - 1, Math.floor(STEPS.length * Math.random() ** 1.8));
-    const sliders = {};
-    for (const id of LOOK_SLIDERS) if (Math.random() < (SLIDER_ON_RARE[id] ?? SLIDER_ON)) sliders[id] = Math.round(5 + 95 * Math.random() ** SLIDER_CURVE);
-    return { tone, filter, pattern, sliders };
+    if (plain) return { tone: 0, filter: 'standard', pattern: 'floyd', invert: false, sliders: {} };
+    const n = nextLookCount(), phase = n % 3, juiced = n % 4 === 3;
+    const pattern = PATTERN_ORDER[Math.floor(Math.random() * PATTERN_ORDER.length)]; // all even
+    const filter = ['standard', 'red', 'green', 'blue'][Math.floor(Math.random() * 4)]; // all even
+    const tone = pickTone();
+    const sliders = {}, on = SLIDER_ON_BY_PHASE[phase], curve = juiced ? SLIDER_CURVE_JUICED : SLIDER_CURVE;
+    for (const id of LOOK_SLIDERS) if (Math.random() < (SLIDER_ON_RARE[id] ?? on)) sliders[id] = Math.round(5 + 95 * Math.random() ** curve);
+    const inv = Math.random() < 0.15; // invert on 15% of the time
+    return { tone, filter, pattern, invert: inv, sliders };
   };
   // applies a look to the photo that's loaded, through the same controls a person would use
   window.curatorApplyLook = (look) => {
-    for (let i = 0; i < 3 && ditherPattern !== look.pattern; i++) patternBtn.click();
+    for (let i = 0; i < PATTERN_ORDER.length && ditherPattern !== look.pattern; i++) patternBtn.click();
+    if (look.invert != null && !!invert !== !!look.invert) invertBtn.click();
     stepIndex = Math.max(0, Math.min(STEPS.length - 1, look.tone));
     filterStepIndex = Math.max(0, FILTER_STEPS.findIndex(s => s.label === look.filter));
     filterButtons.forEach(b => b.classList.toggle('active', b.dataset.filter === look.filter));
     updateIndicators();
-    for (const [id, v] of Object.entries(look.sliders)) { const el = document.getElementById(id); if (!el) continue; el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }
+    for (const id of LOOK_SLIDERS) { // every look slider: the look's value, or back to 0 (so nothing lingers from before)
+      const el = document.getElementById(id); if (!el) continue;
+      const v = look.sliders[id] ?? 0;
+      if (+el.value !== v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }
+    }
     render();
   };
+  // the editor's "random" link: a fresh random look on whatever photo is loaded, the same way the Gallery picks its samples' looks
+  // COMPOUNDING: tapping "random" again never starts over — it builds on the look that's there (including any
+  // sliders you moved by hand in between), so a run of taps wanders further and further somewhere unusual.
+  // Only "reset sliders" starts the next tap on a fresh look.
+  //   every slider already on drifts (±10–30, leaning stronger the longer the run); early in a run one now and
+  //   then drops out, but that fades away by the 8th tap, so they only pile up from there;
+  //   new sliders join — one or two at first, more as the run goes on — until eventually every one is on
+  //   (the rare ones — slice, kuwahara, outline — get likelier as the run goes on);
+  //   the dither and the filter each change 40% of the time, invert flips 20% of the time;
+  //   the tone nudges a few steps either way, or a quarter of the time jumps to a fresh pick.
+  // All of them on is the peak: from there each tap drops a few (no new ones join) until only 3 or 4 are
+  // left, then it climbs again — a rise and fall that keeps going for as long as you keep tapping.
+  const currentLook = () => {
+    const sliders = {};
+    for (const id of LOOK_SLIDERS) { const el = document.getElementById(id); if (el && +el.value > 0) sliders[id] = +el.value; }
+    return { tone: stepIndex, filter: FILTER_STEPS[filterStepIndex]?.label || 'standard', pattern: ditherPattern, invert: !!invert, sliders };
+  };
+  let randomFalling = false, randomRiseStart = 0, randomFloor = 0;
+  const compoundLook = (prev, runAll) => {
+    const nOn = Object.keys(prev.sliders).length;
+    if (!randomFalling && nOn >= LOOK_SLIDERS.length) { randomFalling = true; randomFloor = Math.random() < 0.5 ? 3 : 4; } // the fall bottoms out at 3 or 4           // reached the peak: start coming down
+    else if (randomFalling && nOn <= randomFloor) { randomFalling = false; randomRiseStart = runAll; } // bottomed out: climb again
+    const run = runAll - randomRiseStart; // how far into the current climb
+    const other = (list, cur) => { const o = list.filter(x => x !== cur); return o[Math.floor(Math.random() * o.length)]; };
+    const L = { ...prev, sliders: { ...prev.sliders } };
+    if (Math.random() < 0.4) L.pattern = other(PATTERN_ORDER, L.pattern);
+    if (Math.random() < 0.4) L.filter = other(['standard', 'red', 'green', 'blue'], L.filter);
+    if (Math.random() < 0.2) L.invert = !L.invert;
+    L.tone = Math.random() < 0.25 ? pickTone()
+      : Math.max(0, Math.min(STEPS.length - 1, L.tone + (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 5))));
+    const lean = Math.min(6, 1.5 * run); // drifts lean a little stronger the longer the run
+    if (randomFalling) { // coming down from the peak: drop 2–4, the rest drift
+      const on = Object.keys(L.sliders);
+      for (let k = 2 + Math.floor(Math.random() * 3); k > 0 && on.length > randomFloor; k--) delete L.sliders[on.splice(Math.floor(Math.random() * on.length), 1)[0]];
+    }
+    for (const id of Object.keys(L.sliders)) {
+      if (!randomFalling && Object.keys(L.sliders).length > randomFloor && Math.random() < Math.max(0, 0.15 - 0.02 * run)) { delete L.sliders[id]; continue; } // dropouts fade out over the climb
+      const d = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 20) + lean;
+      L.sliders[id] = Math.round(Math.max(5, Math.min(100, L.sliders[id] + d)));
+    }
+    const off = randomFalling ? [] : LOOK_SLIDERS.filter(id => !(id in L.sliders));
+    const weight = id => SLIDER_ON_RARE[id] ? Math.min(1, 0.25 * run) : 1; // rare ones join more readily as the run goes on
+    for (let k = (Math.random() < 0.5 ? 1 : 2) + Math.floor(run / 4); k > 0 && off.length; k--) { // more join the longer the run
+      let r = Math.random() * off.reduce((a, id) => a + weight(id), 0), j = 0;
+      while (j < off.length - 1 && (r -= weight(off[j])) >= 0) j++;
+      const id = off.splice(j, 1)[0];
+      L.sliders[id] = Math.round(5 + 95 * Math.random() ** (run >= 3 ? 1 : 1.8));
+    }
+    return L;
+  };
+  let randomChain = false, randomRun = 0;
+  const rnd = document.getElementById('randomLookBtn');
+  if (rnd) rnd.onclick = () => {
+    if (!hasPhoto) return;
+    randomRun = randomChain ? randomRun + 1 : 0;
+    if (!randomChain) { randomFalling = false; randomRiseStart = 0; randomFloor = 0; }
+    window.curatorApplyLook(randomChain ? compoundLook(currentLook(), randomRun) : window.curatorPickLook());
+    randomChain = true;
+  };
+  document.getElementById('resetSlidersBtn')?.addEventListener('click', () => { randomChain = false; }); // only a reset starts fresh
   // one photo (a File / Blob) in, the lamp PNG out — exactly what pressing send would upload.
   // Load this page fresh for each photo (the Gallery reloads its frame), so nothing carries over.
   window.curatorRender = async (file, look) => {
@@ -7091,12 +7275,195 @@ if (CURATOR_MODE) {
     const blob = await new Promise(r => liveCanvas.toBlob(r, 'image/png')); // the browser's own encoder: quick
     return { blob, look, settings: window.currentEditorSettings() };
   };
+  // ---- CYCLES from one photo: the Gallery's sample lights can be little animations, made purely by moving
+  // the editor's sliders from frame to frame (no other pictures involved). One base look (the same random
+  // pick as a still) plus a "motion": 1–3 sliders move (ones already on, or one that isn't on and fades in),
+  // each its own strength. Tone, filter and dither stay put for now (to explore later). Half the cycles loop
+  // (the motion goes round and comes home: sine waves) and half boomerang (it goes from A to B, and the lamp
+  // plays it back and forth). Always 10 frames (the lamp's most), shown at the lamp's own pace (animIntervalSec).
+  // Also returns anim: { <slider label>: [10 values] } — how the cycle moves each slider — for the photo tab.
+  const CYCLE_FRAMES = 10;
+  const sliderLabel = id => document.getElementById(id)?.closest('.moire-row')?.querySelector('.moire-label')?.textContent?.trim() || id.replace(/Slider$/, '');
+  // the motion for a look: { boomerang, anim: { label: [10] }, perFrame: [10 × { sliderId: value }] }
+  const planCycleMotion = (look) => {
+    const N = CYCLE_FRAMES, boomerang = Math.random() < 0.5;
+    const pickN = (arr, k) => { const a = arr.slice(), o = []; while (o.length < k && a.length) o.push(a.splice(Math.floor(Math.random() * a.length), 1)[0]); return o; };
+    const onIds = Object.keys(look.sliders), offIds = LOOK_SLIDERS.filter(id => !(id in look.sliders) && !SLIDER_ON_RARE[id]);
+    const moving = pickN(onIds, Math.min(onIds.length, 1 + Math.floor(Math.random() * 3)));
+    if (!moving.length || Math.random() < 0.45) moving.push(...pickN(offIds, 1)); // something fading in from 0
+    const motion = moving.map(id => { const base = look.sliders[id] || 0, room = base ? Math.max(base - 5, 100 - base) : 100;
+      return { id, base, amp: (base ? 0.35 + 0.65 * Math.random() : 0.4 + 0.6 * Math.random()) * room * (base && base > 50 ? -1 : 1), phase: Math.random() * Math.PI * 2 }; });
+    const valueAt = (m, i) => {
+      // where frame i is along the motion. loop: round a circle and back home; boomerang: an eased A→B
+      const t = i / N, u = (1 - Math.cos(Math.PI * i / (N - 1))) / 2;
+      const k = boomerang ? u : (m.base ? (Math.sin(2 * Math.PI * t + m.phase) - Math.sin(m.phase)) / 2 : (1 - Math.cos(2 * Math.PI * t)) / 2);
+      return Math.round(Math.max(0, Math.min(100, m.base + m.amp * k)));
+    };
+    const anim = {}; for (const m of motion) anim[sliderLabel(m.id)] = Array.from({ length: N }, (_, i) => valueAt(m, i));
+    const perFrame = Array.from({ length: N }, (_, i) => { const sl = { ...look.sliders }; for (const m of motion) { const v = valueAt(m, i); if (v > 0) sl[m.id] = v; else delete sl[m.id]; } return sl; });
+    return { boomerang, anim, perFrame };
+  };
+  window.curatorRenderCycle = async (file, look) => {
+    look = look || window.curatorPickLook();
+    const first = await window.curatorRender(file, look); // loads the photo and makes frame 1's settings readout
+    const N = CYCLE_FRAMES, { boomerang, anim, perFrame } = planCycleMotion(look);
+    const blobs = [first.blob];
+    for (let i = 1; i < N; i++) {
+      window.curatorApplyLook({ ...look, sliders: perFrame[i] });
+      blobs.push(await new Promise(r => liveCanvas.toBlob(r, 'image/png')));
+      await new Promise(r => setTimeout(r, 0)); // let the page breathe between frames
+    }
+    window.curatorApplyLook(look); // back on frame 1, so the settings readout matches what's on screen first
+    return { blobs, blob: first.blob, look, settings: first.settings, anim, boomerang, frameMs: Math.round(animIntervalSec * 1000) };
+  };
+  // ---- CYCLES from a VIDEO: 10 frames picked out of a short clip, all in one look. How much real time the
+  // 10 frames cover is the experiment, so each video cycle rolls one of four "spans":
+  //   moment  (35%): 1–3 s of real time — a single movement (a wave breaking, a head turning)
+  //   stretch (30%): 3–10 s
+  //   long    (20%): 10–40 s — time-lapse-ish
+  //   montage (15%): the whole clip, evenly — cuts welcome, ten different moments
+  // For the first three it tries up to 6 places in the clip and keeps the best: no cut inside (a jump between
+  // neighbouring frames far bigger than the rest), and real motion (not a still shot). It loops when the
+  // last frame comes back close to the first, otherwise it boomerangs. Frames are a centre 4:3 crop.
+  // The look: the usual random pick, but leaning to ordered / blue noise dithers (Floyd–Steinberg and
+  // Atkinson shimmer from frame to frame on footage); sliders stay put across the frames.
+  const VIDEO_SPANS = [['moment', 0.35, 1, 3], ['stretch', 0.30, 3, 10], ['long', 0.20, 10, 40], ['montage', 0.15, 0, 0]];
+  // picks the 10 frames out of a clip: { srcBlobs, times, boomerang, video: { span, seconds, start, duration, motion } }
+  const pickVideoFrames = async (file) => {
+    const url = URL.createObjectURL(file instanceof Blob ? file : new Blob([file]));
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+    try {
+      await new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('video never loaded')), 20000); v.onloadeddata = () => { clearTimeout(t); res(); }; v.onerror = () => { clearTimeout(t); rej(new Error('video not playable here')); }; v.src = url; });
+      const dur = v.duration; if (!Number.isFinite(dur) || dur < 0.4) throw new Error('video too short'); // even a 2 s clip is ~60 frames: plenty for 10
+      const vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh) throw new Error('video has no picture');
+      const seek = (t) => new Promise((res) => { const done = () => { v.removeEventListener('seeked', done); res(); }; v.addEventListener('seeked', done); v.currentTime = Math.max(0, Math.min(dur - 0.05, t)); setTimeout(done, 3000); });
+      // the crop: centre 4:3
+      const ar = 4 / 3; let cw = vw, ch = vh; if (vw / vh > ar) cw = Math.round(vh * ar); else ch = Math.round(vw / ar);
+      const cx = (vw - cw) >> 1, cy = (vh - ch) >> 1;
+      const small = document.createElement('canvas'); small.width = 32; small.height = 24; const sg = small.getContext('2d', { willReadFrequently: true });
+      const grab = async (t) => { await seek(t); sg.drawImage(v, cx, cy, cw, ch, 0, 0, 32, 24); const d = sg.getImageData(0, 0, 32, 24).data, g = new Float32Array(768); for (let i = 0; i < 768; i++) g[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11; return g; };
+      const diff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
+      // the span
+      let r = Math.random(), mode = VIDEO_SPANS[0]; for (const sp of VIDEO_SPANS) { r -= sp[1]; if (r <= 0) { mode = sp; break; } }
+      let [name, , lo, hi] = mode, times, score = null;
+      const N = CYCLE_FRAMES;
+      if (name === 'montage' || dur < lo * 1.2) {
+        if (name !== 'montage') name = 'whole clip';
+        const m = Math.min(0.4, dur * 0.04); times = Array.from({ length: N }, (_, i) => m + (dur - 2 * m) * i / (N - 1));
+      } else {
+        const tries = [];
+        for (let k = 0; k < 6; k++) {
+          const span = Math.min(dur * 0.95, lo + (hi - lo) * Math.random()), start = Math.random() * Math.max(0, dur - span - 0.05);
+          const ts = Array.from({ length: 2 * N - 1 }, (_, i) => start + span * i / (2 * N - 2)); // the 10 frames and the midpoints between them
+          const g = []; for (const t of ts) g.push(await grab(t));
+          const steps = g.slice(1).map((x, i) => diff(g[i], x)), sorted = steps.slice().sort((a, b) => a - b), med = sorted[sorted.length >> 1];
+          const cut = Math.max(...steps) > Math.max(28, med * 6); // a jump way out of line with the rest
+          const motion = med;                                      // grey levels per pixel per half-step
+          // good: no cut, and motion in a lively range (about 1.5–20); best near 6
+          const sc = (cut ? -100 : 0) + (motion < 0.8 ? -50 : 0) - Math.abs(Math.log((motion + 0.01) / 6));
+          tries.push({ sc, times: ts.filter((_, i) => i % 2 === 0), g: g.filter((_, i) => i % 2 === 0), motion, cut });
+          if (!cut && motion > 1.5 && motion < 20 && k >= 1) break; // good enough
+        }
+        tries.sort((a, b) => b.sc - a.sc); const best = tries[0]; times = best.times; score = best;
+      }
+      // grab the 10 frames, full size (up to 800 wide), as pictures for the editor
+      const fw = Math.min(800, cw), fh = Math.round(fw / ar), fc = document.createElement('canvas'); fc.width = fw; fc.height = fh; const fg = fc.getContext('2d');
+      fg.imageSmoothingEnabled = true; fg.imageSmoothingQuality = 'high';
+      const srcBlobs = [], gs = [];
+      for (const t of times) { await seek(t); fg.drawImage(v, cx, cy, cw, ch, 0, 0, fw, fh); srcBlobs.push(await new Promise(r2 => fc.toBlob(r2, 'image/jpeg', 0.92))); sg.drawImage(fc, 0, 0, 32, 24); const d = sg.getImageData(0, 0, 32, 24).data, g = new Float32Array(768); for (let i = 0; i < 768; i++) g[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11; gs.push(g); }
+      const steps = gs.slice(1).map((x, i) => diff(gs[i], x)), med = steps.slice().sort((a, b) => a - b)[steps.length >> 1];
+      const boomerang = name === 'montage' || name === 'whole clip' ? false : diff(gs[0], gs[N - 1]) > Math.max(4, med * 1.6); // comes back near the start → loop
+      const span = times[N - 1] - times[0];
+      return { srcBlobs, times, boomerang, video: { span: name, seconds: +span.toFixed(2), start: +times[0].toFixed(2), duration: +dur.toFixed(2), motion: score ? +score.motion.toFixed(1) : null } };
+    } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }
+  };
+  const leanVideoDither = (look) => { if (Math.random() < 0.7) look.pattern = Math.random() < 0.5 ? 'ordered' : 'bluenoise'; return look; };
+  window.curatorRenderVideo = async (file, look) => {
+    const pk = await pickVideoFrames(file), N = CYCLE_FRAMES;
+    look = leanVideoDither(look || window.curatorPickLook()); // one look for all ten
+    const blobs = []; let settings = null;
+    for (let i = 0; i < N; i++) {
+      const out = await window.curatorRender(pk.srcBlobs[i], look);
+      blobs.push(out.blob); if (!i) settings = out.settings;
+      await new Promise(r2 => setTimeout(r2, 0));
+    }
+    return { blobs, blob: blobs[0], srcBlobs: pk.srcBlobs, look, settings, anim: {}, boomerang: pk.boomerang, frameMs: Math.round(animIntervalSec * 1000), video: pk.video };
+  };
+  // ---- the editor's "auto" link (cycle mode): a random cycle from whatever is in frame 1, filling all 10 frames ----
+  //   a photo → the slider-motion cycle (frame 1's photo on every frame, some sliders moving)
+  //   a video → the video cycle: the stretch picked as the Gallery picks it, set on the editor's own video
+//             controls (start + frame step), so it stays a normal video cycle you can keep adjusting
+  // Frame 1's look is kept as the starting point; if it's untouched (no effect sliders on) a random look is
+  // rolled first, as the Gallery does. Tap again for another go.
+  // Overlays on frame 1 carry onto every frame.
+  let autoBusy = false;
+  const autoBtn = document.getElementById('autoCycleBtn');
+  const amountKey = id => id.replace(/Slider$/, 'Amount');
+  const layerLook = (L) => ({ tone: L.stepIndex, filter: FILTER_STEPS[L.filterStepIndex]?.label || 'standard', pattern: L.ditherPattern, invert: !!L.invert,
+    sliders: Object.fromEntries(LOOK_SLIDERS.map(id => [id, Math.round((L[amountKey(id)] || 0) * 100)]).filter(([, v]) => v > 0)) });
+  const lookIntoLayer = (look, sliders, L) => {
+    L.stepIndex = look.tone; L.filterStepIndex = Math.max(0, FILTER_STEPS.findIndex(st => st.label === look.filter)); L.ditherPattern = look.pattern; L.invert = !!look.invert;
+    for (const id of LOOK_SLIDERS) L[amountKey(id)] = (sliders[id] || 0) / 100;
+  };
+  window.updateAutoCycleBtn = () => {
+    if (!autoBtn) return;
+    const f = frames[0], ok = mode === 'cycle' && frameIsFilled(f) && !f[0].shader;
+    autoBtn.style.display = ok ? '' : 'none';
+    autoBtn.style.opacity = autoBusy ? '.2' : '.55';
+  };
+  if (autoBtn) autoBtn.onclick = async () => {
+    if (mode !== 'cycle' || autoBusy) return;
+    if (animPlaying) stopAnimPreview(true);
+    snapshotActiveLayerState();
+    const first = frames[0]; if (!frameIsFilled(first) || first[0].shader) return;
+    autoBusy = true; updateAutoCycleBtn(); flashStatus('making a cycle…');
+    try {
+      const base = first[0], S0 = typeof videoSrcs !== 'undefined' ? videoSrcs[0] : null;
+      const clip = S0 && S0.url ? await (await fetch(S0.url)).blob() : null;
+      let look = layerLook(base);
+      if (!Object.keys(look.sliders).length) look = window.curatorPickLook(); // untouched: roll a look first
+      const overlays = [first[1], first[2]];
+      const stackWith = (layer) => [layer, overlays[0] ? cloneLayer(overlays[0]) : null, overlays[1] ? cloneLayer(overlays[1]) : null];
+      if (clip && S0) {
+        // a video: pick the stretch the same way the Gallery does, then set the editor's OWN video controls to it
+        // (start + frame step) and let the video rebuild its frames as usual — so the result is an ordinary video
+        // cycle: drag the start / step afterwards and it carries on from there.
+        if (!Object.keys(layerLook(base).sliders).length) leanVideoDither(look);
+        const pk = await pickVideoFrames(clip);
+        const fps = S0.fps || 30, dur = S0.dur, t = pk.times, want = (t[t.length - 1] - t[0]) / (CYCLE_FRAMES - 1); // seconds between frames
+        let si = 0, bd = Infinity; VIDEO_STEPS.forEach((st, i) => { const d = Math.abs(Math.log(st / Math.max(1e-3, want * fps))); if (d < bd) { bd = d; si = i; } });
+        const stepSec = VIDEO_STEPS[si] / fps;
+        const start = Math.max(0, Math.min(t[0], dur - (CYCLE_FRAMES - 1) * stepSec - 0.04));
+        S0.stepIdx = si; S0.timeVal = Math.round(Math.max(0, Math.min(1000, start / Math.max(1e-3, dur - 1 / fps) * 1000)));
+        if (S0 === videoSrc) { videoTime.value = S0.timeVal; videoStep.value = si; videoLabels(); }
+        lookIntoLayer(look, look.sliders, currentStack()[0]); loadLayerStateToGlobals(0); // the look first: the rebuilt frames all take it
+        await rebuildVideoFrames(S0);
+        cycleBoomerang = pk.boomerang;
+        const covered = Math.min(dur - start, (CYCLE_FRAMES - 1) * stepSec);
+        flashStatus('auto: video ' + pk.video.span + ' · ' + covered.toFixed(1) + ' s of ' + dur.toFixed(1) + ' s · every ' + VIDEO_STEPS[si] + ' frames · ' + (pk.boomerang ? 'boomerang' : 'loop'));
+        try { localStorage.setItem('lamp.boomerang', cycleBoomerang ? '1' : '0'); } catch (e) {}
+        if (typeof updateBoomBtn === 'function') updateBoomBtn(frames.filter(frameIsFilled).length);
+        render();
+        return;
+      } else {
+        const plan = planCycleMotion(look);
+        frames = plan.perFrame.map(sl => { const L = cloneLayer(base); lookIntoLayer(look, sl, L); return stackWith(L); });
+        cycleBoomerang = plan.boomerang;
+        flashStatus('auto: ' + (Object.keys(plan.anim).join(', ') || 'sliders') + ' moving · ' + (plan.boomerang ? 'boomerang' : 'loop'));
+      }
+      try { localStorage.setItem('lamp.boomerang', cycleBoomerang ? '1' : '0'); } catch (e) {}
+      cycleMirrorsStill = false; hasPhoto = true; activeFrameIdx = 0; activeLayerIdx = 0;
+      loadLayerStateToGlobals(0); updateLayerTabs(); updateFrameFilmstrip(); updatePhotoCycleTools(); render();
+      if (typeof updateSendState === 'function') updateSendState();
+    } catch (e) { console.warn('auto cycle failed —', e); flashStatus('couldn\'t make a cycle from that', 'fail'); }
+    finally { autoBusy = false; updateAutoCycleBtn(); }
+  };
   // ---- for the Gallery's photo tab, where a sample photo can be re-edited on the spot ----
   // the controls there are built from this, so every slider the editor has shows up
   window.curatorControls = () => ({
     tones: STEPS.map(st => st.label),
     filters: FILTER_STEPS.map(st => st.label),
-    patterns: PATTERN_ORDER.slice(),
+    patterns: PATTERN_ORDER.slice(), patternLabels: { ...PATTERN_LABELS },
     sliders: [...document.querySelectorAll('#texSection input[type=range]')].filter(el => el.id !== 'opacitySlider').map(el => ({
       id: el.id, label: el.closest('.moire-row')?.querySelector('.moire-label')?.textContent?.trim() || el.id.replace(/Slider$/, ''),
       min: +el.min || 0, max: +(el.max || 100), step: +(el.step || 1) || 1, rest: +el.defaultValue })),
@@ -7116,7 +7483,7 @@ if (CURATOR_MODE) {
   // settings: { tone: index, filter: label, dither, invert, sliders: { <slider id>: value } }
   window.curatorSet = (st) => { // synchronous: sets the controls, redraws, done (no waiting on animation frames,
     // which a hidden frame may get very few of)
-    for (let i = 0; i < 3 && ditherPattern !== st.dither; i++) patternBtn.click();
+    for (let i = 0; i < PATTERN_ORDER.length && ditherPattern !== st.dither; i++) patternBtn.click();
     if (!!invert !== !!st.invert) invertBtn.click();
     stepIndex = Math.max(0, Math.min(STEPS.length - 1, st.tone | 0));
     filterStepIndex = Math.max(0, FILTER_STEPS.findIndex(s => s.label === st.filter));

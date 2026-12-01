@@ -7269,6 +7269,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
   // LOAD A PHOTO and wait until it's fully in: the new picture on the layer AND its crop worked out. (The crop
   // is set a screen-refresh after the picture arrives; rendering before that used the previous photo's crop,
   // which made one frame of a cycle cropped tighter than the rest.)
+  const cropKey = () => { const L = currentStack()[0]; return L ? JSON.stringify([L.box, L.coverScale, L.coverX0, L.coverY0, photoWrap.clientWidth, photoWrap.clientHeight, typeof box !== 'undefined' ? box : null]) : ''; };
   const loadIntoEditor = async (file) => {
     const f = file instanceof File ? file : new File([file], 'photo.jpg', { type: file.type || 'image/jpeg' });
     const dt = new DataTransfer(); dt.items.add(f);
@@ -7282,6 +7283,10 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
       if (performance.now() - t0 > 15000) throw new Error('the editor never took the photo');
       await new Promise(r => setTimeout(r, 30));
     }
+    // …and then until the crop holds still (the page can still be settling — the crop area opening, the page
+    // growing — and a late re-fit would leave the first frame on a different crop from the rest)
+    let k = cropKey(), still = 0;
+    while (still < 4 && performance.now() - t0 < 4000) { await new Promise(r => setTimeout(r, 40)); const k2 = cropKey(); if (k2 === k) still++; else { k = k2; still = 0; } }
     loadLayerStateToGlobals(0); // the crop now in force
   };
   window.curatorRender = async (file, look) => {
@@ -7302,39 +7307,37 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
   const CYCLE_FRAMES = 10;
   const sliderLabel = id => document.getElementById(id)?.closest('.moire-row')?.querySelector('.moire-label')?.textContent?.trim() || id.replace(/Slider$/, '');
   // THE MOTION for a look: { boomerang, anim: { label: [10] }, perFrame: [10 × { sliderId: value }] }
-  // Big, varied swings:
-  //   2–5 of the look's sliders move (as many as it has), plus 1–3 that fade in from 0 (the heavy-handed
-  //   ones — slice, kuwahara, outline — can be among them, less often);
-  //   each moving slider travels between two values at least 40 apart (often 60–90), so it reads clearly;
-  //   loop: each goes there and back once over the 10 frames, each starting at its own point of the swing
-  //         (so they peak at different times); boomerang: each goes A→B, some rising while others fall,
-  //         some starting late — the lamp then plays it back.
+  // Mostly one-way swings: 70% of moving sliders only go UP or only go DOWN across the 10 frames (never back) —
+  // that reads more strikingly; the other 30% go there and back once (each from its own point in the swing).
+  //   2–5 of the look's sliders move (as many as it has), plus 1–3 that rise in from 0 (the heavy-handed
+  //   ones — kuwahara, outline — less often);
+  //   each travels 10–95 points (leaning bigger), some rising while others fall, one-way ones sometimes
+  //   starting late or arriving early (so they don't all move in lockstep);
+  //   misregister never moves (it nudges the whole picture sideways, so a moving one can make a frame look
+  //   knocked out of line); it can still be part of the look, held steady.
+  //   Mostly played as a loop (it runs one way, then snaps back to the start — 80%); sometimes boomerang.
+  const CYCLE_STEADY = new Set(['misregSlider']);
   const planCycleMotion = (look) => {
-    const N = CYCLE_FRAMES, boomerang = Math.random() < 0.5;
+    const N = CYCLE_FRAMES, boomerang = Math.random() < 0.2;
     const pickN = (arr, k, w) => { const a = arr.slice(), o = []; while (o.length < k && a.length) { let r = Math.random() * a.reduce((n, id) => n + (w ? w(id) : 1), 0), j = 0; while (j < a.length - 1 && (r -= (w ? w(a[j]) : 1)) >= 0) j++; o.push(a.splice(j, 1)[0]); } return o; };
-    const onIds = Object.keys(look.sliders), offIds = LOOK_SLIDERS.filter(id => !(id in look.sliders));
+    const onIds = Object.keys(look.sliders).filter(id => !CYCLE_STEADY.has(id)), offIds = LOOK_SLIDERS.filter(id => !(id in look.sliders) && !CYCLE_STEADY.has(id));
     const moving = pickN(onIds, Math.min(onIds.length, 2 + Math.floor(Math.random() * 4)));
     const fades = 1 + (Math.random() < 0.5 ? 1 : 0) + (Math.random() < 0.2 ? 1 : 0);
     moving.push(...pickN(offIds, fades, id => SLIDER_ON_RARE[id] ? 0.3 : 1));
     const motion = moving.map(id => {
-      const from = look.sliders[id] || 0, reach = 40 + Math.random() * 55;                // how far it travels
-      let to = from <= 50 ? from + reach : from - reach;
-      to = Math.max(0, Math.min(100, to));
-      if (!from) to = Math.max(40, to);
-      const lo = Math.min(from, to), hi = Math.max(from, to);
-      return { id, lo, hi, from, to, phase: Math.random(), up: from <= to, delay: Math.random() < 0.4 ? Math.random() * 0.4 : 0, flip: Math.random() < 0.35 };
+      const base = look.sliders[id] || 0, reach = 10 + 85 * Math.pow(Math.random(), 0.7);
+      // where it heads: a slider that's off rises; one that's on rises if there's room, else falls (or either way, at random, when there's room both ways)
+      const canUp = 100 - base >= 10, canDown = base >= 15, up = !base || (canUp && (!canDown || Math.random() < 0.6));
+      const to = Math.max(0, Math.min(100, up ? base + reach : base - reach));
+      const oneWay = Math.random() < 0.7;
+      const start = oneWay && Math.random() < 0.4 ? Math.random() * 0.35 : 0, end = oneWay && Math.random() < 0.3 ? 1 - Math.random() * 0.3 : 1; // late starters / early arrivals
+      return { id, from: base, to, start, end, oneWay, phase: Math.random(), curve: Math.random() < 0.5 ? 'ease' : 'line' };
     });
-    const ease = x => (1 - Math.cos(Math.PI * Math.max(0, Math.min(1, x)))) / 2;
     const valueAt = (m, i) => {
-      let v;
-      if (boomerang) { // A → B (or B → A for the flipped ones), eased, maybe starting late
-        const u = ease((i / (N - 1) - m.delay) / (1 - m.delay));
-        const [a, b] = m.flip ? [m.to, m.from] : [m.from, m.to];
-        v = a + (b - a) * u;
-      } else { // round once: low → high → low, each from its own point in the swing
-        v = m.lo + (m.hi - m.lo) * (1 - Math.cos(2 * Math.PI * (i / N + m.phase))) / 2;
-      }
-      return Math.round(Math.max(0, Math.min(100, v)));
+      let u;
+      if (m.oneWay) { const x = Math.max(0, Math.min(1, (i / (N - 1) - m.start) / Math.max(0.05, m.end - m.start))); u = m.curve === 'ease' ? (1 - Math.cos(Math.PI * x)) / 2 : x; }
+      else u = (1 - Math.cos(2 * Math.PI * (i / N + m.phase))) / 2; // there and back once, from its own point in the swing
+      return Math.round(Math.max(0, Math.min(100, m.from + (m.to - m.from) * u)));
     };
     const anim = {}; for (const m of motion) anim[sliderLabel(m.id)] = Array.from({ length: N }, (_, i) => valueAt(m, i));
     const perFrame = Array.from({ length: N }, (_, i) => { const sl = { ...look.sliders }; for (const m of motion) { const v = valueAt(m, i); if (v > 0) sl[m.id] = v; else delete sl[m.id]; } return sl; });
@@ -7349,7 +7352,9 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     // look — halfway, then halfway again — and the readout of how the sliders move is kept in step
     const solid = () => { const g = liveCanvas.getContext('2d'), d = g.getImageData(0, 0, liveCanvas.width, liveCanvas.height).data; let dark = 0, n = 0; for (let k = 0; k < d.length; k += 4 * 7) { n++; if (d[k] < 128) dark++; } return dark / n > 0.97 || dark / n < 0.03; };
     const labels = Object.fromEntries(Object.keys(anim).map(l => [l, LOOK_SLIDERS.find(id => sliderLabel(id) === l)]));
+    let crop0 = cropKey();
     for (let i = 0; i < N; i++) { // every frame from its own settings (frame 1 included: the motion needn't start at the look)
+      if (i > 0 && cropKey() !== crop0 && !blobs.redone) { blobs.length = 0; blobs.redone = true; crop0 = cropKey(); i = -1; continue; } // the crop moved mid-way: start the frames again so they all match
       window.curatorApplyLook({ ...look, sliders: perFrame[i] });
       for (let tries = 0; tries < 3 && solid(); tries++) {
         for (const [l, id] of Object.entries(labels)) { const b = look.sliders[id] || 0, v = Math.round(b + ((perFrame[i][id] || 0) - b) / 2); anim[l][i] = v; if (v > 0) perFrame[i][id] = v; else delete perFrame[i][id]; }
@@ -7419,6 +7424,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
           if (!cut && motion > 1.5 && motion < 20 && k >= 1) break; // good enough
         }
         tries.sort((a, b) => b.sc - a.sc); const best = tries[0]; times = best.times; score = best;
+        if (best.motion < 0.5) throw new Error('clip barely moves'); // a still shot / screenshot: let the Gallery try another
       }
       // grab the 10 frames, full size (up to 800 wide), as pictures for the editor
       const fw = Math.min(800, cw), fh = Math.round(fw / ar), fc = document.createElement('canvas'); fc.width = fw; fc.height = fh; const fg = fc.getContext('2d');
@@ -7432,16 +7438,20 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     } finally { try { v.pause(); } catch (e) {} v.removeAttribute('src'); try { v.load(); } catch (e) {} v.remove(); URL.revokeObjectURL(url); }
   };
   const leanVideoDither = (look) => { if (Math.random() < 0.7) look.pattern = Math.random() < 0.5 ? 'ordered' : 'bluenoise'; return look; };
-  window.curatorRenderVideo = async (file, look) => {
-    const pk = await pickVideoFrames(file), N = CYCLE_FRAMES;
-    look = leanVideoDither(look || window.curatorPickLook()); // one look for all ten
+  // ready-made frames (a video's, or a GIF's from the Gallery) → a cycle, all in one look (video-leaning dither)
+  window.curatorRenderFrames = async (srcBlobs, look, extra) => {
+    look = leanVideoDither(look || window.curatorPickLook()); // one look for all of them
     const blobs = []; let settings = null;
-    for (let i = 0; i < N; i++) {
-      const out = await window.curatorRender(pk.srcBlobs[i], look);
+    for (let i = 0; i < srcBlobs.length; i++) {
+      const out = await window.curatorRender(srcBlobs[i], look);
       blobs.push(out.blob); if (!i) settings = out.settings;
       await new Promise(r2 => setTimeout(r2, 0));
     }
-    return { blobs, blob: blobs[0], srcBlobs: pk.srcBlobs, look, settings, anim: {}, boomerang: pk.boomerang, frameMs: Math.round(animIntervalSec * 1000), video: pk.video };
+    return { blobs, blob: blobs[0], srcBlobs, look, settings, anim: {}, frameMs: Math.round(animIntervalSec * 1000), ...(extra || {}) };
+  };
+  window.curatorRenderVideo = async (file, look) => {
+    const pk = await pickVideoFrames(file);
+    return window.curatorRenderFrames(pk.srcBlobs, look, { boomerang: pk.boomerang, video: pk.video });
   };
   // ---- the editor's "auto" link (cycle mode): a random cycle from whatever is in frame 1, filling all 10 frames ----
   //   a photo → the slider-motion cycle (frame 1's photo on every frame, some sliders moving)

@@ -49,6 +49,73 @@ function gifEncode(frames, w, h, delayCs) {
   b8(0x3B);
   return new Blob([new Uint8Array(out)], { type: 'image/gif' });
 }
+// GIF DECODER: every frame of an animated GIF, composited as a browser would show it (transparency and the
+// three disposal modes), as { w, h, frames: [{ data: ImageData-like RGBA, delay (ms) }] }. Used to turn Are.na
+// GIFs into cycles. Gives up (null) on huge ones. (Small LZW decoder, no library; Safari has no ImageDecoder.)
+function gifDecode(buf, maxFrames = 400) {
+  const b = new Uint8Array(buf); let p = 0;
+  const u16 = () => { const v = b[p] | (b[p + 1] << 8); p += 2; return v; };
+  if (String.fromCharCode(b[0], b[1], b[2]) !== 'GIF') return null;
+  p = 6; const W = u16(), H = u16(), f = b[p++]; p += 2;
+  if (!W || !H || W * H > 1200 * 1200) return null;
+  let gct = null; if (f & 0x80) { const n = 3 << ((f & 7) + 1); gct = b.subarray(p, p + n); p += n; }
+  const canvas = new Uint8ClampedArray(W * H * 4), frames = [];
+  let gce = { disp: 0, tr: -1, delay: 100 };
+  const lzw = (minCode, data, npix) => {
+    const out = new Uint8Array(npix), clear = 1 << minCode, eoi = clear + 1, prefix = new Uint16Array(4096), suffix = new Uint8Array(4096), stack = new Uint8Array(4097);
+    for (let i = 0; i < clear; i++) suffix[i] = i;
+    let size = minCode + 1, mask = (1 << size) - 1, next = eoi + 1, old = -1, first = 0, acc = 0, bits = 0, op = 0;
+    for (let i = 0; i < data.length && op < npix; i++) {
+      acc |= data[i] << bits; bits += 8;
+      while (bits >= size && op < npix) {
+        const code = acc & mask; acc >>>= size; bits -= size;
+        if (code === clear) { size = minCode + 1; mask = (1 << size) - 1; next = eoi + 1; old = -1; continue; }
+        if (code === eoi) return out;
+        if (old === -1) { out[op++] = suffix[code]; old = code; first = code; continue; }
+        let c = code, sp = 0;
+        if (code >= next) { stack[sp++] = first; c = old; }
+        while (c > eoi) { stack[sp++] = suffix[c]; c = prefix[c]; }
+        first = suffix[c]; stack[sp++] = first;
+        while (sp > 0 && op < npix) out[op++] = stack[--sp];
+        if (next < 4096) { prefix[next] = old; suffix[next] = first; next++; if ((next & mask) === 0 && next < 4096) { size++; mask = (1 << size) - 1; } }
+        old = code;
+      }
+    }
+    return out;
+  };
+  while (p < b.length && frames.length < maxFrames) {
+    const t = b[p++];
+    if (t === 0x3B) break;
+    if (t === 0x21) {
+      const label = b[p++];
+      if (label === 0xF9) { p++; const pk = b[p++], d = u16(), ti = b[p++]; p++; gce = { disp: (pk >> 2) & 7, tr: pk & 1 ? ti : -1, delay: Math.max(20, (d || 10) * 10) }; }
+      else { while (b[p]) p += b[p] + 1; p++; }
+      continue;
+    }
+    if (t !== 0x2C) break;
+    const x = u16(), y = u16(), w = u16(), h = u16(), pk = b[p++];
+    let pal = gct; if (pk & 0x80) { const n = 3 << ((pk & 7) + 1); pal = b.subarray(p, p + n); p += n; }
+    const minCode = b[p++], parts = []; let len = 0;
+    while (b[p]) { const n = b[p++]; parts.push(b.subarray(p, p + n)); len += n; p += n; } p++;
+    const data = new Uint8Array(len); let o = 0; for (const q of parts) { data.set(q, o); o += q.length; }
+    const idx = lzw(minCode, data, w * h);
+    const prev = gce.disp === 3 ? canvas.slice() : null;
+    // interlaced rows come in the order 0,8,16…, 4,12…, 2,6…, 1,3…
+    const rows = []; if (pk & 0x40) { for (const [s0, st] of [[0, 8], [4, 8], [2, 4], [1, 2]]) for (let r = s0; r < h; r += st) rows.push(r); } else for (let r = 0; r < h; r++) rows.push(r);
+    if (pal) for (let ri = 0; ri < h; ri++) {
+      const ry = y + rows[ri]; if (ry >= H) continue;
+      for (let cx = 0; cx < w; cx++) {
+        const v = idx[ri * w + cx], rx = x + cx; if (v === gce.tr || rx >= W) continue;
+        const k = (ry * W + rx) * 4; canvas[k] = pal[v * 3]; canvas[k + 1] = pal[v * 3 + 1]; canvas[k + 2] = pal[v * 3 + 2]; canvas[k + 3] = 255;
+      }
+    }
+    frames.push({ data: canvas.slice(), delay: gce.delay });
+    if (gce.disp === 2) { for (let ry = y; ry < Math.min(H, y + h); ry++) canvas.fill(0, (ry * W + x) * 4, (ry * W + Math.min(W, x + w)) * 4); }
+    else if (gce.disp === 3 && prev) canvas.set(prev);
+    gce = { disp: 0, tr: -1, delay: 100 };
+  }
+  return frames.length ? { w: W, h: H, frames } : null;
+}
 async function makeCycleGif(sources, opts) {
   opts = opts || {};
   const imgs = await Promise.all(sources.map(s => (s instanceof HTMLImageElement && !(s.complete && s.naturalWidth)) ? new Promise(r => { s.onload = () => r(s); s.onerror = () => r(null); }) : s));
@@ -107,7 +174,15 @@ async function makeCycleGif(sources, opts) {
     const v = document.createElement('div'); v.id = 'photoView';
     const im = document.createElement('img'); im.src = src; im.alt = title;
     im.onerror = () => { v.querySelector('p').textContent = 'this photo is no longer available here — reopen it from the gallery'; };
-    const cap = document.createElement('p'); cap.textContent = title;
+    const cap = document.createElement('p');
+    // the credit ("photo: … · Wikimedia Commons") links to the original on Commons, in a new tab
+    const source = q.get('source'), m = /^(.*?)((?:photo|video): .*)$/.exec(title);
+    if (source && /^https:\/\//.test(source) && m) {
+      cap.append(m[1]);
+      const a = document.createElement('a'); a.href = source; a.target = '_blank'; a.rel = 'noopener'; a.textContent = m[2];
+      a.style.cssText = 'color:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)';
+      cap.append(a);
+    } else cap.textContent = title;
     v.append(im, cap);
     // the editor settings: read-only to start; if the original picture came along (live samples), they turn
     // into real controls (see PHOTO EDIT below) and the photo can be re-made right here
@@ -5475,8 +5550,8 @@ function renderCard() {
     imgWrap.classList.add('has-photo');
   } else { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = /^pending-/.test(ev.imageId || '') ? 'developing…' : 'no image'; img.dataset.src = ''; imgWrap.classList.remove('has-photo'); }
   const credEl = document.getElementById('ecCredit');
-  credEl.textContent = url && ev.credit ? 'photo: ' + ev.credit : '';
-  const src = url && (ev.source || ev.sourceUrl || ev.creditUrl); // the picture's page on Wikimedia Commons, when known
+  credEl.textContent = url && ev.credit ? (ev.video ? 'video: ' : 'photo: ') + ev.credit : '';
+  const src = url && (ev.source || ev.sourceUrl || ev.creditUrl); // where it came from — its Commons page, Are.na block or Bluesky post — when known
   if (src && /^https:\/\//.test(src)) credEl.dataset.href = src; else delete credEl.dataset.href;
   credEl.classList.toggle('link', !!credEl.dataset.href);
   renderLook(url ? evLook(ev) : null, url && ev.frames && ev.frames.length > 1 && mockKind !== 'still' ? { anim: ev.anim || {}, boom: !!ev.boomerang, src: ev.srcs || null } : null);
@@ -5622,7 +5697,8 @@ imgWrap.addEventListener('click', (e) => {
   window.open(location.pathname + '#photo=' + encodeURIComponent(url) + '&title=' + encodeURIComponent(photoTitle(ev)) +
     (look ? '&look=' + encodeURIComponent(typeof look === 'string' ? look : JSON.stringify(look)) : '') +
     (cyc ? '&cycle=' + encodeURIComponent(JSON.stringify(cyc)) : '') +
-    (ev && ev.origUrl ? '&src=' + encodeURIComponent(ev.origUrl) : ''), '_blank'); // src: the original picture, so the tab can re-edit it
+    (ev && ev.origUrl ? '&src=' + encodeURIComponent(ev.origUrl) : '') +
+    (ev && ev.source ? '&source=' + encodeURIComponent(ev.source) : ''), '_blank'); // source: its page on Commons (the credit links there) // src: the original picture, so the tab can re-edit it
 });
 // a title for the photo's own tab, from what's known about it: "Toronto → Rome · Nov 30, 12:13 AM · photo: <credit>"
 function photoTitle(ev) {
@@ -5631,7 +5707,7 @@ function photoTitle(ev) {
   const t = toMs(ev.downloadedAt) || evSentMs(ev);
   const when = t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const route = from && to && !isSelfSend(ev) ? (from === to ? 'around ' + from : from + ' → ' + to) : (from || to || 'candlelight');
-  return [route, when, ev.credit ? 'photo: ' + ev.credit : ''].filter(Boolean).join(' · ');
+  return [route, when, ev.credit ? (ev.video ? 'video: ' : 'photo: ') + ev.credit : ''].filter(Boolean).join(' · ');
 }
 // TEMPORARY dev aid: switch the card photo between the two sizes
 (function () {
@@ -5666,7 +5742,7 @@ function photoTitle(ev) {
   label(); document.querySelector('main').appendChild(btn);
 })();
 // (mockKind: see SAMPLE PHOTOS AS CYCLES)
-let videoWhy = '', videoTrouble = ''; // (testing) why videos aren't coming through, shown on the samples button
+let videoWhy = '', videoTrouble = '', videoOk = 0, videoBad = 0; // (testing) how videos are faring, shown on the samples button
 let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v2'); } catch (e) {} return ['still', 'cycle', 'video'].includes(v) ? v : 'video'; })(); // 'video' = video cycles (default while we try them)
 // toggle (testing): sample photos made as cycles (default) or stills — applies to photos made from now on;
 // an open card starts / stops playing straight away
@@ -5674,7 +5750,8 @@ let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v
   const btn = document.createElement('button');
   btn.id = 'mockKindBtn';
   // (testing) in video mode, if videos keep failing the reason shows on the button (they fall back to photo cycles)
-  const label = () => { btn.textContent = 'samples: ' + ({ video: 'video cycle', cycle: 'photo cycle', still: 'still' })[mockKind] + (mockKind === 'video' && videoTrouble ? ' — ' + videoTrouble.slice(0, 60) : '') + ' ▸'; };
+  // (a tally: videos made / videos that failed, and the last failure's reason — one bad clip among good ones is normal)
+  const label = () => { btn.textContent = 'samples: ' + ({ video: 'video cycle', cycle: 'photo cycle', still: 'still' })[mockKind] + (mockKind === 'video' && (videoOk || videoBad) ? ' — ' + videoOk + ' ok · ' + videoBad + ' failed' + (videoTrouble ? ' (last: ' + videoTrouble.slice(0, 40) + ')' : '') : '') + ' ▸'; };
   window.__mockKindLabel = label;
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -6163,16 +6240,33 @@ const commonsApi = async (params) => {
   const res = await fetch(u); if (!res.ok) throw new Error('commons ' + res.status); return res.json();
 };
 const stripTags = (h) => { const d = document.createElement('div'); d.innerHTML = String(h || ''); return (d.textContent || '').replace(/\s+/g, ' ').trim(); };
-async function commonsTitles() { // every file in the categories, fetched once per visit (kept for the tab's session)
-  if (commonsLists) return commonsLists;
-  try { const c = JSON.parse(sessionStorage.getItem('commonsLists') || 'null'); if (c && c.length) return (commonsLists = c); } catch (e) {}
-  const lists = [];
-  for (const [cat, w] of COMMONS_CATEGORIES) {
-    const d = await commonsApi({ action: 'query', list: 'categorymembers', cmtitle: 'Category:' + cat, cmtype: 'file', cmlimit: '500' });
-    lists.push({ w, titles: (d.query?.categorymembers || []).map(m => m.title).filter(t => /\.(jpe?g|png)$/i.test(t) && !COMMONS_BLOCK.test(t)) });
-  }
-  commonsLists = lists.filter(l => l.titles.length);
-  try { sessionStorage.setItem('commonsLists', JSON.stringify(commonsLists)); } catch (e) {}
+// FRESH PICTURES: a category used to be read from its start (the same first 500 files, alphabetically, every
+// visit), so the same pictures kept coming back. Now each read starts at a random point in the category (by
+// when files were added), the lists are re-read after every 20 pictures, and the last ~600 pictures used are
+// remembered on this device (just their names) so they aren't picked again soon.
+const SEEN_KEY = 'gallery.seenPictures.v1', SEEN_MAX = 600, LISTS_REFRESH_EVERY = 20;
+const seenPictures = (() => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')); } catch (e) { return new Set(); } })();
+function markSeen(title) {
+  seenPictures.delete(title); seenPictures.add(title);
+  while (seenPictures.size > SEEN_MAX) seenPictures.delete(seenPictures.values().next().value);
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seenPictures])); } catch (e) {}
+}
+const randomSince = () => new Date(Date.UTC(2009, 0, 1) + Math.random() * (Date.now() - Date.UTC(2009, 0, 1) - 30 * 864e5)).toISOString().replace(/\.\d+Z$/, 'Z');
+async function categoryChunk(cat, filter) { // up to 200 files from a random point in the category (else from its start)
+  const ask = (extra) => commonsApi({ action: 'query', list: 'categorymembers', cmtitle: 'Category:' + cat, cmtype: 'file', cmlimit: '200', ...extra });
+  let d = await ask({ cmsort: 'timestamp', cmdir: Math.random() < 0.5 ? 'newer' : 'older', cmstart: randomSince() });
+  let titles = (d.query?.categorymembers || []).map(m => m.title).filter(filter);
+  if (titles.length < 15) { d = await ask({ cmlimit: '500' }); titles = (d.query?.categorymembers || []).map(m => m.title).filter(filter); }
+  return titles;
+}
+let commonsPicks = 0;
+async function commonsTitles() {
+  if (commonsLists && commonsPicks < LISTS_REFRESH_EVERY) return commonsLists;
+  commonsPicks = 0;
+  const lists = [], isPic = t => /\.(jpe?g|png)$/i.test(t) && !COMMONS_BLOCK.test(t);
+  for (const [cat, w] of COMMONS_CATEGORIES) { try { lists.push({ w, titles: await categoryChunk(cat, isPic) }); } catch (e) {} }
+  const ok = lists.filter(l => l.titles.length);
+  if (ok.length) commonsLists = ok; else if (!commonsLists) throw new Error('no pictures found on Commons');
   return commonsLists;
 }
 async function randomCommonsPhoto() { // a free-licence picture not used yet in this visit: { blob, credit, title }
@@ -6181,8 +6275,8 @@ async function randomCommonsPhoto() { // a free-licence picture not used yet in 
     let r = Math.random() * totalW, list = lists[0];
     for (const l of lists) { r -= l.w; if (r <= 0) { list = l; break; } }
     const title = list.titles[Math.random() * list.titles.length | 0];
-    if (liveUsed.has(title)) continue;
-    liveUsed.add(title);
+    if (liveUsed.has(title) || (seenPictures.has(title) && tries < 6)) continue;
+    liveUsed.add(title); markSeen(title); commonsPicks++;
     const d = await commonsApi({ action: 'query', prop: 'imageinfo', titles: title, iiprop: 'url|size|extmetadata', iiurlwidth: '800' });
     const ii = d.query?.pages?.[0]?.imageinfo?.[0]; if (!ii) continue;
     const m = ii.extmetadata || {}, license = stripTags(m.LicenseShortName?.value), ratio = ii.width / ii.height;
@@ -6204,21 +6298,18 @@ const COMMONS_VIDEO_CATEGORIES = [['Featured_videos', 3], ['Quality_videos', 2],
 const COMMONS_VIDEO_SEARCHES = [['timelapse', 1.5], ['slow motion', 1.2], ['waves ocean', 1], ['city street night', 1], ['clouds', 1], ['dance', 0.8], ['train', 0.6], ['fireworks', 0.6]];
 const VIDEO_MIN_S = 0.5, VIDEO_MAX_S = 180, VIDEO_MAX_BYTES = 25e6;
 let commonsVideoLists = null;
-async function commonsVideoTitles() {
-  if (commonsVideoLists) return commonsVideoLists;
-  try { const c = JSON.parse(sessionStorage.getItem('commonsVideoLists') || 'null'); if (c && c.length) return (commonsVideoLists = c); } catch (e) {}
-  const lists = [], isVid = (t) => /\.(webm|ogv|ogg|mpg|mpeg|mp4)$/i.test(t) && !COMMONS_BLOCK.test(t);
-  for (const [cat, w] of COMMONS_VIDEO_CATEGORIES) {
-    try { const d = await commonsApi({ action: 'query', list: 'categorymembers', cmtitle: 'Category:' + cat, cmtype: 'file', cmlimit: '500' });
-      lists.push({ w, titles: (d.query?.categorymembers || []).map(m => m.title).filter(isVid) }); } catch (e) {}
-  }
+let commonsVideoPicks = 0;
+async function commonsVideoTitles() { // (fresh the same way as the pictures: random starting points, re-read every 20)
+  if (commonsVideoLists && commonsVideoPicks < LISTS_REFRESH_EVERY) return commonsVideoLists;
+  commonsVideoPicks = 0;
+  const lists = [], isVid = (t) => /\.(webm|ogv|mpg|mpeg|mp4)$/i.test(t) && !COMMONS_BLOCK.test(t);
+  for (const [cat, w] of COMMONS_VIDEO_CATEGORIES) { try { lists.push({ w, titles: await categoryChunk(cat, isVid) }); } catch (e) {} }
   for (const [q, w] of COMMONS_VIDEO_SEARCHES) {
-    try { const d = await commonsApi({ action: 'query', list: 'search', srnamespace: '6', srsearch: 'filetype:video ' + q, srlimit: '100' });
+    try { const d = await commonsApi({ action: 'query', list: 'search', srnamespace: '6', srsearch: 'filetype:video ' + q, srlimit: '100', sroffset: String(Math.floor(Math.random() * 4) * 100) });
       lists.push({ w, titles: (d.query?.search || []).map(m => m.title).filter(isVid) }); } catch (e) {}
   }
-  commonsVideoLists = lists.filter(l => l.titles.length);
-  if (!commonsVideoLists.length) throw new Error('no videos found on Commons');
-  try { sessionStorage.setItem('commonsVideoLists', JSON.stringify(commonsVideoLists)); } catch (e) {}
+  const ok = lists.filter(l => l.titles.length);
+  if (ok.length) commonsVideoLists = ok; else if (!commonsVideoLists) throw new Error('no videos found on Commons');
   return commonsVideoLists;
 }
 async function randomCommonsVideo() { // { blob, credit, title, source, duration }
@@ -6227,8 +6318,8 @@ async function randomCommonsVideo() { // { blob, credit, title, source, duration
     let r = Math.random() * totalW, list = lists[0];
     for (const l of lists) { r -= l.w; if (r <= 0) { list = l; break; } }
     const title = list.titles[Math.random() * list.titles.length | 0];
-    if (liveUsed.has(title)) continue;
-    liveUsed.add(title);
+    if (liveUsed.has(title) || (seenPictures.has(title) && tries < 7)) continue;
+    liveUsed.add(title); markSeen(title); commonsVideoPicks++;
     const d = await commonsApi({ action: 'query', prop: 'videoinfo', titles: title, viprop: 'url|size|extmetadata|derivatives' });
     const vi = d.query?.pages?.[0]?.videoinfo?.[0]; if (!vi) continue;
     const m = vi.extmetadata || {}, license = stripTags(m.LicenseShortName?.value), dur = +vi.duration || 0; // (0 = not given: let the editor check)
@@ -6237,15 +6328,18 @@ async function randomCommonsVideo() { // { blob, credit, title, source, duration
     const name = stripTags(m.ObjectName?.value) || title.replace(/^File:|\.[a-z0-9]+$/gi, '');
     if (COMMONS_BLOCK.test(name)) continue;
     // the smallest playable copy at least ~360 px tall (else the biggest smaller one), not too heavy
-    // (some phones answer "" to canPlayType for WebM they can in fact play: then the WebM copies are tried anyway)
-    const ders = (vi.derivatives || []).filter(x => x.src && /webm|mp4|ogg|quicktime/i.test(x.type || x.src) && !/mjpeg|144p/i.test(x.src));
+    // the copies this browser says it can play, VP9 first. (Safari can't play Vorbis sound or Theora, which the
+    // older VP8 / Ogg copies carry — trying those is what gave "video not playable here". If the browser says no
+    // to everything, only a VP9 + Opus copy is tried anyway.)
+    const ders = (vi.derivatives || []).filter(x => x.src && /webm|mp4|quicktime/i.test(x.type || x.src) && !/mjpeg|144p/i.test(x.src));
     let playable = ders.filter(x => probe.canPlayType(x.type) !== '');
-    if (!playable.length) playable = ders.filter(x => /webm/i.test(x.type || x.src));
+    if (!playable.length) playable = ders.filter(x => /vp9/i.test(x.type || '') && !/vorbis/i.test(x.type || ''));
+    playable.sort((a, b) => (/vp9|av01|avc|hvc/i.test(b.type) ? 1 : 0) - (/vp9|av01|avc|hvc/i.test(a.type) ? 1 : 0));
     const opts = playable.map(x => ({ src: x.src, h: +x.height || 0, bytes: (+x.bandwidth || 0) / 8 * (dur || 30) }));
-    if (!opts.length && (vi.url && (probe.canPlayType(vi.mime || '') || /webm/i.test(vi.mime || '')))) opts.push({ src: vi.url, h: +vi.height || 0, bytes: +vi.size || 0 });
+    if (!opts.length && vi.url && probe.canPlayType(vi.mime || '')) opts.push({ src: vi.url, h: +vi.height || 0, bytes: +vi.size || 0 });
     if (!opts.length) { videoWhy = 'no playable copy'; continue; }
     const fit = opts.filter(x => !x.bytes || x.bytes < VIDEO_MAX_BYTES);
-    const pick = fit.filter(x => x.h >= 340).sort((a, b) => a.h - b.h)[0] || fit.sort((a, b) => b.h - a.h)[0];
+    const pick = fit.filter(x => x.h >= 340).sort((a, b) => a.h - b.h)[0] || fit.sort((a, b) => b.h - a.h)[0]; // (stable sort: VP9 stays ahead at a height)
     if (!pick) { videoWhy = 'too big'; continue; }
     const res = await fetch(pick.src); if (!res.ok) { videoWhy = 'download ' + res.status; continue; }
     const artist = (stripTags(m.Artist?.value) || 'unknown').slice(0, 80);
@@ -6253,6 +6347,255 @@ async function randomCommonsVideo() { // { blob, credit, title, source, duration
     return { blob: await res.blob(), credit: `${artist} · ${license} · Wikimedia Commons`.slice(0, 150), title: name, source, duration: dur };
   }
   throw new Error('no usable video after 10 tries (last: ' + videoWhy + ')');
+}
+// VIDEOS from PIXABAY (the main source for video cycles now: better-looking clips than Commons, and MP4, which
+// every iPhone plays). Free API key (it sits in this page, which is normal for Pixabay keys). Searches a rotating
+// set of motion-friendly / of-the-moment subjects, ordered by popular or latest, sometimes editors' choice only;
+// lists are re-read every 20 clips and recently used clips are skipped (same memory as the pictures). Takes
+// the smallest copy at least ~300 px tall. Credit: the uploader · Pixabay, linking to the clip's Pixabay page.
+// 80% of video cycles come from Pixabay, 20% from Commons (each falls back to the other).
+const PIXABAY_KEY = '58926067-5c33d0f98c31abf28083839e4';
+const PIXABAY_SHARE = 0; // (off: too stock-generic; see VIDEO_SOURCES)
+const PIXABAY_QUERIES = ['dance', 'skateboard', 'street', 'neon', 'city night', 'crowd', 'concert', 'rain', 'smoke', 'waves', 'surfing', 'fashion',
+  'portrait', 'silhouette', 'abstract', 'ink', 'fire', 'clouds', 'traffic', 'subway', 'birds', 'horse', 'cat', 'dog', 'basketball', 'drift',
+  'fireworks', 'flowers', 'hands', 'eyes', 'water', 'retro', 'glitch', 'running', 'swimming', 'snow', 'train', 'motorcycle', 'party', 'light', ''];
+let pixabayHits = null, pixabayPicks = 0;
+async function pixabayList() {
+  if (pixabayHits && pixabayHits.length && pixabayPicks < LISTS_REFRESH_EVERY) return pixabayHits;
+  pixabayPicks = 0;
+  const ask = async (q) => {
+    const u = new URL('https://pixabay.com/api/videos/');
+    const params = { key: PIXABAY_KEY, q, per_page: '50', page: String(1 + Math.floor(Math.random() * 3)), safesearch: 'true', order: Math.random() < 0.6 ? 'popular' : 'latest' };
+    if (Math.random() < 0.3) params.editors_choice = 'true';
+    for (const [k, v] of Object.entries(params)) if (v !== '') u.searchParams.set(k, v);
+    const res = await fetch(u); if (!res.ok) throw new Error('pixabay ' + res.status);
+    return ((await res.json()).hits || []).filter(h => h.videos && (!h.duration || (h.duration >= VIDEO_MIN_S && h.duration <= VIDEO_MAX_S)));
+  };
+  let hits = await ask(PIXABAY_QUERIES[Math.random() * PIXABAY_QUERIES.length | 0]);
+  if (hits.length < 10) hits = hits.concat(await ask(''));
+  if (!hits.length) throw new Error('no videos from Pixabay');
+  return (pixabayHits = hits);
+}
+async function randomPixabayVideo() { // { blob, credit, title, source, duration }
+  const hits = await pixabayList();
+  for (let tries = 0; tries < 8; tries++) {
+    const h = hits[Math.random() * hits.length | 0], key = 'pixabay:' + h.id;
+    if (liveUsed.has(key) || (seenPictures.has(key) && tries < 6)) continue;
+    liveUsed.add(key); markSeen(key); pixabayPicks++;
+    const reps = ['tiny', 'small', 'medium', 'large'].map(k => h.videos[k]).filter(r => r && r.url);
+    const pick = reps.find(r => (+r.height || 0) >= 300 && (!r.size || r.size < VIDEO_MAX_BYTES)) || reps.find(r => !r.size || r.size < VIDEO_MAX_BYTES);
+    if (!pick) { videoWhy = 'too big'; continue; }
+    const res = await fetch(pick.url); if (!res.ok) { videoWhy = 'download ' + res.status; continue; }
+    const title = String(h.tags || '').split(',')[0].trim() || 'Pixabay clip';
+    return { blob: await res.blob(), credit: `${String(h.user || 'unknown').slice(0, 60)} · Pixabay`, title, source: h.pageURL || 'https://pixabay.com/videos/', duration: +h.duration || 0 };
+  }
+  throw new Error('no usable Pixabay clip after 8 tries (last: ' + videoWhy + ')');
+}
+// VIDEOS from BLUESKY, curated (not the general feeds — those are mostly news clips, talking heads and
+// screenshots). Two keyless ways in, both aimed at cinematic / interesting material:
+//   hashtags: top posts for a few tags at a time (cinematography, experimental film, animation, Blender, VFX,
+//             timelapse, slow motion, stop motion, Super 8 / 16mm, video art, glitch, wildlife, pixel art…). (Bluesky's keyless search is patchy: when it refuses, the
+//             accounts route below carries on alone.)
+//   accounts: Bluesky's people search for makers — cinematographers, animators, motion designers, video
+//             artists, stop-motion and Super 8 people, nature videographers, glitch and Blender artists — then
+//             only their posts that have video.
+// Filters on everything: no moderation-labelled posts (adult, graphic…), nothing that reads as news / politics,
+// hashtag finds need a few likes, very tall phone videos count for less (the 4:3 crop loses most of them).
+// More-liked posts are picked more often. (Later: your own Bluesky list of accounts becomes the main source.)
+// The clip is the original upload, from the poster's own server, under ~25 MB. Credit: @handle · Bluesky.
+const BSKY_API = 'https://public.api.bsky.app/xrpc/', BSKY_SEARCH_API = 'https://api.bsky.app/xrpc/';
+const BSKY_TAGS = ['cinematography', 'experimentalfilm', 'videoart', 'animation', 'b3d', 'motiondesign', 'vfx', 'stopmotion',
+  'timelapse', 'slowmotion', 'super8', '16mm', 'filmmaking', 'glitchart', 'wildlife', 'birding',
+  'surfing', 'nightphotography', 'pixelart', 'generativeart', 'dreamcore'];
+const BSKY_MAKERS = ['cinematographer', 'filmmaker', 'animator', 'motion designer', 'video artist', 'vfx artist', 'stop motion', 'super 8',
+  'nature videographer', 'glitch artist', 'blender artist', 'experimental film'];
+const BSKY_SKIP_TEXT = /\b(breaking|news|politic|election|vote|voting|senate|congress|president|trump|biden|harris|maga|gop|democrat|republican|minister|parliament|war|gaza|israel|ukraine|russia|protest|police|shooting|court|lawsuit|tariff|ceasefire|ICE)\b/i;
+let bskyPosts = null, bskyPicks = 0;
+const bskyPds = new Map();
+function bskyVideoOf(post) { // the video blob of a post (plain video embed, or video alongside a quote)
+  const r = post.record && post.record.embed; if (!r) return null;
+  const v = r.$type === 'app.bsky.embed.video' ? r : r.$type === 'app.bsky.embed.recordWithMedia' && r.media && r.media.$type === 'app.bsky.embed.video' ? r.media : null;
+  const b = v && v.video; if (!b) return null;
+  const cid = (b.ref && (b.ref.$link || (typeof b.ref === 'string' ? b.ref : null))) || b.cid; if (!cid) return null;
+  const ar = v.aspectRatio && v.aspectRatio.width && v.aspectRatio.height ? v.aspectRatio.width / v.aspectRatio.height : 0;
+  return { cid, size: +b.size || 0, mime: b.mimeType || 'video/mp4', ar };
+}
+const bskyPick = (arr, k) => { const a = arr.slice(), o = []; while (o.length < k && a.length) o.push(a.splice(Math.random() * a.length | 0, 1)[0]); return o; };
+async function bskyList() {
+  if (bskyPosts && bskyPosts.length && bskyPicks < LISTS_REFRESH_EVERY) return bskyPosts;
+  bskyPicks = 0;
+  const seen = new Set(), out = [];
+  const take = (post, w, minLikes) => {
+    if (!post || seen.has(post.uri) || (post.likeCount || 0) < minLikes) return; seen.add(post.uri); // (a post too quiet for the hashtag route can still come in via its maker)
+    if ((post.labels && post.labels.length) || (post.author && post.author.labels && post.author.labels.some(l => /porn|sexual|nudity|graphic|gore|nsfl|!hide|!warn/i.test(l.val)))) return; // moderation-labelled
+    const text = String((post.record && post.record.text) || '');
+    if (BSKY_SKIP_TEXT.test(text)) return;                                   // reads as news / politics
+    const vid = bskyVideoOf(post); if (!vid || (vid.size && vid.size > VIDEO_MAX_BYTES)) return;
+    out.push({ post, vid, w: w * (vid.ar && vid.ar < 0.8 ? 0.4 : 1) * Math.sqrt(1 + (post.likeCount || 0) + 2 * (post.repostCount || 0)) });
+  };
+  const getJson = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error('bluesky ' + r.status); return r.json(); };
+  // hashtags (keyless search can refuse — then skipped)
+  for (const tag of bskyPick(BSKY_TAGS, 4)) {
+    try { const d = await getJson(BSKY_SEARCH_API + 'app.bsky.feed.searchPosts?q=' + encodeURIComponent('#' + tag) + '&sort=top&limit=100'); for (const p of d.posts || []) take(p, 1, 5); } catch (e) {}
+  }
+  // makers' own video posts
+  for (const q of bskyPick(BSKY_MAKERS, 3)) {
+    try {
+      const d = await getJson(BSKY_API + 'app.bsky.actor.searchActors?q=' + encodeURIComponent(q) + '&limit=25');
+      for (const a of bskyPick((d.actors || []).filter(a => !(a.labels || []).length), 6)) {
+        try { const f = await getJson(BSKY_API + 'app.bsky.feed.getAuthorFeed?actor=' + encodeURIComponent(a.did) + '&filter=posts_with_video&limit=30');
+          for (const it of f.feed || []) if (!it.reason && it.post && it.post.author && it.post.author.did === a.did) take(it.post, 1.2, 0); } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  if (!out.length) throw new Error('no curated videos from Bluesky');
+  return (bskyPosts = out);
+}
+async function bskyPdsOf(did) { // where an account's files live
+  if (bskyPds.has(did)) return bskyPds.get(did);
+  const url = did.startsWith('did:plc:') ? 'https://plc.directory/' + did : did.startsWith('did:web:') ? 'https://' + did.slice(8) + '/.well-known/did.json' : null;
+  if (!url) throw new Error('unknown account type');
+  const doc = await (await fetch(url)).json();
+  const svc = (doc.service || []).find(x => /#atproto_pds$/.test(x.id) || x.type === 'AtprotoPersonalDataServer');
+  if (!svc) throw new Error('no PDS');
+  const pds = String(svc.serviceEndpoint).replace(/\/$/, ''); bskyPds.set(did, pds); return pds;
+}
+async function randomBlueskyVideo() { // { blob, credit, title, source, duration }
+  const list = await bskyList(), total = list.reduce((n, x) => n + x.w, 0);
+  for (let tries = 0; tries < 8; tries++) {
+    let r = Math.random() * total, it = list[0]; for (const x of list) { r -= x.w; if (r <= 0) { it = x; break; } }
+    const key = 'bsky:' + it.post.uri;
+    if (liveUsed.has(key) || (seenPictures.has(key) && tries < 6)) continue;
+    liveUsed.add(key); markSeen(key); bskyPicks++;
+    try {
+      const did = it.post.author.did, pds = await bskyPdsOf(did);
+      const res = await fetch(pds + '/xrpc/com.atproto.sync.getBlob?did=' + encodeURIComponent(did) + '&cid=' + encodeURIComponent(it.vid.cid));
+      if (!res.ok) { videoWhy = 'bluesky ' + res.status; continue; }
+      const blob = await res.blob(); if (blob.size > VIDEO_MAX_BYTES) { videoWhy = 'too big'; continue; }
+      const handle = it.post.author.handle || did, rkey = it.post.uri.split('/').pop();
+      const text = String((it.post.record && it.post.record.text) || '').replace(/\s+/g, ' ').trim();
+      return { blob, credit: ('@' + handle + ' · Bluesky').slice(0, 150), title: text.slice(0, 60) || '@' + handle, source: 'https://bsky.app/profile/' + handle + '/post/' + rkey, duration: 0 };
+    } catch (e) { videoWhy = 'bluesky: ' + e.message; }
+  }
+  throw new Error('no usable Bluesky clip after 8 tries (last: ' + videoWhy + ')');
+}
+// PHOTOS from ARE.NA: people's own collected channels — art, design, references, found images — far less
+// generic than stock or encyclopedia pictures. Public channels are readable with no key (Are.na's stable v2
+// API). It takes recently updated public channels with plenty in them, picks one at random and draws from
+// its image blocks (skipping tiny ones). Credit: the person who added it · Are.na, linking to the block.
+// Photos come from Are.na 70% / Commons 30% (each falls back to the other).
+const ARENA_API = 'https://api.are.na/v2/', ARENA_SHARE = 0.7;
+let arenaChannels = null, arenaBlocks = [], arenaPicks = 0;
+async function arenaImages() {
+  if (arenaBlocks.length > 5 && arenaPicks < LISTS_REFRESH_EVERY) return arenaBlocks;
+  arenaPicks = 0;
+  if (!arenaChannels || Math.random() < 0.3) {
+    const res = await fetch(ARENA_API + 'channels?per=50&page=' + (1 + Math.floor(Math.random() * 6)));
+    if (!res.ok) throw new Error('are.na ' + res.status);
+    const d = await res.json();
+    const got = (d.channels || []).filter(c => c && c.status !== 'private' && (c.length || 0) >= 20).map(c => c.slug);
+    if (got.length) arenaChannels = got; else if (!arenaChannels) throw new Error('no Are.na channels');
+  }
+  for (let t = 0; t < 4; t++) {
+    const slug = arenaChannels[Math.random() * arenaChannels.length | 0];
+    try {
+      const res = await fetch(ARENA_API + 'channels/' + encodeURIComponent(slug) + '/contents?per=100&page=1');
+      if (!res.ok) continue;
+      const d = await res.json();
+      const imgs = (d.contents || []).filter(b => b && b.class === 'Image' && b.image && (b.image.display || b.image.large || b.image.original) && !arenaIsGif(b)); // (GIFs go to cycles instead)
+      if (imgs.length >= 5) { arenaBlocks = imgs.map(b => ({ b, slug })); return arenaBlocks; }
+    } catch (e) {}
+  }
+  throw new Error('no images in the Are.na channels tried');
+}
+async function randomArenaPhoto() { // { blob, credit, title, source }
+  const list = await arenaImages();
+  for (let tries = 0; tries < 8; tries++) {
+    const { b } = list[Math.random() * list.length | 0], key = 'arena:' + b.id;
+    if (liveUsed.has(key) || (seenPictures.has(key) && tries < 6)) continue;
+    liveUsed.add(key); markSeen(key); arenaPicks++;
+    const im = b.image, url = (im.large && im.large.url) || (im.display && im.display.url) || (im.original && im.original.url);
+    try {
+      const res = await fetch(url); if (!res.ok) continue;
+      const blob = await res.blob(); if (blob.size < 15000) continue; // icons / tiny scraps
+      const who = (b.user && (b.user.full_name || b.user.username)) || (b.connected_by_username) || 'someone';
+      return { blob, credit: (who + ' · Are.na').slice(0, 150), title: (b.title || b.generated_title || 'Are.na image').slice(0, 60), source: 'https://www.are.na/block/' + b.id };
+    } catch (e) {}
+  }
+  throw new Error('no usable Are.na image after 8 tries');
+}
+// GIFs from ARE.NA → cycles. Are.na is full of good GIFs. They're found in channels about GIFs / loops /
+// animation (Are.na's channel search) and in the random channels above. Each GIF is decoded (gifDecode) and
+// 10 frames taken: 60% evenly across the whole GIF (most GIFs are loops, so it plays round seamlessly), 40% a
+// run of neighbouring frames (every 1–3), which boomerangs if its ends don't match. Shorter GIFs use every
+// frame. Frames are a centre 4:3 crop on white (for transparent GIFs), then the usual one-look render.
+const arenaIsGif = (b) => /gif/i.test((b.image && b.image.content_type) || '') || /\.gif(\?|$)/i.test((b.image && b.image.original && b.image.original.url) || '');
+const ARENA_GIF_SEARCHES = ['gif', 'gifs', 'loops', 'animated', 'animation', 'motion', 'moving image', 'cinemagraph', 'pixel animation'];
+let arenaGifs = [], arenaGifPicks = 0;
+async function arenaGifList() {
+  if (arenaGifs.length > 5 && arenaGifPicks < LISTS_REFRESH_EVERY) return arenaGifs;
+  arenaGifPicks = 0;
+  const found = [], slugs = new Set();
+  try { const d = await (await fetch(ARENA_API + 'search/channels?q=' + encodeURIComponent(ARENA_GIF_SEARCHES[Math.random() * ARENA_GIF_SEARCHES.length | 0]) + '&per=30')).json();
+    for (const c of d.channels || []) if (c && c.status !== 'private' && (c.length || 0) >= 10) slugs.add(c.slug); } catch (e) {}
+  if (arenaChannels) for (const sl of bskyPick(arenaChannels, 3)) slugs.add(sl);
+  for (const slug of bskyPick([...slugs], 5)) {
+    try { const d = await (await fetch(ARENA_API + 'channels/' + encodeURIComponent(slug) + '/contents?per=100&page=1')).json();
+      for (const b of d.contents || []) if (b && b.class === 'Image' && b.image && b.image.original && arenaIsGif(b)) found.push(b); } catch (e) {}
+  }
+  if (!found.length) throw new Error('no GIFs found on Are.na');
+  return (arenaGifs = found);
+}
+async function randomArenaGif() { // { frameBlobs, meta, boomerang, credit, title, source }
+  const list = await arenaGifList();
+  for (let tries = 0; tries < 8; tries++) {
+    const b = list[Math.random() * list.length | 0], key = 'arena:' + b.id;
+    if (liveUsed.has(key) || (seenPictures.has(key) && tries < 6)) continue;
+    liveUsed.add(key); markSeen(key); arenaGifPicks++;
+    try {
+      const res = await fetch(b.image.original.url); if (!res.ok) continue;
+      const buf = await res.arrayBuffer(); if (buf.byteLength > VIDEO_MAX_BYTES) continue;
+      const g = gifDecode(buf); if (!g || g.frames.length < 2) continue;
+      const n = g.frames.length, N = 10, whole = n <= N || Math.random() < 0.6;
+      let pick, boomerang = false, span;
+      if (n <= N) { pick = [...Array(n).keys()]; span = 'gif · every frame'; }
+      else if (whole) { pick = Array.from({ length: N }, (_, i) => Math.floor(i * n / N)); span = 'gif · whole loop'; }
+      else { const step = 1 + Math.floor(Math.random() * Math.min(3, Math.floor((n - 1) / (N - 1)))), start = Math.floor(Math.random() * (n - (N - 1) * step)); pick = Array.from({ length: N }, (_, i) => start + i * step); span = 'gif · run of frames'; }
+      // the frames, centre 4:3 on white, up to 800 wide
+      const src = document.createElement('canvas'); src.width = g.w; src.height = g.h; const sg = src.getContext('2d');
+      const ar = 4 / 3; let cw = g.w, ch = g.h; if (cw / ch > ar) cw = Math.round(ch * ar); else ch = Math.round(cw / ar);
+      const fw = Math.min(800, Math.max(cw, 400)), fh = Math.round(fw / ar), out = document.createElement('canvas'); out.width = fw; out.height = fh; const og = out.getContext('2d');
+      og.imageSmoothingEnabled = cw < fw ? false : true; // small pixel GIFs stay crisp when blown up
+      const frameBlobs = [];
+      for (const i of pick) {
+        sg.putImageData(new ImageData(g.frames[i].data, g.w, g.h), 0, 0);
+        og.fillStyle = '#fff'; og.fillRect(0, 0, fw, fh); og.drawImage(src, (g.w - cw) >> 1, (g.h - ch) >> 1, cw, ch, 0, 0, fw, fh);
+        frameBlobs.push(await new Promise(r => out.toBlob(r, 'image/jpeg', 0.92)));
+      }
+      if (!whole && n > N) { // does the run come back to where it started? loop if so, else boomerang
+        const a = g.frames[pick[0]].data, z = g.frames[pick[pick.length - 1]].data; let d = 0; for (let k = 0; k < a.length; k += 4 * 13) d += Math.abs(a[k] - z[k]); boomerang = d / (a.length / (4 * 13)) > 12;
+      }
+      const secs = pick.reduce((t, i, j) => t + (j ? g.frames.slice(pick[j - 1], i).reduce((u, f) => u + f.delay, 0) : 0), 0) / 1000;
+      const who = (b.user && (b.user.full_name || b.user.username)) || 'someone';
+      return { frameBlobs, boomerang, meta: { span, seconds: +secs.toFixed(2), start: 0, duration: +(g.frames.reduce((t, f) => t + f.delay, 0) / 1000).toFixed(2), motion: null, frames: n },
+        credit: (who + ' · Are.na').slice(0, 150), title: (b.title || b.generated_title || 'Are.na GIF').slice(0, 60), source: 'https://www.are.na/block/' + b.id };
+    } catch (e) { videoWhy = 'gif: ' + e.message; }
+  }
+  throw new Error('no usable Are.na GIF after 8 tries');
+}
+async function randomPhoto() {
+  const [a, b] = Math.random() < ARENA_SHARE ? [randomArenaPhoto, randomCommonsPhoto] : [randomCommonsPhoto, randomArenaPhoto];
+  try { return await a(); } catch (e) { console.warn('gallery: photo source failed —', e.message); return await b(); }
+}
+// where video cycles come from: Bluesky 45% · Are.na GIFs 45% · Commons 10% (Pixabay off); a failing source falls back to the next
+const VIDEO_SOURCES = [[randomBlueskyVideo, 0.45], [randomArenaGif, 0.45], [randomCommonsVideo, 0.1], [randomPixabayVideo, PIXABAY_SHARE]];
+async function randomVideo() {
+  const live = VIDEO_SOURCES.filter(([, w]) => w > 0);
+  let r = Math.random() * live.reduce((n, [, w]) => n + w, 0), i = 0; while (i < live.length - 1 && (r -= live[i][1]) > 0) i++;
+  const order = [live[i], ...live.filter((_, j) => j !== i)];
+  let err;
+  for (const [fn] of order) { try { return await fn(); } catch (e) { err = e; console.warn('gallery: video source failed —', e.message); } }
+  throw err;
 }
 function freshEditor() { // (re)loads the invisible editor frame and resolves once curatorRender is ready
   return new Promise((resolve, reject) => {
@@ -6288,20 +6631,20 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     // (video mode: a video that won't work is skipped for the next; after 3 in a row this run falls back to photo cycles)
     let ed = null, made = 0, vidFails = 0;
     const kindNow = () => mockKind === 'video' && vidFails < 3 ? 'video' : mockKind === 'still' ? 'still' : 'cycle';
-    const fetchFor = (k) => { const pr = k === 'video' ? randomCommonsVideo() : randomCommonsPhoto(); pr.catch(() => {}); return { k, pr }; };
+    const fetchFor = (k) => { const pr = k === 'video' ? randomVideo() : randomPhoto(); pr.catch(() => {}); return { k, pr }; };
     let next = fetchFor(kindNow());
     while ((livePhotos.length < LIVE_READY || pendingPhotos.length) && !document.hidden && mockRate().label !== 'off') {
       if (next.k !== kindNow()) next = fetchFor(kindNow()); // the toggle changed (or videos gave out)
       const kind = next.k;
       let pic;
-      try { pic = await next.pr; } catch (e) { if (kind === 'video') { vidFails++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: no video —', e.message); next = fetchFor(kindNow()); continue; } throw e; }
+      try { pic = await next.pr; } catch (e) { if (kind === 'video') { vidFails++; videoBad++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: no video —', e.message); next = fetchFor(kindNow()); continue; } throw e; }
       next = fetchFor(kindNow()); // fetch ahead
       if (!ed || made % LIVE_EDITOR_REUSE === 0) ed = await freshEditor();
       made++;
       let made1;
       if (kind === 'video') {
-        try { made1 = await ed.curatorRenderVideo(pic.blob); vidFails = 0; videoTrouble = ''; window.__mockKindLabel && window.__mockKindLabel(); }
-        catch (e) { vidFails++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: video cycle failed —', e.message); ed = null; made = 0; continue; }
+        try { made1 = pic.frameBlobs ? await ed.curatorRenderFrames(pic.frameBlobs, null, { boomerang: pic.boomerang, video: pic.meta }) : await ed.curatorRenderVideo(pic.blob); vidFails = 0; videoOk++; window.__mockKindLabel && window.__mockKindLabel(); }
+        catch (e) { vidFails++; videoBad++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: video cycle failed —', e.message); ed = null; made = 0; continue; }
       }
       const asCycle = kind === 'video' || (kind === 'cycle' && typeof ed.curatorRenderCycle === 'function');
       if (!made1) made1 = asCycle ? await ed.curatorRenderCycle(pic.blob) : await ed.curatorRender(pic.blob);

@@ -71,7 +71,7 @@ async function makeCycleGif(sources, opts) {
   const q = new URLSearchParams(location.hash.slice(1));
   const src = q.get('photo') || '', title = q.get('title') || 'candlelight photo';
   document.title = title;
-  document.write('<style>#app,#barsHit,#barsScrub{display:none!important}html,body{margin:0;min-height:100%;height:auto!important;overflow:auto!important;background:#111}' +
+  document.write('<style>#app,#barsHit,#barsScrub{display:none!important}html,body{margin:0;min-height:100%;height:auto!important;overflow:auto!important;background:#000!important;touch-action:auto!important}' +
     '#photoView,#photoView *{touch-action:manipulation}#photoView img.pvDrag{touch-action:none;cursor:ns-resize}.pvHint{font-size:9px!important;opacity:.6}' +
     '#photoView{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;box-sizing:border-box}' +
     '#photoView img{width:100%;max-width:1200px;height:auto;display:block;image-rendering:pixelated;image-rendering:crisp-edges;-webkit-touch-callout:default}' +
@@ -100,7 +100,10 @@ async function makeCycleGif(sources, opts) {
     '.pvCell.pvAnim{pointer-events:none}.pvCell.pvAnim .pvL::after{content:" ∿";color:rgba(240,230,210,.45)}.pvCell.pvAnim .pvV{color:#f5eedc!important}' +
     '.pvVidInfo{font-size:10px!important;color:rgba(240,230,210,.45)!important}.pvClip{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;margin-top:10px}.pvClip video{width:100%;display:block;border-radius:4px;background:#000}.pvClip p{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
     '.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
+  const blackBar = () => { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#000000')); }; // the address bar: black here, not the gallery's beige
+  blackBar();
   document.addEventListener('DOMContentLoaded', () => {
+    blackBar();
     const v = document.createElement('div'); v.id = 'photoView';
     const im = document.createElement('img'); im.src = src; im.alt = title;
     im.onerror = () => { v.querySelector('p').textContent = 'this photo is no longer available here — reopen it from the gallery'; };
@@ -165,7 +168,7 @@ function pvReadOnly(look) {
   for (const [k, val] of Object.entries(sliders || {})) grid += cell(k, val);
   for (const [k, val] of Object.entries(other)) if (val != null && typeof val !== 'object') grid += cell(k, val);
   return (top ? '<div class="pvTop">' + top + '</div>' : '') + (grid ? '<div class="pvGrid">' + grid + '</div>' : '') +
-    '<a id="pvTry" href="index.html?try=' + encodeURIComponent(JSON.stringify(look)) + '" target="_blank" rel="noopener">try</a>';
+    '<a id="pvTry" href="index.html#try=' + encodeURIComponent(JSON.stringify(look)) + '" target="_blank" rel="noopener">try</a>';
 }
 // PHOTO EDIT: the editor runs invisibly in a frame here (the same engine the Gallery uses to make its sample
 // photos), with the original picture loaded. The tab draws its own controls — every slider the editor has,
@@ -274,7 +277,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P) {
       const d = C.sliders.find(x => x.id === c.dataset.id), inp = c.querySelector('input'), val = st.sliders[d.id] ?? d.rest;
       inp.value = val; fill(inp); c.querySelector('.pvV').textContent = val; c.classList.toggle('moved', val !== d.rest);
     });
-    panel.querySelector('#pvTry').href = 'index.html?try=' + encodeURIComponent(JSON.stringify(fromEditor())) +
+    panel.querySelector('#pvTry').href = 'index.html#try=' + encodeURIComponent(JSON.stringify(fromEditor())) +
       (P ? '&cycle=' + encodeURIComponent(JSON.stringify({ anim: P.anim, boom: P.boom, src: P.src || undefined })) : ''); // a cycle: the editor opens in cycle mode with this motion
     const changed = JSON.stringify(st) !== JSON.stringify(original);
     panel.querySelector('#pvUndo').classList.toggle('off', !changed);
@@ -652,6 +655,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P) {
   .ecLookTop .chip i { font-style: normal; color: var(--cream-dim); margin-right: 3px; }
   .ecLookGrid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; row-gap: 3px; }
   .ecLookGrid .lk { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .ecLookGrid .lkAnim .lkV { color: var(--cream); }
   .ecLookGrid .lkL { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ecLookGrid .lkBar { flex: 0 0 16px; height: 2px; background: rgba(240,224,190,0.18); position: relative; }
   .ecLookGrid .lkBar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--cream); }
@@ -5330,15 +5334,20 @@ function lookSymbolSvg(sym) {
 }
 // shown as a small sliders icon under the photo; tapping it unfolds the list (folded again for each new card)
 let lookShownFor = null;
-function renderLook(look) {
+// cyc (a cycle): { anim: { label: [10] }, boom, src } — the sliders it moves are shown moving in step with
+// the card's playback (marked ∿), as in the photo tab; "try" opens the editor in cycle mode
+let lookAnimCells = [];
+function lookShowFrame(i) { for (const c of lookAnimCells) { const v = c.vals[i] ?? 0; c.f.style.width = v + '%'; c.V.textContent = String(v); } }
+function renderLook(look, cyc) {
   const el = document.getElementById('ecLook');
   if (typeof look === 'string') { try { look = JSON.parse(look); } catch (e) { look = { settings: look }; } }
   const sym = look ? lookSymbolOf(look) : null;
-  const sig = JSON.stringify(look || null);
+  const sig = JSON.stringify([look || null, cyc || null]);
   if (sig === lookShownFor) return; // same light re-rendered: keep it open/closed as it was
   lookShownFor = sig;
-  el.classList.remove('open'); el.innerHTML = '';
+  el.classList.remove('open'); el.innerHTML = ''; lookAnimCells = [];
   if (!look || typeof look !== 'object' || !Object.keys(look).length) return;
+  const anim = cyc && cyc.anim && typeof cyc.anim === 'object' ? cyc.anim : {};
   const stop = (e) => e.stopPropagation();
   const btn = document.createElement('button');
   btn.id = 'ecLookBtn'; btn.type = 'button'; btn.setAttribute('aria-label', 'editor settings'); btn.setAttribute('aria-expanded', 'false');
@@ -5357,20 +5366,25 @@ function renderLook(look) {
   // the sliders, two columns like the editor's: name, a little bar showing where it sat, the value
   const grid = document.createElement('div'); grid.className = 'ecLookGrid';
   const fmt = (v) => typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/\.?0+$/, '')) : typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v);
-  const cell = (k, v) => {
-    const d = document.createElement('div'); d.className = 'lk';
-    const L = document.createElement('span'); L.className = 'lkL'; L.textContent = String(k).replace(/Slider$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  const cell = (k, v, vals) => {
+    const d = document.createElement('div'); d.className = 'lk' + (vals ? ' lkAnim' : '');
+    const L = document.createElement('span'); L.className = 'lkL'; L.textContent = String(k).replace(/Slider$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase() + (vals ? ' ∿' : '');
     d.append(L);
-    if (typeof v === 'number' && v >= 0 && v <= 100) { const bar = document.createElement('span'); bar.className = 'lkBar'; const f = document.createElement('i'); f.style.width = v + '%'; bar.append(f); d.append(bar); }
+    let f = null;
+    if (typeof v === 'number' && v >= 0 && v <= 100) { const bar = document.createElement('span'); bar.className = 'lkBar'; f = document.createElement('i'); f.style.width = v + '%'; bar.append(f); d.append(bar); }
     const V = document.createElement('span'); V.className = 'lkV'; V.textContent = fmt(v); d.append(V);
+    if (vals && f) lookAnimCells.push({ vals, f, V });
     grid.append(d);
   };
-  for (const [k, v] of Object.entries(sliders || {})) cell(k, v);
+  // the moving ones first (each at frame 1's value to start), then the rest
+  for (const [k, vals] of Object.entries(anim)) if (Array.isArray(vals)) cell(k, vals[0] ?? 0, vals);
+  for (const [k, v] of Object.entries(sliders || {})) if (!anim[k]) cell(k, v);
   for (const [k, v] of Object.entries(other)) if (v != null && typeof v !== 'object') cell(k, v);
   if (grid.childNodes.length) list.append(grid);
   // "try": the editor in a new tab with these settings loaded
   const a = document.createElement('a'); a.id = 'ecLookTry'; a.textContent = 'try'; a.target = '_blank'; a.rel = 'noopener';
-  a.href = EDITOR_URL + '?try=' + encodeURIComponent(JSON.stringify(look));
+  a.href = EDITOR_URL + '#try=' + encodeURIComponent(JSON.stringify(look)) +
+    (cyc ? '&cycle=' + encodeURIComponent(JSON.stringify({ anim, boom: !!cyc.boom, src: cyc.src || undefined })) : '');
   a.addEventListener('pointerdown', stop); a.addEventListener('click', stop);
   list.append(a);
   list.addEventListener('pointerdown', stop); list.addEventListener('click', stop);
@@ -5465,7 +5479,7 @@ function renderCard() {
   const src = url && (ev.source || ev.sourceUrl || ev.creditUrl); // the picture's page on Wikimedia Commons, when known
   if (src && /^https:\/\//.test(src)) credEl.dataset.href = src; else delete credEl.dataset.href;
   credEl.classList.toggle('link', !!credEl.dataset.href);
-  renderLook(url ? evLook(ev) : null);
+  renderLook(url ? evLook(ev) : null, url && ev.frames && ev.frames.length > 1 && mockKind !== 'still' ? { anim: ev.anim || {}, boom: !!ev.boomerang, src: ev.srcs || null } : null);
   document.getElementById('ecFrom').textContent = placeName(ev.sentGeo);
   const grouped = !!selectedGroup;
   cardEl.classList.toggle('grouped', grouped);
@@ -5652,13 +5666,16 @@ function photoTitle(ev) {
   label(); document.querySelector('main').appendChild(btn);
 })();
 // (mockKind: see SAMPLE PHOTOS AS CYCLES)
+let videoWhy = '', videoTrouble = ''; // (testing) why videos aren't coming through, shown on the samples button
 let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v2'); } catch (e) {} return ['still', 'cycle', 'video'].includes(v) ? v : 'video'; })(); // 'video' = video cycles (default while we try them)
 // toggle (testing): sample photos made as cycles (default) or stills — applies to photos made from now on;
 // an open card starts / stops playing straight away
 (function () {
   const btn = document.createElement('button');
   btn.id = 'mockKindBtn';
-  const label = () => { btn.textContent = 'samples: ' + ({ video: 'video cycle', cycle: 'photo cycle', still: 'still' })[mockKind] + ' ▸'; };
+  // (testing) in video mode, if videos keep failing the reason shows on the button (they fall back to photo cycles)
+  const label = () => { btn.textContent = 'samples: ' + ({ video: 'video cycle', cycle: 'photo cycle', still: 'still' })[mockKind] + (mockKind === 'video' && videoTrouble ? ' — ' + videoTrouble.slice(0, 60) : '') + ' ▸'; };
+  window.__mockKindLabel = label;
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     mockKind = { video: 'cycle', cycle: 'still', still: 'video' }[mockKind];
@@ -5735,6 +5752,7 @@ function cycleGifFor(ev) {
   return cycleGifs.get(k);
 }
 function stopCycle() {
+  lookShowFrame(0);
   clearTimeout(cycleTimer); cycleTimer = 0; cycleFor = '';
   if (imgEl.dataset.src && imgEl.src !== imgEl.dataset.src && /^blob:/.test(imgEl.src) && imgEl.dataset.gif) { imgEl.src = imgEl.dataset.src; } // back to the still picture
   delete imgEl.dataset.gif;
@@ -5751,6 +5769,7 @@ function startCycle(ev) {
     k = (k + 1) % order.length;
     const im = imgs[order[k]];
     if (im.complete && im.naturalWidth) {
+      lookShowFrame(order[k]);
       const [sx, sy, sw, sh] = coverRect(im), card = cardImage(im);
       showCtx.globalAlpha = 1; showCtx.clearRect(0, 0, VW, VH); showCtx.imageSmoothingEnabled = false;
       if (card) showCtx.drawImage(card, 0, 0); else showCtx.drawImage(im, sx, sy, sw, sh, 0, 0, VW, VH);
@@ -6212,23 +6231,28 @@ async function randomCommonsVideo() { // { blob, credit, title, source, duration
     liveUsed.add(title);
     const d = await commonsApi({ action: 'query', prop: 'videoinfo', titles: title, viprop: 'url|size|extmetadata|derivatives' });
     const vi = d.query?.pages?.[0]?.videoinfo?.[0]; if (!vi) continue;
-    const m = vi.extmetadata || {}, license = stripTags(m.LicenseShortName?.value), dur = +vi.duration || 0;
-    if (!COMMONS_FREE.test(license) || dur < VIDEO_MIN_S || dur > VIDEO_MAX_S) continue;
+    const m = vi.extmetadata || {}, license = stripTags(m.LicenseShortName?.value), dur = +vi.duration || 0; // (0 = not given: let the editor check)
+    if (!COMMONS_FREE.test(license)) { videoWhy = 'licence'; continue; }
+    if (dur && (dur < VIDEO_MIN_S || dur > VIDEO_MAX_S)) { videoWhy = 'length ' + Math.round(dur) + 's'; continue; }
     const name = stripTags(m.ObjectName?.value) || title.replace(/^File:|\.[a-z0-9]+$/gi, '');
     if (COMMONS_BLOCK.test(name)) continue;
     // the smallest playable copy at least ~360 px tall (else the biggest smaller one), not too heavy
-    const opts = (vi.derivatives || []).filter(x => x.src && x.type && probe.canPlayType(x.type.replace(/"/g, '"')) !== '')
-      .map(x => ({ src: x.src, h: +x.height || 0, bytes: (+x.bandwidth || 0) / 8 * dur }));
-    if (!opts.length && probe.canPlayType(vi.mime || '')) opts.push({ src: vi.url, h: +vi.height || 0, bytes: +vi.size || 0 });
+    // (some phones answer "" to canPlayType for WebM they can in fact play: then the WebM copies are tried anyway)
+    const ders = (vi.derivatives || []).filter(x => x.src && /webm|mp4|ogg|quicktime/i.test(x.type || x.src) && !/mjpeg|144p/i.test(x.src));
+    let playable = ders.filter(x => probe.canPlayType(x.type) !== '');
+    if (!playable.length) playable = ders.filter(x => /webm/i.test(x.type || x.src));
+    const opts = playable.map(x => ({ src: x.src, h: +x.height || 0, bytes: (+x.bandwidth || 0) / 8 * (dur || 30) }));
+    if (!opts.length && (vi.url && (probe.canPlayType(vi.mime || '') || /webm/i.test(vi.mime || '')))) opts.push({ src: vi.url, h: +vi.height || 0, bytes: +vi.size || 0 });
+    if (!opts.length) { videoWhy = 'no playable copy'; continue; }
     const fit = opts.filter(x => !x.bytes || x.bytes < VIDEO_MAX_BYTES);
     const pick = fit.filter(x => x.h >= 340).sort((a, b) => a.h - b.h)[0] || fit.sort((a, b) => b.h - a.h)[0];
-    if (!pick) continue;
-    const res = await fetch(pick.src); if (!res.ok) continue;
+    if (!pick) { videoWhy = 'too big'; continue; }
+    const res = await fetch(pick.src); if (!res.ok) { videoWhy = 'download ' + res.status; continue; }
     const artist = (stripTags(m.Artist?.value) || 'unknown').slice(0, 80);
     const source = vi.descriptionurl || 'https://commons.wikimedia.org/wiki/' + encodeURIComponent(title.replace(/ /g, '_'));
     return { blob: await res.blob(), credit: `${artist} · ${license} · Wikimedia Commons`.slice(0, 150), title: name, source, duration: dur };
   }
-  throw new Error('no usable video after 10 tries');
+  throw new Error('no usable video after 10 tries (last: ' + videoWhy + ')');
 }
 function freshEditor() { // (re)loads the invisible editor frame and resolves once curatorRender is ready
   return new Promise((resolve, reject) => {
@@ -6270,14 +6294,14 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       if (next.k !== kindNow()) next = fetchFor(kindNow()); // the toggle changed (or videos gave out)
       const kind = next.k;
       let pic;
-      try { pic = await next.pr; } catch (e) { if (kind === 'video') { vidFails++; console.warn('gallery: no video —', e.message); next = fetchFor(kindNow()); continue; } throw e; }
+      try { pic = await next.pr; } catch (e) { if (kind === 'video') { vidFails++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: no video —', e.message); next = fetchFor(kindNow()); continue; } throw e; }
       next = fetchFor(kindNow()); // fetch ahead
       if (!ed || made % LIVE_EDITOR_REUSE === 0) ed = await freshEditor();
       made++;
       let made1;
       if (kind === 'video') {
-        try { made1 = await ed.curatorRenderVideo(pic.blob); vidFails = 0; }
-        catch (e) { vidFails++; console.warn('gallery: video cycle failed —', e.message); ed = null; made = 0; continue; }
+        try { made1 = await ed.curatorRenderVideo(pic.blob); vidFails = 0; videoTrouble = ''; window.__mockKindLabel && window.__mockKindLabel(); }
+        catch (e) { vidFails++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: video cycle failed —', e.message); ed = null; made = 0; continue; }
       }
       const asCycle = kind === 'video' || (kind === 'cycle' && typeof ed.curatorRenderCycle === 'function');
       if (!made1) made1 = asCycle ? await ed.curatorRenderCycle(pic.blob) : await ed.curatorRender(pic.blob);
@@ -6840,13 +6864,12 @@ function drawScrub() {
       const hNew = new Date(sb.list[j - 1].t), hThis = new Date(m.t);
       if (hNew.getHours() !== hThis.getHours() || hNew.toDateString() !== hThis.toDateString()) {
         const bx = x - SCRUB_STEP_PX / 2;
-        c.fillStyle = 'rgba(168,137,79,0.5)'; c.fillRect(Math.round(bx), y - 2, 1, barH + 6);
         if (bx - lastLabelX >= 34) { c.fillStyle = 'rgba(168,137,79,1)'; c.fillText(String(hNew.getHours()).padStart(2, '0') + ':00', bx, y + barH + 8); lastLabelX = bx; }
       }
     }
     const picked = j === sb.idx;
     c.fillStyle = rgbC(m.col, 1); c.fillRect(Math.round(x - tickW / 2), picked ? y - 2 : y, tickW, picked ? barH + 4 : barH);
-    if (picked) { c.fillStyle = 'rgba(255,221,0,1)'; c.beginPath(); c.arc(x, y + barH + 4.5, 2, 0, Math.PI * 2); c.fill(); }
+    if (picked) { c.fillStyle = 'rgba(255,221,0,1)'; c.beginPath(); c.arc(x, y + barH / 2, 2.6, 0, Math.PI * 2); c.fill(); } // the selected one: a yellow dot in the middle of its tick
   }
   c.restore();
   { // the picked stop's exact time, just above its tick, in the hour labels' type (kept inside the strip at the ends)

@@ -926,6 +926,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #ecBody { flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
   .ecGroup { background: var(--panel); border-radius: 3px; padding: 2px 6px; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; }
   .ecRoute { display: flex; align-items: flex-start; gap: 5px; font-size: 9.5px; line-height: 1.25; }
+  .ecRoute { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; } /* the place headers take taps (the rest of the card lets them fall through) */
   .ecRoute span.txt { overflow-wrap: anywhere; }
   .ecRoute .ecMark { margin-top: 2px; }
   .ecMark { flex: 0 0 auto; box-sizing: border-box; width: 7px; height: 7px; background: var(--lightgreen); }
@@ -7769,7 +7770,10 @@ function drawBars(now) {
   };
   const outlines = [];
   const isSelSt = (st) => st.members ? st.members.some(k => selSet.has(k)) : selSet.has(st.key); // a burst is highlighted when any of its lights is
-  const notch = (x, y, w, fracs, a) => { if (!fracs || !fracs.length || w < 4) return; c.fillStyle = `rgba(253,240,214,${0.55 * a})`; for (const f of fracs) c.fillRect(Math.round(x + w * f) - 0.5 / dpr, y + BARS_H * 0.2, 1 / dpr * 1.2, BARS_H * 0.6); };
+  // notches: lime cuts, 3 px wide, the full height of the segment (lime segments get none)
+  const notch = (x, y, w, fracs, a) => { if (!fracs || !fracs.length || w < 4) return; const nw = 3;
+    c.fillStyle = `rgba(${LIME[0]},${LIME[1]},${LIME[2]},${a})`;
+    for (const f of fracs) c.fillRect(Math.round(x + w * f - nw / 2), y, nw, BARS_H); };
   barsHitRects = [];
   let selReach = null, selLine = null; // where the highlighted light sits on the scrolling bars (content coords)
   const reachLabels = []; // distance labels for the reach segments (where, how wide, how far, selected?)
@@ -7901,7 +7905,7 @@ function drawBars(now) {
     }
     // grows from its left edge, while the cells after it slide right on the same spring: no gap
     if (cw > 0.05 && st.alive) barsHitRects.push([M + st.p * slotW, M + st.p * slotW + cw, 1, st.key]);
-    if (cw > 0.05) { c.fillStyle = rgbC(st.col, ca); c.fillRect(M + st.p * slotW, y2 + (BARS_H - ch) / 2, cw, ch); notch(M + st.p * slotW, y2, cw, st.notches, ca * st.s); if (isSelSt(st)) outlines.push([M + st.p * slotW, y2, cw, st.alive ? ca : st.s * st.s]); }
+    if (cw > 0.05) { c.fillStyle = rgbC(st.col, ca); c.fillRect(M + st.p * slotW, y2 + (BARS_H - ch) / 2, cw, ch); if (!(st.col === LIME || (st.col && st.col[1] > 240))) notch(M + st.p * slotW, y2, cw, st.notches, ca * st.s); /* none on lime segments */ if (isSelSt(st)) outlines.push([M + st.p * slotW, y2, cw, st.alive ? ca : st.s * st.s]); }
   }
 
   for (const [ox, oy, ow, oa] of outlines) outline(ox, oy, ow, oa); // open-ended where a segment runs under a margin // on top, so neighbours never cover them

@@ -9,7 +9,7 @@
 // GIF: a cycle as one animated GIF, so press-and-hold can save it to Photos (on the card and in the photo
 // tab). makeCycleGif(sources, { ms, boomerang }) → Promise<Blob>; sources are images / canvases, all one size.
 // A boomerang plays 1…N…2 like the lamp; it loops forever. (Small LZW encoder, no library.)
-function gifEncode(frames, w, h, delayCs) {
+async function gifEncode(frames, w, h, delayCs) { // (yields between frames, so encoding never freezes the page)
   const pal = new Map(); let over = false;
   for (const d of frames) { for (let i = 0; i < d.length; i += 4) { const c = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2]; if (!pal.has(c)) { if (pal.size >= 256) { over = true; break; } pal.set(c, pal.size); } } if (over) break; }
   let colors, indexOf;
@@ -45,6 +45,7 @@ function gifEncode(frames, w, h, delayCs) {
     emit(prefix); emit(eoi); if (nb > 0) bytes.push(acc & 255);
     for (let i = 0; i < bytes.length; i += 255) { const n = Math.min(255, bytes.length - i); b8(n); for (let j = 0; j < n; j++) out.push(bytes[i + j]); }
     b8(0);
+    await new Promise(r => setTimeout(r, 0));
   }
   b8(0x3B);
   return new Blob([new Uint8Array(out)], { type: 'image/gif' });
@@ -125,7 +126,7 @@ async function makeCycleGif(sources, opts) {
   const datas = ok.map(im => { g.clearRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; });
   const order = opts.boomerang ? [...datas, ...datas.slice(1, -1).reverse()] : datas;
   await new Promise(r => setTimeout(r, 0));
-  return gifEncode(order, w, h, Math.max(2, Math.round((opts.ms || 500) / 10)));
+  return await gifEncode(order, w, h, Math.max(2, Math.round((opts.ms || 500) / 10)));
 }
 </script>
 <script>
@@ -142,6 +143,7 @@ async function makeCycleGif(sources, opts) {
     '#photoView,#photoView *{touch-action:manipulation}#photoView img.pvDrag{touch-action:none;cursor:ns-resize}.pvHint{font-size:9px!important;opacity:.6}' +
     '#photoView{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;box-sizing:border-box}' +
     '#photoView img{width:100%;max-width:1200px;height:auto;display:block;image-rendering:pixelated;image-rendering:crisp-edges;-webkit-touch-callout:default}' +
+    '#photoView a.pvSrc,#photoView #pvTry{-webkit-touch-callout:default!important;-webkit-user-drag:auto!important;touch-action:auto!important}' + /* links here behave like normal Safari links: press and hold → Open in New Tab / Copy Link… */
     '#photoView p{margin:0;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;color:rgba(240,230,210,.6);text-align:center}' +
     '#pvLook{width:100%;max-width:420px;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.03em;color:rgba(240,230,210,.6);display:flex;flex-direction:column;align-items:center}' +
     '#pvLookBtn{background:#1d1610;border:0;border-radius:4px;color:rgba(240,230,210,.7);width:40px;height:20px;display:grid;place-items:center;cursor:pointer;padding:0}' +
@@ -166,6 +168,8 @@ async function makeCycleGif(sources, opts) {
     '#pvStrip{display:flex;gap:4px;width:100%;max-width:420px;margin-top:4px}#pvStrip canvas{flex:1 1 0;min-width:0;width:100%;height:auto;image-rendering:pixelated;opacity:.45;outline:1px solid transparent;outline-offset:1px;cursor:pointer;transition:opacity .15s}#pvStrip canvas.on{opacity:1;outline-color:rgba(245,238,220,.8)}#pvStrip.paused canvas.on{outline-style:dashed}' +
     '.pvCell.pvAnim{pointer-events:none}.pvCell.pvAnim .pvL::after{content:" ∿";color:rgba(240,230,210,.45)}.pvCell.pvAnim .pvV{color:#f5eedc!important}' +
     '.pvVidInfo{font-size:10px!important;color:rgba(240,230,210,.45)!important}.pvClip{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;margin-top:10px}.pvClip video{width:100%;display:block;border-radius:4px;background:#000}.pvClip p{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
+    '#pvMotion{width:100%;max-width:420px;margin-top:2px}#pvMotionBtn{background:none;border:0;color:rgba(240,230,210,.6);font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;padding:8px 0;display:flex;align-items:center;gap:6px;cursor:pointer}#pvMotionBtn svg{transition:transform .2s}#pvMotion.open #pvMotionBtn svg{transform:rotate(180deg)}#pvMotionBody{display:none;flex-direction:column;gap:10px;padding:12px 14px;border-radius:10px;background:#1e1712}#pvMotion.open #pvMotionBody{display:flex}.pvDial input[disabled]{opacity:.3}' +
+    '#pvMotionBody,#pvMotionBody *{font:300 11px "SF Mono",Menlo,monospace!important;letter-spacing:.04em}#pvMotionBody .pvCell{display:flex;align-items:center;gap:12px}#pvMotionBody .pvL{flex:none;width:44px;color:rgba(240,230,210,.6)}#pvMotionBody .pvV{flex:none;min-width:120px;text-align:right;color:#f5eedc}#pvMotionBody .pvNote{color:rgba(240,230,210,.45)}' +
     '.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
   const blackBar = () => { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#000000')); }; // the address bar: black here, not the gallery's beige
   blackBar();
@@ -179,7 +183,7 @@ async function makeCycleGif(sources, opts) {
     const source = q.get('source'), m = /^(.*?)((?:photo|video): .*)$/.exec(title);
     if (source && /^https:\/\//.test(source) && m) {
       cap.append(m[1]);
-      const a = document.createElement('a'); a.href = source; a.target = '_blank'; a.rel = 'noopener'; a.textContent = m[2];
+      const a = document.createElement('a'); a.className = 'pvSrc'; a.href = source; a.target = '_blank'; a.rel = 'noopener'; a.textContent = m[2];
       a.style.cssText = 'color:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)';
       cap.append(a);
     } else cap.textContent = title;
@@ -202,7 +206,13 @@ async function makeCycleGif(sources, opts) {
       const info = document.createElement('p'); info.className = 'pvVidInfo';
       info.textContent = 'video · ' + V.span + ' · covers ' + f(V.seconds) + ' of ' + f(V.duration) + ', from ' + f(V.start) + ' · ' + (V.loop ? 'loop' : 'boomerang') + (V.motion != null ? ' · motion ' + V.motion : '');
       cap.after(info);
-      if (cyc.clip) {
+      if (cyc.clip && cyc.showClip !== false && /^gif/.test(V.span || '')) { // a GIF cycle: the original GIF, playing as it does
+        const box = document.createElement('div'); box.className = 'pvClip';
+        const g = document.createElement('img'); g.src = cyc.clip; g.alt = 'original GIF'; g.style.cssText = 'width:100%;display:block;border-radius:4px;background:#000;image-rendering:auto';
+        const lab = document.createElement('p'); lab.textContent = 'original GIF — ' + (V.frames ? V.frames + ' frames, ' : '') + f(V.duration);
+        g.onerror = () => { lab.textContent = 'original GIF no longer available — reopen it from the gallery'; };
+        box.append(g, lab); v.append(box);
+      } else if (cyc.clip && cyc.showClip !== false) {
         const box = document.createElement('div'); box.className = 'pvClip';
         const cv = document.createElement('video'); cv.src = cyc.clip; cv.muted = true; cv.playsInline = true; cv.autoplay = true; cv.setAttribute('playsinline', ''); cv.controls = false;
         const lab = document.createElement('p'); lab.textContent = 'original clip — the part the 10 frames cover (' + f(V.start) + '–' + f(V.start + V.seconds) + '), on repeat';
@@ -261,7 +271,7 @@ function pvCyclePlayer(im, cyc) {
   const orig = cyc.frames.map(u => { const x = new Image(); x.src = u; return x; });
   const thumbs = orig.map((x, i) => { const t = document.createElement('canvas'); t.width = 80; t.height = 60; strip.appendChild(t); return t; });
   const n = orig.length, order = cyc.boom ? [...orig.keys(), ...[...orig.keys()].slice(1, -1).reverse()] : [...orig.keys()];
-  const P = { orig, edited: null, cur: 0, k: 0, paused: false, onFrame: null, strip, n, ms: Math.max(100, +cyc.ms || 500), anim: cyc.anim || {}, boom: !!cyc.boom, src: Array.isArray(cyc.src) && cyc.src.length === orig.length ? cyc.src : null }; // src: each frame's own picture (video cycles)
+  const P = { orig, edited: null, cur: 0, k: 0, paused: false, onFrame: null, strip, n, ms: Math.max(100, +cyc.ms || 500), anim: cyc.anim || {}, boom: !!cyc.boom, src: Array.isArray(cyc.src) && cyc.src.length === orig.length ? cyc.src : null, clip: cyc.clip || null, video: cyc.video || null }; // src: each frame's own picture (video cycles)
   const srcOf = (i) => (P.edited && P.edited[i]) || orig[i];
   const ready = (x) => x instanceof HTMLCanvasElement || (x.complete && x.naturalWidth);
   P.thumb = (i) => { const x = srcOf(i); if (!ready(x)) return; const w = x.naturalWidth || x.width, h = x.naturalHeight || x.height, t = thumbs[i]; if (t.height !== Math.round(80 * h / w)) t.height = Math.round(80 * h / w); const tg = t.getContext('2d'); tg.imageSmoothingEnabled = true; tg.drawImage(x, 0, 0, t.width, t.height); };
@@ -271,8 +281,21 @@ function pvCyclePlayer(im, cyc) {
     thumbs.forEach((t, j) => t.classList.toggle('on', j === i));
     if (P.onFrame) P.onFrame(i);
   };
-  P.setGif = (sources) => { const token = P.gifToken = {}; makeCycleGif(sources, { ms: P.ms, boomerang: P.boom }).then(b => { if (!b || P.gifToken !== token) return; const u = URL.createObjectURL(b); if (P.gifUrl) URL.revokeObjectURL(P.gifUrl); P.gifUrl = u; im.src = u; }); };
-  const tick = () => { if (!P.paused) { P.k = (P.k + 1) % order.length; P.draw(order[P.k]); } setTimeout(tick, P.ms); };
+  // the GIF (what press-and-hold saves) is only made when someone actually starts pressing on the picture —
+  // edits just note which frames it should be made from. (The phone's save menu takes about half a second to
+  // appear; making the GIF usually takes less, so it's there in time.)
+  let gifFrom = null, gifBuilt = null, gifBusy = null;
+  P.setGif = (sources) => { gifFrom = sources; };
+  const buildGif = () => {
+    if (!gifFrom || gifBuilt === gifFrom) return gifBusy;
+    const from = gifFrom;
+    gifBusy = makeCycleGif(from, { ms: P.ms, boomerang: P.boom }).then(b => { if (!b || gifFrom !== from) return; const u = URL.createObjectURL(b); if (P.gifUrl) URL.revokeObjectURL(P.gifUrl); P.gifUrl = u; im.src = u; gifBuilt = from; });
+    return gifBusy;
+  };
+  im.addEventListener('touchstart', buildGif, { passive: true });
+  im.addEventListener('pointerdown', buildGif);
+  im.addEventListener('contextmenu', buildGif);
+  const tick = () => { if (!P.paused && !P.editHold) { P.k = (P.k + 1) % order.length; P.draw(order[P.k]); } setTimeout(tick, P.ms); };
   thumbs.forEach((t, i) => t.addEventListener('click', () => {
     if (P.paused && P.cur === i) { P.paused = false; P.k = Math.max(0, order.indexOf(i)); }
     else { P.paused = true; P.draw(i); }
@@ -354,14 +377,14 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P) {
     });
     panel.querySelector('#pvTry').href = 'index.html#try=' + encodeURIComponent(JSON.stringify(fromEditor())) +
       (P ? '&cycle=' + encodeURIComponent(JSON.stringify({ anim: P.anim, boom: P.boom, src: P.src || undefined })) : ''); // a cycle: the editor opens in cycle mode with this motion
-    const changed = JSON.stringify(st) !== JSON.stringify(original);
+    const changed = JSON.stringify(st) !== JSON.stringify(original) || !!(P && P.retimed);
     panel.querySelector('#pvUndo').classList.toggle('off', !changed);
   };
   // RE-MAKE THE PHOTO: at most once per screen refresh, always with the latest settings. The editor draws,
   // and its canvas is copied straight onto a canvas laid over the photo (instant). The <img> underneath
   // catches up a moment after you stop, so press-and-hold still saves what you see.
   let queued = false, saveTimer = 0, lastUrl = null;
-  const isOriginal = () => JSON.stringify(st) === JSON.stringify(original);
+  const isOriginal = () => JSON.stringify(st) === JSON.stringify(original) && !(P && P.retimed);
   // CYCLE: the moving sliders follow the frame on show; an edit re-makes all 10 frames, one per screen
   // refresh, the frame on show first (until then a frame shows as it was). Back to the original settings →
   // the original frames. The saved GIF is re-made once every frame is done.
@@ -373,27 +396,52 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P) {
     const canv = Array.from({ length: P.n }, () => document.createElement('canvas'));
     let dirty = new Set(), running = false, gen = 0;
     const frameSt = (i) => { const f = JSON.parse(JSON.stringify(st)); for (const [id, vals] of Object.entries(animById)) { const v = vals[i] ?? 0; if (v > 0) f.sliders[id] = v; else delete f.sliders[id]; } return f; };
-    // a video cycle: each frame is its own picture, so the editor loads that frame's picture first
-    const srcBlobs = P.src ? P.src.map(u => fetch(u).then(r => r.blob())) : null;
-    let loadedIdx = 0; // the editing tools start with frame 1's picture
-    const step = async () => {
-      if (!dirty.size) { running = false; P.setGif(P.edited || P.orig); return; }
-      const i = dirty.has(P.cur) ? P.cur : dirty.values().next().value; dirty.delete(i);
-      try {
-        if (srcBlobs && loadedIdx !== i) { await ed.curatorLoad(await srcBlobs[i]); loadedIdx = i; }
-        const src = ed.curatorSet(frameSt(i)), c = canv[i];
-        if (c.width !== src.width || c.height !== src.height) { c.width = src.width; c.height = src.height; }
-        const cg = c.getContext('2d'); cg.imageSmoothingEnabled = false; cg.clearRect(0, 0, c.width, c.height); cg.drawImage(src, 0, 0);
-        if (!P.edited) P.edited = Array(P.n).fill(null);
-        P.edited[i] = c; P.thumb(i); if (i === P.cur) P.draw(i);
-      } catch (e) { console.warn('photo tab: frame re-make failed —', e.message); }
-      requestAnimationFrame(step);
+    // SMOOTH EDITING (as in the editor): while you're dragging, playback holds on the frame on show and only
+    // that frame is redrawn, at most once per screen refresh, always with the latest settings. A moment after
+    // you stop, the other frames catch up (as many per refresh as fit in ~10 ms) and playback carries on; the saved GIF is re-made
+    // only when someone presses on the picture to save it. A video / GIF cycle's frames are each their own
+    // picture: they're decoded once in the editing tools and swapped in (curatorSetFrame), not reloaded per edit.
+    let srcBlobs = P.src ? P.src.map(u => fetch(u).then(r => r.blob())) : null;
+    const srcBlobs0 = srcBlobs, src0 = P.src;
+    let prepared = null; // the blob set currently decoded in the editing tools
+    const prepare = async () => { if (!srcBlobs || prepared === srcBlobs) return; const want = srcBlobs, blobs = await Promise.all(want); await ed.curatorPrepFrames(blobs); prepared = want; };
+    const draw1 = (i) => { const f = frameSt(i); return srcBlobs ? ed.curatorSetFrame(i, f) : ed.curatorSet(f); };
+    let lastInput = 0, gifTimer = 0, raf = 0;
+    const HOLD_MS = 350;
+    const paint = (i) => {
+      const src = draw1(i), c = canv[i];
+      if (c.width !== src.width || c.height !== src.height) { c.width = src.width; c.height = src.height; }
+      const cg = c.getContext('2d'); cg.imageSmoothingEnabled = false; cg.clearRect(0, 0, c.width, c.height); cg.drawImage(src, 0, 0);
+      if (!P.edited) P.edited = Array(P.n).fill(null);
+      P.edited[i] = c; P.thumb(i); if (i === P.cur) P.draw(i);
     };
+    const step = async () => {
+      raf = 0;
+      try { await prepare(); } catch (e) { console.warn('photo tab: frames not ready —', e.message); running = false; return; }
+      const editing = performance.now() - lastInput < HOLD_MS;
+      try {
+        if (editing) { if (dirty.has(P.cur)) { dirty.delete(P.cur); paint(P.cur); } }
+        else { const t0 = performance.now(); do { const i = dirty.has(P.cur) ? P.cur : dirty.values().next().value; dirty.delete(i); paint(i); } while (dirty.size && performance.now() - t0 < 10); } // catch-up within a small time budget per refresh
+      } catch (e) { console.warn('photo tab: frame re-make failed —', e.message); }
+      if (dirty.size || editing) { raf = requestAnimationFrame(step); return; }
+      running = false; P.editHold = false;
+      P.setGif(P.edited || P.orig); // (noted only: the GIF itself is made when someone presses to save)
+    };
+    const kick = () => { if (!running) { running = true; raf = requestAnimationFrame(step); } };
+    // the motion dials hand over newly picked frames: they become the cycle's pictures, re-made in the current look
+    P.retime = (blobs) => {
+      srcBlobs = blobs.map(b => Promise.resolve(b)); P.retimed = true;
+      P.src = blobs.map(b => URL.createObjectURL(b));
+      P.edited = Array(P.n).fill(null); for (let i = 0; i < P.n; i++) dirty.add(i);
+      sync(); kick();
+    };
+    P.unretime = () => { if (!P.retimed) return; srcBlobs = srcBlobs0; P.src = src0; P.retimed = false; if (P.onUnretime) P.onUnretime(); };
     remake = () => {
-      if (isOriginal()) { dirty.clear(); P.edited = null; P.orig.forEach((x, i) => P.thumb(i)); P.draw(P.cur); P.setGif(P.orig); return; }
+      lastInput = performance.now(); P.editHold = true; clearTimeout(gifTimer);
+      if (isOriginal()) { dirty.clear(); P.edited = null; P.editHold = false; P.orig.forEach((x, i) => P.thumb(i)); P.draw(P.cur); P.setGif(P.orig); return; }
       P.edited = P.edited || Array(P.n).fill(null);
       for (let i = 0; i < P.n; i++) dirty.add(i);
-      if (!running) { running = true; requestAnimationFrame(step); }
+      kick();
     };
   } else {
   const stage = document.createElement('div'); stage.className = 'pvStage';
@@ -440,9 +488,91 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P) {
   panel.querySelector('#pvUndo').addEventListener('click', (e) => {
     e.preventDefault();
     Object.assign(st, JSON.parse(JSON.stringify(original))); st.sliders = JSON.parse(JSON.stringify(original.sliders));
+    if (P && P.unretime) P.unretime(); // and the motion back to how it was cut
     sync(); remake(); // snaps straight back to the original photo
   });
   sync();
+  if (P && P.clip && P.video) pvMotionDials(P, ed);
+}
+// MOTION DIALS (photo tab, video & GIF cycles): a fold-out under the settings with two dials that re-pick the
+// cycle's 10 frames from the original clip / GIF — "every" (how many of its frames apart they are) and
+// "start" (where they begin). Turning a dial re-picks the frames a moment after you let go, then they're
+// re-made in the current look. "reset" puts the motion back as it was cut.
+function pvMotionDials(P, ed) {
+  const V = P.video, isGif = /^gif/.test(V.span || '');
+  const wrap = document.createElement('div'); wrap.id = 'pvMotion';
+  wrap.innerHTML = '<button type="button" id="pvMotionBtn" aria-expanded="false">motion <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>' +
+    '<div id="pvMotionBody"><div class="pvNote">loading the original…</div></div>';
+  const look = document.getElementById('pvLook'); (look || P.strip).after(wrap);
+  const btn = wrap.querySelector('#pvMotionBtn'), body = wrap.querySelector('#pvMotionBody');
+  let built = false;
+  btn.addEventListener('click', () => {
+    const open = !wrap.classList.contains('open'); wrap.classList.toggle('open', open); btn.setAttribute('aria-expanded', String(open));
+    if (open && !built) { built = true; build().catch(e => { body.innerHTML = '<div class="pvNote">motion editing not available — ' + pvEsc(e.message) + '</div>'; }); }
+  });
+  const fmtS = (x) => (+x).toFixed(x < 10 ? 2 : 1).replace(/\.?0+$/, '') + ' s';
+  async function build() {
+    const clipBlob = await (await fetch(P.clip)).blob();
+    let total, secOf, steps, cur, frames; // total: frames in the clip; secOf(i): seconds at frame i
+    let gif = null, fps = 30, dur = 0;
+    if (isGif) {
+      gif = gifDecode(await clipBlob.arrayBuffer()); if (!gif) throw new Error('GIF unreadable');
+      total = gif.frames.length; const acc = [0]; for (const f of gif.frames) acc.push(acc[acc.length - 1] + f.delay); secOf = i => acc[Math.max(0, Math.min(total, i))] / 1000; dur = acc[total] / 1000;
+      const maxStep = Math.max(1, Math.floor((total - 1) / (P.n - 1)));
+      steps = [...Array(maxStep).keys()].map(i => i + 1); if (total > P.n) steps.push('loop');
+      cur = { step: V.gifStep ?? 'loop', start: V.gifStart || 0 }; if (!steps.includes(cur.step)) cur.step = steps[steps.length - 1];
+    } else {
+      const info = await ed.curatorClipInfo(clipBlob); fps = info.fps; dur = info.dur; total = Math.floor(dur * fps); secOf = i => i / fps;
+      const all = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 24, 27, 30, 34, 38, 42, 46, 50, 55, 60, 66, 72, 80, 90, 105, 120, 150, 180, 240, 300];
+      steps = all.filter(st => (P.n - 1) * st < total);
+      if (!steps.length) steps = [1];
+      const want = (V.seconds || 1) / (P.n - 1) * fps; let best = steps[0]; for (const st of steps) if (Math.abs(Math.log(st / want)) < Math.abs(Math.log(best / want))) best = st;
+      cur = { step: best, start: Math.round((V.start || 0) * fps) };
+    }
+    const maxStart = () => cur.step === 'loop' ? 0 : Math.max(0, total - 1 - (P.n - 1) * cur.step);
+    body.innerHTML =
+      '<label class="pvCell pvEdit moved pvDial"><span class="pvL">every</span><input type="range" id="pvEvery" min="0" max="' + (steps.length - 1) + '" step="1"><span class="pvV" id="pvEveryV"></span></label>' +
+      '<label class="pvCell pvEdit moved pvDial"><span class="pvL">start</span><input type="range" id="pvStart" min="0" step="1"><span class="pvV" id="pvStartV"></span></label>' +
+      '<div class="pvNote" id="pvMotionNote"></div>';
+    const ev = body.querySelector('#pvEvery'), sv = body.querySelector('#pvStart'), evV = body.querySelector('#pvEveryV'), svV = body.querySelector('#pvStartV'), note = body.querySelector('#pvMotionNote');
+    const fillR = (el) => el.style.setProperty('--p', ((el.value - el.min) / Math.max(1, el.max - el.min) * 100) + '%');
+    const show = () => {
+      ev.value = steps.indexOf(cur.step); sv.max = maxStart(); cur.start = Math.min(cur.start, maxStart()); sv.value = cur.start; sv.disabled = cur.step === 'loop';
+      evV.textContent = cur.step === 'loop' ? 'whole loop' : cur.step + (cur.step === 1 ? ' frame' : ' frames') + ' · ' + fmtS(secOf(cur.step) - secOf(0));
+      svV.textContent = cur.step === 'loop' ? '—' : fmtS(secOf(cur.start));
+      const spanS = cur.step === 'loop' ? dur : secOf(cur.start + (P.n - 1) * cur.step) - secOf(cur.start);
+      note.textContent = 'the 10 frames cover ' + fmtS(spanS) + ' of ' + fmtS(dur);
+      fillR(ev); fillR(sv);
+    };
+    P.onUnretime = () => { cur = { ...first }; show(); };
+    const first = { ...cur }; show();
+    let timer = 0, gen = 0;
+    const repick = async () => {
+      const my = ++gen; note.textContent = 'picking frames…';
+      let blobs;
+      if (isGif) {
+        const idx = cur.step === 'loop' ? Array.from({ length: P.n }, (_, i) => Math.floor(i * total / P.n)) : Array.from({ length: P.n }, (_, i) => Math.min(total - 1, cur.start + i * cur.step));
+        blobs = await pvGifFrames(gif, idx);
+      } else blobs = await ed.curatorClipFrames(clipBlob, secOf(cur.start), cur.step, P.n);
+      if (my !== gen) return;
+      P.retime(blobs); show();
+    };
+    const onInput = () => { cur.step = steps[+ev.value]; cur.start = +sv.value; show(); clearTimeout(timer); timer = setTimeout(repick, 350); };
+    ev.addEventListener('input', onInput); sv.addEventListener('input', onInput);
+  }
+}
+async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on white, like the Gallery makes them
+  const src = document.createElement('canvas'); src.width = g.w; src.height = g.h; const sg = src.getContext('2d');
+  let cw = g.w, ch = g.h; if (cw / ch > 4 / 3) cw = Math.round(ch * 4 / 3); else ch = Math.round(cw * 3 / 4);
+  const fw = Math.min(800, Math.max(cw, 400)), fh = Math.round(fw * 3 / 4), out = document.createElement('canvas'); out.width = fw; out.height = fh; const og = out.getContext('2d');
+  og.imageSmoothingEnabled = cw >= fw;
+  const blobs = [];
+  for (const i of idx) {
+    sg.putImageData(new ImageData(g.frames[i].data, g.w, g.h), 0, 0);
+    og.fillStyle = '#fff'; og.fillRect(0, 0, fw, fh); og.drawImage(src, (g.w - cw) >> 1, (g.h - ch) >> 1, cw, ch, 0, 0, fw, fh);
+    blobs.push(await new Promise(r => out.toBlob(r, 'image/jpeg', 0.92)));
+  }
+  return blobs;
 }
 </script>
 <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.10.0/dist/maplibre-gl.css" rel="stylesheet">
@@ -5693,7 +5823,8 @@ imgWrap.addEventListener('click', (e) => {
   const url = imgEl.dataset.src || imgEl.src; if (!url) return;
   const ev = events.find(x => evKey(x) === selectedKey);
   const look = ev ? evLook(ev) : null;
-  const cyc = ev && ev.frames && ev.frames.length > 1 && mockKind !== 'still' ? { frames: ev.frames, boom: !!ev.boomerang, ms: ev.frameMs || 500, anim: ev.anim || {}, src: ev.srcs || null, video: ev.video || null, clip: ev.clipUrl || null } : null; // a cycle opens as a cycle
+  const cyc = ev && ev.frames && ev.frames.length > 1 && mockKind !== 'still' ? { frames: ev.frames, boom: !!ev.boomerang, ms: ev.frameMs || 500, anim: ev.anim || {}, src: ev.srcs || null, video: ev.video || null, clip: ev.clipUrl || null,
+    showClip: !!(ev.clipUrl && ev.video && (['moment', 'stretch'].includes(ev.video.span) || /^gif/.test(ev.video.span))) } : null; // a cycle opens as a cycle
   window.open(location.pathname + '#photo=' + encodeURIComponent(url) + '&title=' + encodeURIComponent(photoTitle(ev)) +
     (look ? '&look=' + encodeURIComponent(typeof look === 'string' ? look : JSON.stringify(look)) : '') +
     (cyc ? '&cycle=' + encodeURIComponent(JSON.stringify(cyc)) : '') +
@@ -5742,7 +5873,7 @@ function photoTitle(ev) {
   label(); document.querySelector('main').appendChild(btn);
 })();
 // (mockKind: see SAMPLE PHOTOS AS CYCLES)
-let videoWhy = '', videoTrouble = '', videoOk = 0, videoBad = 0; // (testing) how videos are faring, shown on the samples button
+let videoWhy = '', videoTrouble = '', videoOk = 0, videoBad = 0, qualitySkips = 0; // (testing) how videos are faring, shown on the samples button
 let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v2'); } catch (e) {} return ['still', 'cycle', 'video'].includes(v) ? v : 'video'; })(); // 'video' = video cycles (default while we try them)
 // toggle (testing): sample photos made as cycles (default) or stills — applies to photos made from now on;
 // an open card starts / stops playing straight away
@@ -5751,7 +5882,7 @@ let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v
   btn.id = 'mockKindBtn';
   // (testing) in video mode, if videos keep failing the reason shows on the button (they fall back to photo cycles)
   // (a tally: videos made / videos that failed, and the last failure's reason — one bad clip among good ones is normal)
-  const label = () => { btn.textContent = 'samples: ' + ({ video: 'video cycle', cycle: 'photo cycle', still: 'still' })[mockKind] + (mockKind === 'video' && (videoOk || videoBad) ? ' — ' + videoOk + ' ok · ' + videoBad + ' failed' + (videoTrouble ? ' (last: ' + videoTrouble.slice(0, 40) + ')' : '') : '') + ' ▸'; };
+  const label = () => { btn.textContent = 'samples: ' + ({ video: 'video cycle', cycle: 'photo cycle', still: 'still' })[mockKind] + (mockKind === 'video' && (videoOk || videoBad) ? ' — ' + videoOk + ' ok · ' + videoBad + ' failed' + (videoTrouble ? ' (last: ' + videoTrouble.slice(0, 40) + ')' : '') : '') + (qualitySkips ? ' · ' + qualitySkips + ' dull skipped' : '') + ' ▸'; };
   window.__mockKindLabel = label;
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -5820,7 +5951,8 @@ function cardImage(im = imgEl) {
 // cycle's own pace (the lamp's half-second a frame). Frames are drawn exactly like the final reveal picture.
 // Press-and-hold saves the cycle as an animated GIF: once it's playing, the invisible <img> laid over the
 // card (what the phone saves) is swapped to the cycle's GIF (made once per photo, kept with its frames).
-let cycleTimer = 0, cycleFor = '';
+let cycleTimer = 0, cycleFor = '', cycleGifWant = null;
+for (const t of ['touchstart', 'pointerdown', 'contextmenu']) imgEl.addEventListener(t, () => { if (cycleGifWant && cycleFor) cycleGifWant(); }, { passive: true });
 const cycleGifs = new Map(); // frames[0] url → gif url
 function cycleGifFor(ev) {
   const k = ev.frames[0];
@@ -5829,7 +5961,7 @@ function cycleGifFor(ev) {
   return cycleGifs.get(k);
 }
 function stopCycle() {
-  lookShowFrame(0);
+  lookShowFrame(0); cycleGifWant = null;
   clearTimeout(cycleTimer); cycleTimer = 0; cycleFor = '';
   if (imgEl.dataset.src && imgEl.src !== imgEl.dataset.src && /^blob:/.test(imgEl.src) && imgEl.dataset.gif) { imgEl.src = imgEl.dataset.src; } // back to the still picture
   delete imgEl.dataset.gif;
@@ -5838,7 +5970,8 @@ function startCycle(ev) {
   stopCycle();
   if (!ev || !ev.frames || ev.frames.length < 2 || mockKind === 'still') return;
   const key = evKey(ev), imgs = ev.frames.map(u => { const im = new Image(); im.src = u; return im; });
-  cycleGifFor(ev).then(u => { if (u && cycleFor === key && selectedKey === key) { imgEl.dataset.gif = '1'; imgEl.src = u; } });
+  // (the GIF is made only when someone starts pressing on the card's picture to save it — see below)
+  cycleGifWant = () => cycleGifFor(ev).then(u => { if (u && cycleFor === key && selectedKey === key && imgEl.src !== u) { imgEl.dataset.gif = '1'; imgEl.src = u; } });
   const order = ev.boomerang ? [...imgs.keys(), ...[...imgs.keys()].slice(1, -1).reverse()] : [...imgs.keys()];
   let k = 0; cycleFor = key;
   const tick = () => {
@@ -6397,7 +6530,7 @@ async function randomPixabayVideo() { // { blob, credit, title, source, duration
 //             timelapse, slow motion, stop motion, Super 8 / 16mm, video art, glitch, wildlife, pixel art…). (Bluesky's keyless search is patchy: when it refuses, the
 //             accounts route below carries on alone.)
 //   accounts: Bluesky's people search for makers — cinematographers, animators, motion designers, video
-//             artists, stop-motion and Super 8 people, nature videographers, glitch and Blender artists — then
+//             stop-motion and Super 8 people, nature videographers, glitch artists, experimental film — then
 //             only their posts that have video.
 // Filters on everything: no moderation-labelled posts (adult, graphic…), nothing that reads as news / politics,
 // hashtag finds need a few likes, very tall phone videos count for less (the 4:3 crop loses most of them).
@@ -6406,9 +6539,9 @@ async function randomPixabayVideo() { // { blob, credit, title, source, duration
 const BSKY_API = 'https://public.api.bsky.app/xrpc/', BSKY_SEARCH_API = 'https://api.bsky.app/xrpc/';
 const BSKY_TAGS = ['cinematography', 'experimentalfilm', 'videoart', 'animation', 'b3d', 'motiondesign', 'vfx', 'stopmotion',
   'timelapse', 'slowmotion', 'super8', '16mm', 'filmmaking', 'glitchart', 'wildlife', 'birding',
-  'surfing', 'nightphotography', 'pixelart', 'generativeart', 'dreamcore'];
-const BSKY_MAKERS = ['cinematographer', 'filmmaker', 'animator', 'motion designer', 'video artist', 'vfx artist', 'stop motion', 'super 8',
-  'nature videographer', 'glitch artist', 'blender artist', 'experimental film'];
+  'nightphotography', 'pixelart', 'generativeart', 'dreamcore'];
+const BSKY_MAKERS = ['cinematographer', 'filmmaker', 'animator', 'motion designer', 'stop motion', 'super 8',
+  'nature videographer', 'glitch artist', 'experimental film'];
 const BSKY_SKIP_TEXT = /\b(breaking|news|politic|election|vote|voting|senate|congress|president|trump|biden|harris|maga|gop|democrat|republican|minister|parliament|war|gaza|israel|ukraine|russia|protest|police|shooting|court|lawsuit|tariff|ceasefire|ICE)\b/i;
 let bskyPosts = null, bskyPicks = 0;
 const bskyPds = new Map();
@@ -6486,34 +6619,42 @@ async function randomBlueskyVideo() { // { blob, credit, title, source, duration
 // Photos come from Are.na 70% / Commons 30% (each falls back to the other).
 const ARENA_API = 'https://api.are.na/v2/', ARENA_SHARE = 0.7;
 let arenaChannels = null, arenaBlocks = [], arenaPicks = 0;
+// VARIETY: the pool mixes several channels (at most 10 images from any one), is re-made every 6 pictures,
+// and a picture from the same channel or person as one of the last few is passed over (see arenaFresh).
+const ARENA_PER_CHANNEL = 10, ARENA_REFRESH_EVERY = 6, ARENA_RECENT = 6;
+const arenaRecent = []; // the last few channels / people used
+const arenaWho = (b) => String((b.user && (b.user.slug || b.user.username || b.user.full_name)) || b.connected_by_user_slug || '');
+const arenaFresh = (b, slug) => !arenaRecent.includes('c:' + slug) && !arenaRecent.includes('u:' + arenaWho(b));
+const arenaUsed = (b, slug) => { arenaRecent.push('c:' + slug, 'u:' + arenaWho(b)); while (arenaRecent.length > ARENA_RECENT * 2) arenaRecent.shift(); };
 async function arenaImages() {
-  if (arenaBlocks.length > 5 && arenaPicks < LISTS_REFRESH_EVERY) return arenaBlocks;
+  if (arenaBlocks.length > 5 && arenaPicks < ARENA_REFRESH_EVERY) return arenaBlocks;
   arenaPicks = 0;
-  if (!arenaChannels || Math.random() < 0.3) {
+  if (!arenaChannels || Math.random() < 0.5) {
     const res = await fetch(ARENA_API + 'channels?per=50&page=' + (1 + Math.floor(Math.random() * 6)));
     if (!res.ok) throw new Error('are.na ' + res.status);
     const d = await res.json();
     const got = (d.channels || []).filter(c => c && c.status !== 'private' && (c.length || 0) >= 20).map(c => c.slug);
     if (got.length) arenaChannels = got; else if (!arenaChannels) throw new Error('no Are.na channels');
   }
-  for (let t = 0; t < 4; t++) {
-    const slug = arenaChannels[Math.random() * arenaChannels.length | 0];
+  const pool = [];
+  for (const slug of bskyPick(arenaChannels, 6)) { // several channels, a handful from each
     try {
       const res = await fetch(ARENA_API + 'channels/' + encodeURIComponent(slug) + '/contents?per=100&page=1');
       if (!res.ok) continue;
       const d = await res.json();
       const imgs = (d.contents || []).filter(b => b && b.class === 'Image' && b.image && (b.image.display || b.image.large || b.image.original) && !arenaIsGif(b)); // (GIFs go to cycles instead)
-      if (imgs.length >= 5) { arenaBlocks = imgs.map(b => ({ b, slug })); return arenaBlocks; }
+      for (const b of bskyPick(imgs, ARENA_PER_CHANNEL)) pool.push({ b, slug });
     } catch (e) {}
   }
-  throw new Error('no images in the Are.na channels tried');
+  if (pool.length < 3) throw new Error('no images in the Are.na channels tried');
+  return (arenaBlocks = pool);
 }
 async function randomArenaPhoto() { // { blob, credit, title, source }
   const list = await arenaImages();
   for (let tries = 0; tries < 8; tries++) {
-    const { b } = list[Math.random() * list.length | 0], key = 'arena:' + b.id;
-    if (liveUsed.has(key) || (seenPictures.has(key) && tries < 6)) continue;
-    liveUsed.add(key); markSeen(key); arenaPicks++;
+    const { b, slug } = list[Math.random() * list.length | 0], key = 'arena:' + b.id;
+    if (liveUsed.has(key) || (seenPictures.has(key) && tries < 6) || (!arenaFresh(b, slug) && tries < 6)) continue;
+    liveUsed.add(key); markSeen(key); arenaPicks++; arenaUsed(b, slug);
     const im = b.image, url = (im.large && im.large.url) || (im.display && im.display.url) || (im.original && im.original.url);
     try {
       const res = await fetch(url); if (!res.ok) continue;
@@ -6533,15 +6674,16 @@ const arenaIsGif = (b) => /gif/i.test((b.image && b.image.content_type) || '') |
 const ARENA_GIF_SEARCHES = ['gif', 'gifs', 'loops', 'animated', 'animation', 'motion', 'moving image', 'cinemagraph', 'pixel animation'];
 let arenaGifs = [], arenaGifPicks = 0;
 async function arenaGifList() {
-  if (arenaGifs.length > 5 && arenaGifPicks < LISTS_REFRESH_EVERY) return arenaGifs;
+  if (arenaGifs.length > 5 && arenaGifPicks < ARENA_REFRESH_EVERY) return arenaGifs;
   arenaGifPicks = 0;
   const found = [], slugs = new Set();
   try { const d = await (await fetch(ARENA_API + 'search/channels?q=' + encodeURIComponent(ARENA_GIF_SEARCHES[Math.random() * ARENA_GIF_SEARCHES.length | 0]) + '&per=30')).json();
     for (const c of d.channels || []) if (c && c.status !== 'private' && (c.length || 0) >= 10) slugs.add(c.slug); } catch (e) {}
   if (arenaChannels) for (const sl of bskyPick(arenaChannels, 3)) slugs.add(sl);
-  for (const slug of bskyPick([...slugs], 5)) {
+  for (const slug of bskyPick([...slugs], 7)) {
     try { const d = await (await fetch(ARENA_API + 'channels/' + encodeURIComponent(slug) + '/contents?per=100&page=1')).json();
-      for (const b of d.contents || []) if (b && b.class === 'Image' && b.image && b.image.original && arenaIsGif(b)) found.push(b); } catch (e) {}
+      const gifs = (d.contents || []).filter(b => b && b.class === 'Image' && b.image && b.image.original && arenaIsGif(b));
+      for (const b of bskyPick(gifs, ARENA_PER_CHANNEL)) { b.__slug = slug; found.push(b); } } catch (e) {}
   }
   if (!found.length) throw new Error('no GIFs found on Are.na');
   return (arenaGifs = found);
@@ -6550,17 +6692,18 @@ async function randomArenaGif() { // { frameBlobs, meta, boomerang, credit, titl
   const list = await arenaGifList();
   for (let tries = 0; tries < 8; tries++) {
     const b = list[Math.random() * list.length | 0], key = 'arena:' + b.id;
-    if (liveUsed.has(key) || (seenPictures.has(key) && tries < 6)) continue;
-    liveUsed.add(key); markSeen(key); arenaGifPicks++;
+    if (liveUsed.has(key) || (seenPictures.has(key) && tries < 6) || (!arenaFresh(b, b.__slug) && tries < 6)) continue;
+    liveUsed.add(key); markSeen(key); arenaGifPicks++; arenaUsed(b, b.__slug);
     try {
       const res = await fetch(b.image.original.url); if (!res.ok) continue;
       const buf = await res.arrayBuffer(); if (buf.byteLength > VIDEO_MAX_BYTES) continue;
       const g = gifDecode(buf); if (!g || g.frames.length < 2) continue;
       const n = g.frames.length, N = 10, whole = n <= N || Math.random() < 0.6;
       let pick, boomerang = false, span;
-      if (n <= N) { pick = [...Array(n).keys()]; span = 'gif · every frame'; }
+      let gStart = 0, gStep = 'loop';
+      if (n <= N) { pick = [...Array(n).keys()]; span = 'gif · every frame'; gStep = 1; }
       else if (whole) { pick = Array.from({ length: N }, (_, i) => Math.floor(i * n / N)); span = 'gif · whole loop'; }
-      else { const step = 1 + Math.floor(Math.random() * Math.min(3, Math.floor((n - 1) / (N - 1)))), start = Math.floor(Math.random() * (n - (N - 1) * step)); pick = Array.from({ length: N }, (_, i) => start + i * step); span = 'gif · run of frames'; }
+      else { const step = 1 + Math.floor(Math.random() * Math.min(3, Math.floor((n - 1) / (N - 1)))), start = Math.floor(Math.random() * (n - (N - 1) * step)); pick = Array.from({ length: N }, (_, i) => start + i * step); span = 'gif · run of frames'; gStart = start; gStep = step; }
       // the frames, centre 4:3 on white, up to 800 wide
       const src = document.createElement('canvas'); src.width = g.w; src.height = g.h; const sg = src.getContext('2d');
       const ar = 4 / 3; let cw = g.w, ch = g.h; if (cw / ch > ar) cw = Math.round(ch * ar); else ch = Math.round(cw / ar);
@@ -6577,7 +6720,7 @@ async function randomArenaGif() { // { frameBlobs, meta, boomerang, credit, titl
       }
       const secs = pick.reduce((t, i, j) => t + (j ? g.frames.slice(pick[j - 1], i).reduce((u, f) => u + f.delay, 0) : 0), 0) / 1000;
       const who = (b.user && (b.user.full_name || b.user.username)) || 'someone';
-      return { frameBlobs, boomerang, meta: { span, seconds: +secs.toFixed(2), start: 0, duration: +(g.frames.reduce((t, f) => t + f.delay, 0) / 1000).toFixed(2), motion: null, frames: n },
+      return { blob: new Blob([buf], { type: 'image/gif' }), frameBlobs, boomerang, meta: { span, seconds: +secs.toFixed(2), start: 0, duration: +(g.frames.reduce((t, f) => t + f.delay, 0) / 1000).toFixed(2), motion: null, frames: n, gifStart: gStart, gifStep: gStep },
         credit: (who + ' · Are.na').slice(0, 150), title: (b.title || b.generated_title || 'Are.na GIF').slice(0, 60), source: 'https://www.are.na/block/' + b.id };
     } catch (e) { videoWhy = 'gif: ' + e.message; }
   }
@@ -6644,10 +6787,14 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       let made1;
       if (kind === 'video') {
         try { made1 = pic.frameBlobs ? await ed.curatorRenderFrames(pic.frameBlobs, null, { boomerang: pic.boomerang, video: pic.meta }) : await ed.curatorRenderVideo(pic.blob); vidFails = 0; videoOk++; window.__mockKindLabel && window.__mockKindLabel(); }
-        catch (e) { vidFails++; videoBad++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: video cycle failed —', e.message); ed = null; made = 0; continue; }
+        catch (e) { if (e && e.quality) { qualitySkips++; window.__mockKindLabel && window.__mockKindLabel(); console.log('gallery: video ' + e.message); continue; } vidFails++; videoBad++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: video cycle failed —', e.message); ed = null; made = 0; continue; }
       }
       const asCycle = kind === 'video' || (kind === 'cycle' && typeof ed.curatorRenderCycle === 'function');
-      if (!made1) made1 = asCycle ? await ed.curatorRenderCycle(pic.blob) : await ed.curatorRender(pic.blob);
+      // (only video / GIF cycles go through the editor's washed-out / flat gate; photos never do)
+      if (!made1) {
+        try { made1 = asCycle ? await ed.curatorRenderCycle(pic.blob) : await ed.curatorRender(pic.blob); }
+        catch (e) { if (e && e.quality) { qualitySkips++; window.__mockKindLabel && window.__mockKindLabel(); console.log('gallery: picture ' + e.message); continue; } throw e; }
+      }
       const { blob, look: picked, settings } = made1;
       const look = settings || picked; // the editor's own readout (same shape real sends carry), else the raw pick
       const frames = asCycle ? made1.blobs.map(b => { const u = URL.createObjectURL(b); liveUrls.add(u); return u; }) : null;
@@ -6659,8 +6806,9 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       livePhotos.push({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, origUrl, credit: pic.credit, source: pic.source, look,
         frames, boomerang: frames ? !!made1.boomerang : null, frameMs: frames ? made1.frameMs || 500 : null, anim: frames ? made1.anim || null : null,
         srcs, video: made1.video ? { ...made1.video, loop: !made1.boomerang } : null,
-        // (testing) a moment / stretch cycle keeps its downloaded clip, so the photo tab can play the original alongside
-        clipUrl: made1.video && ['moment', 'stretch'].includes(made1.video.span) ? (() => { const u = URL.createObjectURL(pic.blob); liveUrls.add(u); return u; })() : null });
+        // every video / GIF cycle keeps its downloaded clip / GIF while its lights are around: the photo tab's motion
+        // dials re-pick frames from it (and it's shown below there for moment / stretch / GIF cycles)
+        clipUrl: made1.video && pic.blob ? (() => { const u = URL.createObjectURL(pic.blob); liveUrls.add(u); return u; })() : null });
       if (made1.video) console.log('gallery: video cycle —', pic.title, JSON.stringify(made1.video), made1.boomerang ? 'boomerang' : 'loop');
       liveFails = 0;
       fillPendingPhotos(); // lights waiting on a photo get it first

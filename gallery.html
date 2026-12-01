@@ -53,12 +53,15 @@ async function gifEncode(frames, w, h, delayCs) { // (yields between frames, so 
 // GIF DECODER: every frame of an animated GIF, composited as a browser would show it (transparency and the
 // three disposal modes), as { w, h, frames: [{ data: ImageData-like RGBA, delay (ms) }] }. Used to turn Are.na
 // GIFs into cycles. Gives up (null) on huge ones. (Small LZW decoder, no library; Safari has no ImageDecoder.)
-function gifDecode(buf, maxFrames = 400) {
+// opts.keep: a Set of frame numbers to keep pictures for (others come back with data: null, but with their
+// delays) — so big or long GIFs don't fill the phone's memory; leave it out to keep every frame.
+function gifDecode(buf, opts) {
+  const keep = opts && opts.keep ? opts.keep : null, maxFrames = (opts && opts.maxFrames) || 800;
   const b = new Uint8Array(buf); let p = 0;
   const u16 = () => { const v = b[p] | (b[p + 1] << 8); p += 2; return v; };
   if (String.fromCharCode(b[0], b[1], b[2]) !== 'GIF') return null;
   p = 6; const W = u16(), H = u16(), f = b[p++]; p += 2;
-  if (!W || !H || W * H > 1200 * 1200) return null;
+  if (!W || !H || W * H > 2600 * 2600) return null;
   let gct = null; if (f & 0x80) { const n = 3 << ((f & 7) + 1); gct = b.subarray(p, p + n); p += n; }
   const canvas = new Uint8ClampedArray(W * H * 4), frames = [];
   let gce = { disp: 0, tr: -1, delay: 100 };
@@ -110,7 +113,7 @@ function gifDecode(buf, maxFrames = 400) {
         const k = (ry * W + rx) * 4; canvas[k] = pal[v * 3]; canvas[k + 1] = pal[v * 3 + 1]; canvas[k + 2] = pal[v * 3 + 2]; canvas[k + 3] = 255;
       }
     }
-    frames.push({ data: canvas.slice(), delay: gce.delay });
+    frames.push({ data: !keep || keep.has(frames.length) ? canvas.slice() : null, delay: gce.delay });
     if (gce.disp === 2) { for (let ry = y; ry < Math.min(H, y + h); ry++) canvas.fill(0, (ry * W + x) * 4, (ry * W + Math.min(W, x + w)) * 4); }
     else if (gce.disp === 3 && prev) canvas.set(prev);
     gce = { disp: 0, tr: -1, delay: 100 };
@@ -161,15 +164,16 @@ async function makeCycleGif(sources, opts) {
     '.pvEdit input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;background:transparent;border:0;box-shadow:none}' +
     '.pvEdit input[type=range]::-moz-range-thumb{width:18px;height:18px;background:transparent;border:0}' +
     '.pvTop.pvEdit{gap:10px;flex-wrap:wrap}.pvSym{line-height:0;color:#f5eedc;background:none;border:0;padding:0;cursor:pointer}.pvTone{flex:1 1 80px;min-width:80px}' +
-    '#pvMore{align-self:center;background:none;border:0;color:rgba(240,230,210,.7);width:40px;height:18px;display:grid;place-items:center;cursor:pointer;padding:0}#pvMore svg{width:14px;height:14px;transition:transform .2s}#pvMore.open svg{transform:rotate(180deg)}#pvRest[hidden]{display:none}' +
+    '#pvMore{align-self:center;background:none;border:0;color:rgba(240,230,210,.6);height:20px;display:flex;align-items:center;gap:6px;cursor:pointer;padding:0 6px;font:300 11px "SF Mono",Menlo,monospace!important;letter-spacing:.04em}#pvMore svg{width:12px;height:12px;transition:transform .2s}#pvMore.open svg{transform:rotate(180deg)}#pvRest[hidden]{display:none}' +
     '.pvChip{background:none;border:0;padding:2px 0;font:inherit;color:#f5eedc;cursor:pointer}.pvBoom{display:inline-flex;align-items:center;color:rgba(240,230,210,.3);padding:2px 4px;margin-left:-4px}.pvBoom.on{color:#f5eedc}.pvChip i{font-style:normal;color:rgba(240,230,210,.55);margin-right:4px}' +
     '.pvGrid .pvCell.pvEdit{gap:6px}.pvGrid .pvCell.pvEdit .pvL{flex:0 0 46%}.pvCell.pvEdit:not(.moved) .pvV{color:rgba(240,230,210,.45)}' +
     '.pvStage canvas.pvCycCv{width:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}#photoView .pvStage img.pvSave{position:absolute;inset:0;width:100%;height:100%;opacity:.001;z-index:2}' +
     '#pvStrip{display:flex;gap:4px;width:100%;max-width:420px;margin-top:4px}#pvStrip canvas{flex:1 1 0;min-width:0;width:100%;height:auto;image-rendering:pixelated;opacity:.45;outline:1px solid transparent;outline-offset:1px;cursor:pointer;transition:opacity .15s}#pvStrip canvas.on{opacity:1;outline-color:rgba(245,238,220,.8)}#pvStrip.paused canvas.on{outline-style:dashed}' +
-    '.pvCell.pvAnim{cursor:pointer;-webkit-tap-highlight-color:transparent}.pvCell.pvAnim input{pointer-events:none}.pvCell.pvAnim .pvL::after{content:" ∿";color:rgba(240,230,210,.45)}.pvCell.pvAnim .pvV{color:#f5eedc!important}' +
-    '.pvCell.pvAnim.off .pvL,.pvCell.pvAnim.off .pvV{text-decoration:line-through;text-decoration-color:#e5483b;text-decoration-thickness:1px}' + /* switched off: a thin red line through it */
+    '.pvCell.pvAnim{cursor:pointer;-webkit-tap-highlight-color:transparent}.pvCell.pvAnim input{pointer-events:none;opacity:1}.pvCell.pvAnim .pvL::after{content:" ∿";color:rgba(240,230,210,.45)}.pvCell.pvAnim .pvV{color:#f5eedc!important}' +
+    '#pvPanel{touch-action:pan-y}#pvPanel .pvCell[data-id] input{pointer-events:none}' +
+    '.pvCell[data-id].off .pvL,.pvCell[data-id].off .pvV,.pvCell.pvAnim.off .pvL,.pvCell.pvAnim.off .pvV{text-decoration:line-through;text-decoration-color:#e5483b;text-decoration-thickness:1px}' + /* switched off: a thin red line through it */
     '.pvVidInfo{font-size:10px!important;color:rgba(240,230,210,.45)!important}.pvClip{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;margin-top:10px}.pvClip video{width:100%;display:block;border-radius:4px;background:#000}.pvClip p{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
-    '#pvMotion{width:100%;max-width:420px;margin-top:2px}#pvMotionBtn{background:none;border:0;color:rgba(240,230,210,.6);font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;padding:8px 0;display:flex;align-items:center;gap:6px;cursor:pointer}#pvMotionBtn svg{transition:transform .2s}#pvMotion.open #pvMotionBtn svg{transform:rotate(180deg)}#pvMotionBody{display:none;flex-direction:column;gap:10px;padding:12px 14px;border-radius:10px;background:#1e1712}#pvMotion.open #pvMotionBody{display:flex}.pvDial input[disabled]{opacity:.3}' +
+    '#pvMotion{width:100%;max-width:420px;margin-top:2px}#pvMotionBtn{color:rgba(240,230,210,.6);font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;padding:10px 0 8px}#pvMotionBtn svg{transition:transform .2s}#pvMotion.open #pvMotionBtn svg{transform:rotate(180deg)}#pvMotionBody{display:none;flex-direction:column;gap:10px;padding:12px 14px;border-radius:10px;background:#1e1712}#pvMotion.open #pvMotionBody{display:flex}.pvDial input[disabled]{opacity:.3}' +
     '#pvMotionBody,#pvMotionBody *{font:300 11px "SF Mono",Menlo,monospace!important;letter-spacing:.04em}#pvMotionBody .pvCell{display:flex;align-items:center;gap:12px}#pvMotionBody .pvL{flex:none;width:44px;color:rgba(240,230,210,.6)}#pvMotionBody .pvV{flex:none;min-width:120px;text-align:right;color:#f5eedc}#pvMotionBody .pvNote{color:rgba(240,230,210,.45)}' +
     '.pvFoot2{margin-top:6px}#pvSend{-webkit-touch-callout:default}.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
   const blackBar = () => { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#000000')); }; // the address bar: black here, not the gallery's beige
@@ -202,6 +206,13 @@ async function makeCycleGif(sources, opts) {
       if (srcUrl) pvStartEditing(L.querySelector('#pvPanel'), im, look, srcUrl, src, P);
     }
     if (P) v.append(P.strip); // the frames, all the way at the bottom
+    // a tap on the original clip / GIF opens where it came from (its Commons page, Are.na block or Bluesky post)
+    const linkToSource = (box) => {
+      if (!source || !/^https:\/\//.test(source)) return;
+      box.style.cursor = 'pointer'; box.title = 'open the original';
+      box.addEventListener('click', (e) => { e.preventDefault(); window.open(source, '_blank', 'noopener'); });
+      const lab = box.querySelector('p'); if (lab) lab.textContent += ' · tap to open the source';
+    };
     if (P && cyc.video) { // (testing) how this video cycle was cut, and the original clip playing below
       const V = cyc.video, f = (x) => (+x).toFixed(x < 10 ? 2 : 1).replace(/\.?0+$/, '') + ' s';
       const info = document.createElement('p'); info.className = 'pvVidInfo';
@@ -211,18 +222,31 @@ async function makeCycleGif(sources, opts) {
         const box = document.createElement('div'); box.className = 'pvClip';
         const g = document.createElement('img'); g.src = cyc.clip; g.alt = 'original GIF'; g.style.cssText = 'width:100%;display:block;border-radius:4px;background:#000;image-rendering:auto';
         const lab = document.createElement('p'); lab.textContent = 'original GIF — ' + (V.frames ? V.frames + ' frames, ' : '') + f(V.duration);
+        // the motion dials can narrow it to just the stretch the 10 frames come from: then a canvas plays only those
+        // frames, at the GIF's own pace (whole loop → the GIF itself again)
+        const gc = document.createElement('canvas'); gc.style.cssText = 'width:100%;display:none;border-radius:4px;background:#000'; let gTimer = 0;
+        window.__pvGifRange = (dec, from, to) => {
+          clearTimeout(gTimer);
+          if (!dec) { gc.style.display = 'none'; g.style.display = 'block'; return; }
+          gc.width = dec.w; gc.height = dec.h; const gx = gc.getContext('2d'); let i = from;
+          const step = () => { const fr = dec.frames[i]; if (fr && fr.data) gx.putImageData(new ImageData(fr.data, dec.w, dec.h), 0, 0); const d = (fr && fr.delay) || 100; i = i >= to ? from : i + 1; gTimer = setTimeout(step, d); };
+          g.style.display = 'none'; gc.style.display = 'block'; step();
+        };
+        box.append(gc);
         g.onerror = () => { lab.textContent = 'original GIF no longer available — reopen it from the gallery'; };
-        box.append(g, lab); v.append(box);
+        box.append(g, lab); v.append(box); linkToSource(box);
       } else if (cyc.clip && cyc.showClip !== false) {
         const box = document.createElement('div'); box.className = 'pvClip';
         const cv = document.createElement('video'); cv.src = cyc.clip; cv.muted = true; cv.playsInline = true; cv.autoplay = true; cv.setAttribute('playsinline', ''); cv.controls = false;
         const lab = document.createElement('p'); lab.textContent = 'original clip — the part the 10 frames cover (' + f(V.start) + '–' + f(V.start + V.seconds) + '), on repeat';
-        const a = +V.start || 0, b = a + Math.max(0.2, +V.seconds || 0);
+        let a = +V.start || 0, b = a + Math.max(0.2, +V.seconds || 0);
+        const labFor = () => 'original clip — the part the 10 frames cover (' + f(a) + '–' + f(b) + '), on repeat';
+        window.__pvClipWindow = (na, nb) => { a = na; b = Math.max(na + 0.2, nb); lab.textContent = labFor() + (lab.textContent.includes('tap to open') ? ' · tap to open the source' : ''); if (cv.currentTime < a || cv.currentTime > b) { cv.currentTime = a; cv.play().catch(() => {}); } }; // the motion dials move it
         cv.addEventListener('loadedmetadata', () => { cv.currentTime = a; cv.play().catch(() => {}); });
         cv.addEventListener('timeupdate', () => { if (cv.currentTime >= b || cv.currentTime < a - 0.05) { cv.currentTime = a; cv.play().catch(() => {}); } });
         cv.addEventListener('ended', () => { cv.currentTime = a; cv.play().catch(() => {}); });
         cv.onerror = () => { lab.textContent = 'original clip no longer available — reopen it from the gallery'; };
-        box.append(cv, lab); v.append(box);
+        box.append(cv, lab); v.append(box); linkToSource(box);
       }
     }
     document.body.appendChild(v);
@@ -368,7 +392,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
   const animH = (d) => '<label class="pvCell pvEdit pvAnim moved" data-anim="' + d.id + '"><span class="pvL">' + pvEsc(d.label) + '</span>' + range(d.min, d.max, d.step, animById[d.id][0]) + '<span class="pvV">' + animById[d.id][0] + '</span></label>';
   if (animDefs.length) h += '<div class="pvGrid">' + animDefs.map(animH).join('') + '</div>';
   if (used.length) h += '<div class="pvGrid">' + used.map(cellH).join('') + '</div>';
-  h += '<button type="button" id="pvMore" aria-label="all settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>';
+  h += '<button type="button" id="pvMore" aria-label="more sliders">sliders <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>';
   h += '<div class="pvGrid" id="pvRest" hidden>' + rest.map(cellH).join('') + '</div>';
   h += '<div class="pvFoot"><a href="#" id="pvUndo">reset</a><a id="pvTry" target="_blank" rel="noopener">try</a></div>';
   // "send": the whole thing into the editor — these exact settings AND the picture(s) (every frame of a cycle,
@@ -411,6 +435,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
   let remake;
   if (P) {
     const animCells = [...panel.querySelectorAll('.pvAnim')];
+    for (const c of animCells) { const inp = c.querySelector('input'); inp.disabled = true; inp.tabIndex = -1; } // never draggable — a tap switches them off / on
     P.onFrame = (i) => { for (const c of animCells) { const v = animById[c.dataset.anim][i] ?? 0, inp = c.querySelector('input'); inp.value = v; fill(inp); c.querySelector('.pvV').textContent = v; } };
     P.onFrame(P.cur);
     const canv = Array.from({ length: P.n }, () => document.createElement('canvas'));
@@ -509,6 +534,50 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
   sym.addEventListener('click', nextFilter);
   panel.querySelector('#pvDither').addEventListener('click', () => { st.dither = C.patterns[(C.patterns.indexOf(st.dither) + 1) % C.patterns.length]; sync(); remake(); });
   panel.querySelector('#pvInvert').addEventListener('click', () => { st.invert = !st.invert; sync(); remake(); });
+  // GENEROUS SLIDER TARGETS (like the editor): a sideways drag anywhere in the settings grabs the nearest slider
+  // — the gaps between them included — and moves it. Starting on a bar itself, it jumps to the finger; starting
+  // anywhere else (a label, a gap), it moves from where it was. Up / down still scrolls the page.
+  // A TAP on a slider switches it off (to 0, struck through in red, like the moving ones) and on again at the
+  // value it had; dragging a switched-off slider turns it back on from there.
+  {
+    let drag = null;
+    const offVals = new Map(); // id → value it had before being switched off
+    const setVal = (inp, v) => { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); };
+    const toggleOff = (cell) => {
+      const id = cell.dataset.id, inp = cell.querySelector('input');
+      if (offVals.has(id)) { const v = offVals.get(id); offVals.delete(id); cell.classList.remove('off'); setVal(inp, v); }
+      else if (+inp.value !== +inp.min) { offVals.set(id, +inp.value); cell.classList.add('off'); setVal(inp, +inp.min); }
+    };
+    panel.querySelector('#pvUndo').addEventListener('click', () => { offVals.clear(); panel.querySelectorAll('.pvCell[data-id].off').forEach(c => c.classList.remove('off')); });
+    const cellsNow = () => [...panel.querySelectorAll('.pvCell[data-id]')].filter(c => c.offsetParent);
+    const distTo = (r, x, y) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+    panel.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button, a, .pvAnim, #pvMore, .pvTop')) return;
+      // (the moving ∿ sliders count when finding the nearest — if that's one of them, nothing slides: they only switch off / on)
+      let best = null, bd = Infinity; for (const c of [...cellsNow(), ...panel.querySelectorAll('.pvAnim')]) { const d = distTo(c.getBoundingClientRect(), e.clientX, e.clientY); if (d < bd) { bd = d; best = c; } }
+      if (!best || bd > 28 || best.classList.contains('pvAnim')) return;
+      const inp = best.querySelector('input'), r = inp.getBoundingClientRect();
+      drag = { id: e.pointerId, cell: best, inside: bd === 0, x0: e.clientX, y0: e.clientY, inp, r, onBar: e.clientX >= r.left - 6 && e.clientX <= r.right + 6 && Math.abs(e.clientY - (r.top + r.height / 2)) < 18, v0: +inp.value, on: false };
+    });
+    panel.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+      if (!drag.on) {
+        if (Math.abs(dx) > 5 && Math.abs(dx) > Math.abs(dy)) {
+          drag.on = true; try { panel.setPointerCapture(e.pointerId); } catch (err) {}
+          const id = drag.cell.dataset.id; if (offVals.has(id)) { offVals.delete(id); drag.cell.classList.remove('off'); } // dragging it switches it back on
+        } else if (Math.abs(dy) > 8) { drag = null; return; } else return;
+      }
+      const { inp, r } = drag, min = +inp.min, max = +inp.max, span = max - min;
+      const v = drag.onBar ? min + (e.clientX - r.left) / r.width * span : drag.v0 + dx / Math.max(r.width, 160) * span; // (from off the bar: a finer, longer throw)
+      const nv = Math.round(Math.max(min, Math.min(max, v)) / (+inp.step || 1)) * (+inp.step || 1);
+      if (+inp.value !== nv) { inp.value = nv; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+      e.preventDefault();
+    });
+    panel.addEventListener('pointerup', (e) => { if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; if (!d.on && d.inside && e.type === 'pointerup') toggleOff(d.cell); });
+    panel.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.id) drag = null; });
+    panel.addEventListener('click', (e) => { if (e.target.closest('.pvCell[data-id]')) e.preventDefault(); }); // (a tap on a slider's label mustn't also poke the slider)
+  }
   // (a cycle) boomerang on / off — how it plays, so nothing needs re-making
   if (P) panel.querySelector('#pvBoom').addEventListener('click', () => { P.setBoom(!P.boom); sync(); });
   panel.querySelectorAll('.pvGrid .pvCell[data-id]').forEach(c => { const inp = c.querySelector('input'); inp.addEventListener('input', () => { st.sliders[c.dataset.id] = +inp.value; sync(); remake(); }); });
@@ -530,22 +599,21 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
 function pvMotionDials(P, ed) {
   const V = P.video, isGif = /^gif/.test(V.span || '');
   const wrap = document.createElement('div'); wrap.id = 'pvMotion';
-  wrap.innerHTML = '<button type="button" id="pvMotionBtn" aria-expanded="false">motion <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>' +
+  wrap.className = 'open';
+  wrap.innerHTML = '<div id="pvMotionBtn">motion</div>' + // (always open: just a label)
     '<div id="pvMotionBody"><div class="pvNote">loading the original…</div></div>';
   const look = document.getElementById('pvLook'); (look || P.strip).after(wrap);
   const btn = wrap.querySelector('#pvMotionBtn'), body = wrap.querySelector('#pvMotionBody');
-  let built = false;
-  btn.addEventListener('click', () => {
-    const open = !wrap.classList.contains('open'); wrap.classList.toggle('open', open); btn.setAttribute('aria-expanded', String(open));
-    if (open && !built) { built = true; build().catch(e => { body.innerHTML = '<div class="pvNote">motion editing not available — ' + pvEsc(e.message) + '</div>'; }); }
-  });
+  build().catch(e => { body.innerHTML = '<div class="pvNote">motion editing not available — ' + pvEsc(e.message) + '</div>'; });
   const fmtS = (x) => (+x).toFixed(x < 10 ? 2 : 1).replace(/\.?0+$/, '') + ' s';
   async function build() {
     const clipBlob = await (await fetch(P.clip)).blob();
     let total, secOf, steps, cur, frames; // total: frames in the clip; secOf(i): seconds at frame i
     let gif = null, fps = 30, dur = 0;
     if (isGif) {
-      gif = gifDecode(await clipBlob.arrayBuffer()); if (!gif) throw new Error('GIF unreadable');
+      const gifBuf = await clipBlob.arrayBuffer();
+      gif = gifDecode(gifBuf, { keep: new Set() }); if (!gif) throw new Error('GIF unreadable'); // count + timing only
+      gif.buf = gifBuf;
       total = gif.frames.length; const acc = [0]; for (const f of gif.frames) acc.push(acc[acc.length - 1] + f.delay); secOf = i => acc[Math.max(0, Math.min(total, i))] / 1000; dur = acc[total] / 1000;
       const maxStep = Math.max(1, Math.floor((total - 1) / (P.n - 1)));
       steps = [...Array(maxStep).keys()].map(i => i + 1); if (total > P.n) steps.push('loop');
@@ -573,7 +641,7 @@ function pvMotionDials(P, ed) {
       note.textContent = 'the 10 frames cover ' + fmtS(spanS) + ' of ' + fmtS(dur);
       fillR(ev); fillR(sv);
     };
-    P.onUnretime = () => { cur = { ...first }; show(); };
+    P.onUnretime = () => { cur = { ...first }; show(); if (window.__pvGifRange) window.__pvGifRange(null); if (!isGif && window.__pvClipWindow) window.__pvClipWindow(+V.start || 0, (+V.start || 0) + Math.max(0.2, +V.seconds || 0)); };
     const first = { ...cur }; show();
     let timer = 0, gen = 0;
     const repick = async () => {
@@ -581,10 +649,22 @@ function pvMotionDials(P, ed) {
       let blobs;
       if (isGif) {
         const idx = cur.step === 'loop' ? Array.from({ length: P.n }, (_, i) => Math.floor(i * total / P.n)) : Array.from({ length: P.n }, (_, i) => Math.min(total - 1, cur.start + i * cur.step));
-        blobs = await pvGifFrames(gif, idx);
+        const g = gifDecode(gif.buf, { keep: new Set(idx) }); // just the frames wanted
+        blobs = await pvGifFrames(g, idx);
       } else blobs = await ed.curatorClipFrames(clipBlob, secOf(cur.start), cur.step, P.n);
       if (my !== gen) return;
       P.retime(blobs); show();
+      // the original below follows (a moment later, so the frames come first)
+      setTimeout(() => { if (my !== gen) return; showOriginalRange(); }, 400);
+    };
+    const showOriginalRange = () => {
+      if (!isGif) { if (window.__pvClipWindow) window.__pvClipWindow(secOf(cur.start), secOf(cur.start + (P.n - 1) * cur.step) + secOf(cur.step) - secOf(0)); return; }
+      if (!window.__pvGifRange) return;
+      if (cur.step === 'loop') { window.__pvGifRange(null); return; }
+      const from = cur.start, to = Math.min(total - 1, cur.start + (P.n - 1) * cur.step);
+      if (to - from > 150) { window.__pvGifRange(null); return; } // (a very long stretch: just the whole GIF)
+      const keep = new Set(); for (let i = from; i <= to; i++) keep.add(i);
+      window.__pvGifRange(gifDecode(gif.buf, { keep }), from, to);
     };
     const onInput = () => { cur.step = steps[+ev.value]; cur.start = +sv.value; show(); clearTimeout(timer); timer = setTimeout(repick, 350); };
     ev.addEventListener('input', onInput); sv.addEventListener('input', onInput);
@@ -5862,6 +5942,20 @@ imgWrap.addEventListener('pointerdown', (e) => { if (imgWrap.classList.contains(
   credEl.addEventListener('pointerdown', (e) => { if (credEl.classList.contains('link')) e.stopPropagation(); });
   credEl.addEventListener('click', (e) => { if (!credEl.classList.contains('link')) return; e.stopPropagation(); openPhotoTab(); }); // → the photo tab (its credit there links on to the source)
 }
+// the card's two place headers: tap the sent place to go there (its light, with the card), tap the received
+// place to go there — nothing if the card is already at that end
+for (const [id, part] of [['ecFrom', 'sent'], ['ecTo', 'received']]) {
+  const row = document.getElementById(id).closest('.ecRoute');
+  row.style.cursor = 'pointer';
+  row.addEventListener('pointerdown', (e) => e.stopPropagation());
+  row.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const ev = events.find(x => evKey(x) === selectedKey); if (!ev) return;
+    if (part === 'received' && !ev.downloadedAt) return;               // not arrived yet: nowhere to go
+    if (cardAnchor && cardAnchor.part === part) return;                // already there
+    openCardFramedAt(ev, part); wake();
+  });
+}
 imgWrap.addEventListener('click', (e) => {
   if (!imgWrap.classList.contains('has-photo') || e.target.closest('#ecLook')) return;
   e.stopPropagation();
@@ -6747,13 +6841,14 @@ async function randomArenaGif() { // { frameBlobs, meta, boomerang, credit, titl
     try {
       const res = await fetch(b.image.original.url); if (!res.ok) continue;
       const buf = await res.arrayBuffer(); if (buf.byteLength > VIDEO_MAX_BYTES) continue;
-      const g = gifDecode(buf); if (!g || g.frames.length < 2) continue;
-      const n = g.frames.length, N = 10, whole = n <= N || Math.random() < 0.6;
+      const g0 = gifDecode(buf, { keep: new Set() }); if (!g0 || g0.frames.length < 2) continue; // first: just how many frames, and their timing
+      const n = g0.frames.length, N = 10, whole = n <= N || Math.random() < 0.6;
       let pick, boomerang = false, span;
       let gStart = 0, gStep = 'loop';
       if (n <= N) { pick = [...Array(n).keys()]; span = 'gif · every frame'; gStep = 1; }
       else if (whole) { pick = Array.from({ length: N }, (_, i) => Math.floor(i * n / N)); span = 'gif · whole loop'; }
       else { const step = 1 + Math.floor(Math.random() * Math.min(3, Math.floor((n - 1) / (N - 1)))), start = Math.floor(Math.random() * (n - (N - 1) * step)); pick = Array.from({ length: N }, (_, i) => start + i * step); span = 'gif · run of frames'; gStart = start; gStep = step; }
+      const g = gifDecode(buf, { keep: new Set(pick) }); if (!g) continue; // then: only the 10 frames wanted
       // the frames, centre 4:3 on white, up to 800 wide
       const src = document.createElement('canvas'); src.width = g.w; src.height = g.h; const sg = src.getContext('2d');
       const ar = 4 / 3; let cw = g.w, ch = g.h; if (cw / ch > ar) cw = Math.round(ch * ar); else ch = Math.round(cw / ar);
@@ -6780,8 +6875,8 @@ async function randomPhoto() {
   const [a, b] = Math.random() < ARENA_SHARE ? [randomArenaPhoto, randomCommonsPhoto] : [randomCommonsPhoto, randomArenaPhoto];
   try { return await a(); } catch (e) { console.warn('gallery: photo source failed —', e.message); return await b(); }
 }
-// where video cycles come from: Bluesky 45% · Are.na GIFs 45% · Commons 10% (Pixabay off); a failing source falls back to the next
-const VIDEO_SOURCES = [[randomBlueskyVideo, 0.45], [randomArenaGif, 0.45], [randomCommonsVideo, 0.1], [randomPixabayVideo, PIXABAY_SHARE]];
+// where video cycles come from: Are.na GIFs 90% · Commons 10% (Bluesky off for now — it'll come back drawing from hand-picked lists; Pixabay off); a failing source falls back to the next
+const VIDEO_SOURCES = [[randomBlueskyVideo, 0], [randomArenaGif, 0.9], [randomCommonsVideo, 0.1], [randomPixabayVideo, PIXABAY_SHARE]]; // (Bluesky off until hand-picked lists are in)
 // sources that keep failing on this device (downloads refused, clips that won't play) are leaned on less, and
 // ones that work more — never below a quarter of their set share, so a source gets another go now and then
 const videoSourceStats = new Map(); // fn → { ok, bad }
@@ -6914,6 +7009,8 @@ function mockSend(ageMs, inFlightFor) { // ageMs = how long ago it was sent; inF
     if (inFlightFor == null) mockDeliver(ev, now - ageMs);
     out.push(ev);
   }
+  // one send = one moment: every destination of the burst shares the same send time (the earliest), whenever it arrived
+  if (out.length > 1) { const s0 = Math.min(...out.map(e => e.sentAt)); for (const e of out) { e._burstSent = s0; e.sentAt = s0; if (e.downloadedAt) e.deliveryMs = e.downloadedAt - s0; } }
   return out;
 }
 // NEARBY SENDS: most deliveries (about 7 in 10) land close to the sender — a few miles,
@@ -6952,6 +7049,7 @@ function mockDeliver(ev, at) { // delivery time is log-uniform 8 s … 36 h so e
   const near = Math.random() < MOCK_NEAR_SHARE;
   const to = near ? null : mockPick(ev._from), dur = Math.exp(Math.log(8e3) + Math.random() * (Math.log(36 * 3600e3) - Math.log(8e3)));
   ev.downloadGeo = near ? mockNearbyGeo(ev._from) : mockGeo(to); ev.downloadedAt = at; ev.sentAt = at - dur; ev.deliveryMs = dur; ev._dueAt = 0;
+  if (ev._burstSent != null) { ev.sentAt = Math.min(ev._burstSent, at - 1000); ev.deliveryMs = at - ev.sentAt; } // part of a burst: keeps the burst's send time
 }
 // how many sample lights the map holds at once: 100 x the golden ratio (162)
 const MOCK_MAX_LIGHTS = Math.round(100 * (1 + Math.sqrt(5)) / 2);
@@ -7486,8 +7584,9 @@ function panMapToLight(ll, sx, sy) {
 // open a light's card and glide the map to it, setting the light a little off centre — alternately
 // left and right of middle — so its card (which picks its own side as usual) fits fully on screen
 let framedLeft = false;
-function openCardFramed(ev) {
-  const part = ev.downloadedAt ? 'received' : 'sent', ll = lightLonLat(ev, part);
+function openCardFramed(ev) { openCardFramedAt(ev, ev.downloadedAt ? 'received' : 'sent'); }
+function openCardFramedAt(ev, part) {
+  const ll = lightLonLat(ev, part);
   if (in3D) { openCard(ev, part, 0, 0); panMapToLight(ll); return; }
   framedLeft = !framedLeft;
   const rect = canvas.getBoundingClientRect(), sx = rect.width * (framedLeft ? 0.3 : 0.7), sy = rect.height * 0.42;
@@ -7498,6 +7597,14 @@ function openCardFramed(ev) {
   panMapToLight(ll, sx, sy);
 }
 function selectLightByKey(key) {
+  if (/^[be]:/.test(key)) { // a SEND segment (reach / tally): open it at its sent place (the sender's card shows its routes)
+    const mem = burstMembers(key); if (!mem.length) return;
+    const rep = mem.find(e => !e.downloadedAt) || mem.slice().sort((a, b) => (toMs(b.downloadedAt) || 0) - (toMs(a.downloadedAt) || 0))[0];
+    if (docked) return selectLightByKey(evKey(rep));
+    if (selectedKey && mem.some(e => evKey(e) === selectedKey) && cardEl.classList.contains('open')) closeCard();
+    else openCardFramedAt(rep, 'sent');
+    wake(); return;
+  }
   const ev = events.find(e => evKey(e) === key);
   if (!ev) return;
   if (docked) { // like tapping its ticker icon
@@ -7513,6 +7620,13 @@ function selectLightByKey(key) {
 }
 barsHit.addEventListener('wheel', (e) => { const sc = scrollerAt(e.clientY), d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; sc.s = clampSc(sc, sc.s + d); sc.ret = 0; barsScrolledAt = performance.now(); barsKick(); e.preventDefault(); }, { passive: false });
 barsHit.addEventListener('click', (e) => e.stopPropagation());
+// BURSTS: one photo sent to several places at once is one SEND (same sender, same picture, same moment) —
+// on the reach and tally bars it's one segment, not one per destination (which meant tapping segment after
+// segment only to see the same picture). The destinations are still there, as faint notches inside it:
+// reach — where each one's distance falls along the farthest one's; tally — when each one arrived, from
+// the send (left end) to the latest arrival (right end). Tapping it opens the send at its sent place.
+const burstKeyOf = (e) => { const sid = evSenderId(e); return sid != null && e.imageId != null ? 'b:' + sid + '|' + e.imageId + '|' + sentMsOf(e) : 'e:' + evKey(e); };
+const burstMembers = (bk) => events.filter(e => burstKeyOf(e) === bk);
 const reachState = new Map(); // key -> { v, w, col, tcol, t, from, tick }
 const tallyState = new Map(); // key -> { p (eased slot), slot, s (eased size 0..1), alive, col, tcol, from }
 const lineState = new Map();  // tick key -> { a (eased 0..1), alive, t (ms), col }
@@ -7524,9 +7638,12 @@ function updateTargets(now) {
   const miles = evs.map(e => e.downloadGeo && !isSelfSend(e) ? d3.geoDistance([e.sentGeo.lon, e.sentGeo.lat], [e.downloadGeo.lon, e.downloadGeo.lat]) * 3959 : null);
   const live = new Set();
   const order = evs.map((e, i) => i).sort((a, b) => sentMsOf(evs[b]) - sentMsOf(evs[a])); // newest first
-  // reach: the REACH_N most recent arrivals, newest on the left, width = distance
-  const recent = evs.map((e, i) => i).filter(i => miles[i] != null)
-    .sort((a, b) => (toMs(evs[b].downloadedAt) || 0) - (toMs(evs[a].downloadedAt) || 0)).slice(0, REACH_N);
+  // reach: the REACH_N most recent arriving SENDS (a burst = one segment), newest on the left, width = the
+  // farthest destination; each other destination a notch at its own distance along it
+  const byBurst = new Map();
+  evs.forEach((e, i) => { if (miles[i] == null) return; const bk = burstKeyOf(e); let b = byBurst.get(bk); if (!b) byBurst.set(bk, b = { bk, idx: [], t: 0 }); b.idx.push(i); b.t = Math.max(b.t, toMs(e.downloadedAt) || 0); });
+  const bursts = [...byBurst.values()].sort((a, b) => b.t - a.t).slice(0, REACH_N);
+  const recent = bursts.map(b => b.idx.reduce((m, i) => miles[i] > miles[m] ? i : m, b.idx[0])); // each burst's farthest arrival stands for it
   const reachLive = new Set();
   // SELF-ADJUSTING SCALE: widths are set from the trips actually on the bar. The shortest of
   // them gets 1 part, the longest REACH_RATIO parts, and the rest fall in between on a log
@@ -7536,11 +7653,11 @@ function updateTargets(now) {
   const lmLo = Math.min(...lm), lmSpan = Math.max(...lm) - lmLo;
   const scaleOf = (mi) => 100 * (1 + (REACH_RATIO - 1) * (lmSpan > 1e-6 ? (Math.log(Math.max(0.5, mi)) - lmLo) / lmSpan : 0.5));
   recent.forEach((i, rank) => {
-    const e = evs[i], key = evKey(e), w = scaleOf(miles[i]);
+    const b = bursts[rank], e = evs[i], key = b.bk, w = scaleOf(miles[i]);
     reachLive.add(key); live.add(key);
     let st = reachState.get(key);
     if (!st) {
-      st = { key, v: barsIntroDone ? 0 : w, w, col: SAGE.slice(), tcol: SAGE, t: toMs(e.downloadedAt) || 0,
+      st = { key, v: barsIntroDone ? 0 : w, w, col: SAGE.slice(), tcol: SAGE, t: b.t,
              i0: barsIntroDone ? -1 : Math.min(1, Math.abs(rank - (Math.min(REACH_VISIBLE, recent.length) - 1) / 2) / Math.max(1, Math.min(REACH_VISIBLE, recent.length) / 2)) }; // first open: from the middle of the visible ones outward
       // first its blank space opens (or, on first open, is already there), then its colour
       // opens out from the centre, then its lime line draws out from the centre
@@ -7548,21 +7665,28 @@ function updateTargets(now) {
       st.lineAt = st.fillAt + REACH_FILL_MS * 0.9;
       reachState.set(key, st);
     }
-    st.w = w; st.mi = miles[i]; st.tick = false; // mi: the true distance (w has a small floor so it can still be seen)
+    st.w = w; st.mi = miles[i]; st.tick = false; st.t = b.t; // mi: the true (farthest) distance (w has a small floor so it can still be seen)
+    st.members = b.idx.map(j => evKey(evs[j]));
+    st.notches = b.idx.filter(j => j !== i).map(j => Math.max(0.04, Math.min(0.96, Math.log(Math.max(0.5, miles[j])) / Math.max(1e-6, Math.log(Math.max(1, miles[i])))))); // where the others' distances fall (log, like the widths)
   });
   for (const e of evs) live.add(evKey(e));
   for (const [key, st] of reachState) if (!reachLive.has(key)) { if (st.w > 0) st.v0 = st.v; st.w = 0; } // v0: size when it started leaving
 
-  // tally: in flight (newest first) | received (latest arrival first, i.e. nearest the boundary)
-  const fl = evs.filter(e => !e.downloadedAt).sort((a, b) => sentMsOf(b) - sentMsOf(a));
-  const rc = evs.filter(e => e.downloadedAt).sort((a, b) => (toMs(b.downloadedAt) || 0) - (toMs(a.downloadedAt) || 0));
-  [...fl, ...rc].forEach((e, slot) => {
-    const key = evKey(e), tcol = e.downloadedAt ? SAGE : LIME;
+  // tally: one cell per SEND (a burst = one cell) — still on its way anywhere (newest first) | all arrived
+  // (latest arrival first, i.e. nearest the boundary); notches inside mark when each destination arrived
+  const tb = new Map();
+  for (const e of evs) { const bk = burstKeyOf(e); let b = tb.get(bk); if (!b) tb.set(bk, b = { bk, ev: [], sent: sentMsOf(e), last: 0, open: false }); b.ev.push(e); const rm = toMs(e.downloadedAt); if (rm) b.last = Math.max(b.last, rm); else b.open = true; }
+  const tl0 = [...tb.values()];
+  const fl = tl0.filter(b => b.open).sort((a, b) => b.sent - a.sent), rc = tl0.filter(b => !b.open).sort((a, b) => b.last - a.last);
+  [...fl, ...rc].forEach((b, slot) => {
+    const key = b.bk, tcol = b.open ? LIME : SAGE;
     let st = tallyState.get(key);
     if (!st) { st = { key, p: slot, s: barsIntroDone ? 0 : 1, col: tcol.slice(), i0: barsIntroDone ? -1 : slot / Math.max(1, fl.length + rc.length) }; tallyState.set(key, st); }
-    st.slot = slot; st.tcol = tcol; st.alive = true;
+    st.slot = slot; st.tcol = tcol; st.alive = true; st.members = b.ev.map(evKey);
+    const end = b.open ? Date.now() : b.last, spanT = Math.max(1, end - b.sent);
+    st.notches = b.ev.length > 1 ? b.ev.filter(e => e.downloadedAt && (b.open || toMs(e.downloadedAt) < b.last)).map(e => Math.max(0.06, Math.min(0.94, (toMs(e.downloadedAt) - b.sent) / spanT))) : []; // (the latest arrival is the cell's right end itself)
   });
-  for (const [key, st] of tallyState) if (!live.has(key)) st.alive = false;
+  for (const [key, st] of tallyState) if (!tb.has(key)) st.alive = false;
   // timeline ticks: sends (lime) and arrivals (sage) within the window
   const nowMs = Date.now(), span = TIMELINE_H * 3600e3, maxSpan = TIMELINE_MAX_H * 3600e3, seen = new Set();
   for (const e of evs) {
@@ -7644,6 +7768,8 @@ function drawBars(now) {
     c.stroke();
   };
   const outlines = [];
+  const isSelSt = (st) => st.members ? st.members.some(k => selSet.has(k)) : selSet.has(st.key); // a burst is highlighted when any of its lights is
+  const notch = (x, y, w, fracs, a) => { if (!fracs || !fracs.length || w < 4) return; c.fillStyle = `rgba(253,240,214,${0.55 * a})`; for (const f of fracs) c.fillRect(Math.round(x + w * f) - 0.5 / dpr, y + BARS_H * 0.2, 1 / dpr * 1.2, BARS_H * 0.6); };
   barsHitRects = [];
   let selReach = null, selLine = null; // where the highlighted light sits on the scrolling bars (content coords)
   const reachLabels = []; // distance labels for the reach segments (where, how wide, how far, selected?)
@@ -7655,7 +7781,7 @@ function drawBars(now) {
   if (barsLabelA !== (scrolling ? 1 : 0) || scrolling) moving = true;
   // once scrolling has stopped and the labels have faded, glide back to now (the live view)
   // …except a bar holding the highlighted light stays put until it falls off that bar
-  const holdReach = [...reachState.values()].some(st => st.w > 0 && selSet.has(st.key));
+  const holdReach = [...reachState.values()].some(st => st.w > 0 && isSelSt(st));
   const holdLine = [...lineState.entries()].some(([mk, st]) => st.alive && selSet.has(mk.slice(0, -2)));
   for (const sc of [scR, scL]) {
     if (sc.goal != null) { // gliding to show a newly highlighted segment
@@ -7724,7 +7850,7 @@ function drawBars(now) {
     const fe = fu <= 0 ? 0 : fu >= 1 ? 1 : 1 - Math.pow(1 - fu, 3); // ease out: moves the moment it starts, no hesitation
     if (fu < 1) moving = true;
     const cxm = x + w / 2, wd = w * fe;
-    if (st.w > 0 && selSet.has(st.key)) selReach = { x: x + offR - REACH_END_MARGIN, w, vw: VW };
+    if (st.w > 0 && isSelSt(st)) selReach = { x: x + offR - REACH_END_MARGIN, w, vw: VW };
     if (wd > 0.05 && x + w > 0 && x < W) {
       c.fillStyle = rgbC(st.col); c.fillRect(cxm - wd / 2, 0, wd, BARS_H);
       // the trip: a thin lime line through the middle, drawing slowly outward from the centre
@@ -7737,7 +7863,8 @@ function drawBars(now) {
         c.fillStyle = rgbC(LIME, 0.95); c.fillRect(cxm - ll / 2, BARS_H / 2 - lh / 2, ll, lh);
       } else moving = true;
       if (st.w > 0) barsHitRects.push([Math.max(REACH_END_MARGIN, x), Math.min(W, x + w), 0, st.key]);
-      const isSel = selSet.has(st.key);
+      if (fe > 0.9) notch(cxm - wd / 2, 0, wd, st.notches, Math.min(1, (fe - 0.9) * 10)); // the burst's other destinations
+      const isSel = isSelSt(st);
       if (isSel) outlines.push([x, 0, w, st.w > 0 ? fe : Math.min(1, st.v / (st.v0 || st.v || 1))]); // fades as it vanishes
       if (fe > 0.6 && st.w > 0 && cxm > REACH_END_MARGIN && cxm < W) reachLabels.push({ cx: cxm, w, mi: st.mi != null ? st.mi : st.w, sel: isSel });
     }
@@ -7774,7 +7901,7 @@ function drawBars(now) {
     }
     // grows from its left edge, while the cells after it slide right on the same spring: no gap
     if (cw > 0.05 && st.alive) barsHitRects.push([M + st.p * slotW, M + st.p * slotW + cw, 1, st.key]);
-    if (cw > 0.05) { c.fillStyle = rgbC(st.col, ca); c.fillRect(M + st.p * slotW, y2 + (BARS_H - ch) / 2, cw, ch); if (selSet.has(st.key)) outlines.push([M + st.p * slotW, y2, cw, st.alive ? ca : st.s * st.s]); }
+    if (cw > 0.05) { c.fillStyle = rgbC(st.col, ca); c.fillRect(M + st.p * slotW, y2 + (BARS_H - ch) / 2, cw, ch); notch(M + st.p * slotW, y2, cw, st.notches, ca * st.s); if (isSelSt(st)) outlines.push([M + st.p * slotW, y2, cw, st.alive ? ca : st.s * st.s]); }
   }
 
   for (const [ox, oy, ow, oa] of outlines) outline(ox, oy, ow, oa); // open-ended where a segment runs under a margin // on top, so neighbours never cover them

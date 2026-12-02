@@ -1082,6 +1082,48 @@ html, body { background-color: #fdd48d; background-image: none; }
 .layer-tab { color: var(--ember); }
 .layer-tab.active { color: var(--ember); border-color: var(--ember); }
 .layer-tab.layer-tab-add { border-color: rgba(232, 131, 74, 0.55); }
+
+  /* PRETTY MODE: nothing goes to a lamp, so the send controls step aside; the finished file shows in a small sheet */
+  #prettyBtn { flex: 0 0 auto; padding: 9px 14px; }
+  body.pretty #contactsRow, body.pretty #sendRail, body.pretty #privacyToggle, body.pretty .send-line, body.pretty .send-zone { display: none !important; }
+  #prettySheet { position: fixed; inset: 0; z-index: 9000; background: rgba(0,0,0,0.72); display: flex; align-items: center; justify-content: center; padding: 18px; }
+  #prettySheet .ps-card { width: 100%; max-width: 520px; background: var(--bg-elevated, #1e1712); border: 1px solid var(--line, #332a22); border-radius: 12px; padding: 12px; }
+  #prettySheet img, #prettySheet video { display: block; width: 100%; height: auto; background: #000; border-radius: 4px; }
+  #prettySheet .ps-row { display: flex; gap: 8px; margin-top: 10px; justify-content: center; }
+  #prettySheet .ps-note { text-align: center; font-size: 10px; opacity: 0.6; margin-top: 8px; letter-spacing: 0.04em; }
+
+  /* frame numbers: as light as the pills and slider labels below — thin numbers, fainter outlines */
+  .frame-tab { font-weight: 300 !important; background: transparent; border-color: rgba(150, 84, 48, 0.32); }
+  .frame-tab.frame-tab-add { border-color: rgba(150, 84, 48, 0.32); }
+  /* the play button is gone from a plain cycle (cycles just play, like the photo tab): what's left there is the
+     speed — press and hold it to change the seconds per frame */
+  #animPlayBtn.speed-only { font-weight: 300; letter-spacing: 0.04em; }
+
+  /* DARK MODE (the underlined link up in the toolbar): the editor dressed like the Gallery's photo tab — black page,
+     soft cream mono text, hairline outlines, dark panels — with the same controls. The knobs stay, in very dark grey,
+     and keep their little colour accents (the blue fill that grows in them, the red time rails, lime send). */
+  .dark-link { background: none; border: none; padding: 0 2px 0 10px; font: inherit; font-size: 10px; opacity: .55; color: var(--neutral-grey); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; -webkit-user-select: none; user-select: none; flex: 0 0 auto; }
+  body.dark { --bg: #000; --bg-elevated: #1d1610; --cream: #f0e6d2; --cream-dim: rgba(240, 230, 210, 0.6); --neutral-grey: rgba(240, 230, 210, 0.6); --line: rgba(240, 224, 190, 0.18); --panel: #1d1610; --ember: rgba(240, 230, 210, 0.75); }
+  html.dark, body.dark { background-color: #000 !important; background-image: none !important; color: var(--cream); }
+  body.dark .photo-wrap, body.dark .preview-wrap { background: #000; }
+  body.dark .crop-box { border-color: rgba(240, 230, 210, 0.3); box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.62); }
+  body.dark .pill.active, body.dark .layer-tab.active { background: transparent; border-color: rgba(240, 230, 210, 0.55); color: #f0e6d2; }
+  body.dark #invertBtn.pill.active { background: rgba(240, 230, 210, 0.78); border-color: transparent; color: #000; }
+  body.dark .mode-btn.active, body.dark .frame-tab.active { background: transparent; border-color: var(--ocean); color: var(--ocean); }
+  body.dark .frame-tab, body.dark .frame-tab.frame-tab-add { border-color: rgba(240, 224, 190, 0.18); }
+  body.dark .moire-row input[type=range]::-webkit-slider-thumb, body.dark .opacity-row input[type=range]::-webkit-slider-thumb { background-color: #1e1e1e; border-color: #3a3a3a; }
+  body.dark #shaderTime::-webkit-slider-thumb, body.dark #videoTime::-webkit-slider-thumb, body.dark #shaderBakeStep::-webkit-slider-thumb, body.dark #videoStep::-webkit-slider-thumb { background-color: #1e1e1e !important; border-color: #3a3a3a !important; }
+  body.dark .contact-id, body.dark .hold-hint, body.dark .privacy-hint { color: rgba(240, 230, 210, 0.38); }
+  body.dark .privacy-toggle-btn.active { background: #000; }
+  body.dark .send-arrow .a-base { stroke: #000; }
+  body.dark .send-btn:not(:disabled), body.dark .send-btn:disabled { color: #000; }
+  body.dark .speed-pop, body.dark .modal-sheet { background: #1d1610; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); }
+  body.dark .speed-pop::after { border-color: rgba(240, 230, 210, 0.4); }
+  body.dark .modal-sheet input[type=text] { background: #000; }
+  body.dark .modal-backdrop { background: rgba(0, 0, 0, 0.65); }
+  body.dark .frame-tab.dragging { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7); }
+  body.dark .crop-toolbar .tool-btn, body.dark .crop-toolbar .crop-toggle { color: rgba(240, 230, 210, 0.7); }
+  body.dark .shader-card canvas { background: #000; }
 </style>
 </head>
 <body>
@@ -1114,6 +1156,7 @@ html, body { background-color: #fdd48d; background-image: none; }
   </div>
   <button class="tool-btn message-toggle-btn" id="messageToggleBtn" type="button" title="add a message" aria-label="add a message"><svg class="msg-cursor" viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17h12"/></svg></button>
   <button class="tool-btn play-tool" id="animPlayBtn" type="button" aria-label="preview the cycle" style="display:none;">▶ preview</button>
+  <button class="dark-link" id="darkModeBtn" type="button" aria-pressed="false">dark mode</button>
   <button class="crop-toggle" id="cropToggleBtn" type="button" aria-label="show or hide crop area" aria-expanded="false">
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path id="cropChevron" d="M6 15l6-6 6 6"/></svg>
   </button>
@@ -1772,6 +1815,8 @@ const frameFilmstrip = document.getElementById('frameFilmstrip');
 const animControls = document.getElementById('animControls');
 const animPlayBtn = document.getElementById('animPlayBtn');
 function setPlayIcon(playing) { // "▶ preview" when idle, "■ stop" while the cycle preview or the live shader loop runs
+  if (!animPlayBtn.classList.contains('in-head')) { animPlayBtn.textContent = animIntervalSec.toFixed(1) + 's'; animPlayBtn.classList.add('speed-only'); animPlayBtn.classList.toggle('active', false); animPlayBtn.setAttribute('aria-label', 'seconds per frame — press and hold to change'); return; } // (a plain cycle just plays: only the speed is left)
+  animPlayBtn.classList.remove('speed-only');
   animPlayBtn.textContent = playing ? '■ stop' : '▶ preview';
   animPlayBtn.classList.toggle('active', playing);
   animPlayBtn.setAttribute('aria-label', playing ? 'stop the preview' : 'preview the cycle');
@@ -2031,6 +2076,7 @@ function placePlayBtn() {
   if (!dest || animPlayBtn.parentNode === dest) return;
   if (inHead) dest.appendChild(animPlayBtn); else playBtnHome.insertBefore(animPlayBtn, playBtnNext && playBtnNext.parentNode === playBtnHome ? playBtnNext : null);
   animPlayBtn.classList.toggle('in-head', inHead);
+  setPlayIcon(animPlaying);
 }
 const frameBoomBtn = document.getElementById('frameBoomBtn');
 function updateBoomBtn(n) {
@@ -2257,6 +2303,7 @@ function applySpeedIndex(idx) { // sets the speed and, if a preview is running, 
   animIntervalSec = v;
   speedWheel.setAttribute('aria-valuenow', String(v));
   if (animPlaying) startAnimTimer();
+  setPlayIcon(animPlaying); // (the speed chip shows the new seconds)
   try { if (navigator.vibrate) navigator.vibrate(4); } catch (e) {}
 }
 // press and hold the preview button -> the wheel pops out under it; slide up for slower, down for faster
@@ -2357,6 +2404,7 @@ function stopAnimPreview(noResume) {
   animPlaying = false;
   setEditLock(false);
   if (animPlayTimer) { clearInterval(animPlayTimer); animPlayTimer = null; }
+  if (typeof prettyStopPreview === 'function') prettyStopPreview();
   setPlayIcon(false);
   if (typeof syncShaderTouch === 'function') syncShaderTouch();
   render(); // restore the currently-edited frame to the canvas
@@ -2395,8 +2443,9 @@ function lockedHit(e) {
 }
 ['pointerdown', 'touchstart', 'mousedown'].forEach(ev => document.addEventListener(ev, lockedHit, { capture: true, passive: true }));
 
-animPlayBtn.onclick = () => {
+animPlayBtn.onclick = (e) => {
   if (Date.now() - holdEndAt < 150) return; // that press was a speed-wheel hold, not a tap
+  if (e && e.isTrusted && !animPlayBtn.classList.contains('in-head')) return; // a plain cycle plays by itself (CYCLES JUST PLAY): a tap on the speed does nothing
   if (animPlaying) { stopAnimPreview(); return; }
   const filled = frames.map((f,i)=>({f,i})).filter(x => frameIsFilled(x.f));
   if (!(mode === 'cycle' && filled.length >= 2)) return; // nothing to preview until a cycle exists (2+ frames)
@@ -2409,9 +2458,23 @@ animPlayBtn.onclick = () => {
   setEditLock(true);
   setPlayIcon(true);
   animFilled = filled; animCursor = 0; animSeqPos = 0;
+  if (pretty) { prettyStartPreview(); return; } // smooth motion at a real frame rate (see PRETTY MODE)
   renderFrameForPreview(filled[0].i);
   startAnimTimer();
 };
+
+// CYCLES JUST PLAY (like the photo tab): once a cycle has 2+ frames it plays in the preview by itself. Touching
+// anything to edit stops it on the frame being edited (lockedHit), and it carries on playing a couple of seconds
+// after the last touch. (Not while a live shader or a video clip is running: those have their own playback.)
+let cycleIdleSince = performance.now();
+['pointerdown', 'input', 'keydown'].forEach(t => document.addEventListener(t, () => { cycleIdleSince = performance.now(); }, { capture: true, passive: true }));
+setInterval(() => {
+  if (document.hidden || animPlaying || mode !== 'cycle' || !cycleReady()) return;
+  if (performance.now() - cycleIdleSince < 2000) return;
+  if ((typeof activeShaderLayer === 'function' && activeShaderLayer()) || (typeof videoSrc !== 'undefined' && videoSrc) || (typeof shaderPlayTimer !== 'undefined' && shaderPlayTimer)) return;
+  if (document.querySelector('.modal-backdrop.open')) return;
+  animPlayBtn.onclick();
+}, 400);
 let animFilled = [], animCursor = 0;
 // the order frames play in: 1..N, or with boomerang 1..N then back down to 2 (ends aren't doubled)
 function playOrder(n) {
@@ -5613,6 +5676,9 @@ window.addEventListener('resize', () => {
 // Draws into the shared offscreen scratch canvas and returns a quantized,
 // dithered Float32Array of gray values (0-255) at panel resolution.
 // ---------- the eight extra look effects (all work on the grayscale just before the tone curve + dither) ----------
+// SCALE: every effect was tuned at the lamp's 400x300. At a bigger size (pretty mode) its pixel distances
+// grow with it — fxS(W) is how many real pixels stand for one lamp pixel — so a look keeps its character at any size.
+function fxS(W) { return Math.max(1, W / PANEL_W); }
 function fxBlur(src, W, H, r) { // separable box blur, edge-clamped
   r = Math.max(1, Math.round(r)); const out = new Float32Array(W * H), tmp = new Float32Array(W * H), n = 2 * r + 1;
   for (let y = 0; y < H; y++) {
@@ -5634,12 +5700,12 @@ function fxBlur(src, W, H, r) { // separable box blur, edge-clamped
 // light plus a tight specular highlight that catches the slopes like polished aluminium — over a faint brushed
 // grain running sideways. Higher = deeper press, broader shapes, shinier, and less of the photo's own tone left.
 function fxPlate(gray, W, H, a, sign, layer) {
-  const hgt = fxBlur(gray, W, H, 1 + a * 2.2), k = sign * (0.05 + a * 0.16);
+  const S = fxS(W), hgt = fxBlur(gray, W, H, (1 + a * 2.2) * S), k = sign * (0.05 + a * 0.16) * S, smear = Math.pow(0.92, 1 / S);
   // brushed grain: random per pixel, smeared along the rows (the same on every frame, so a cycle doesn't flicker)
   const rnd = fxRng(4099), brush = new Float32Array(W * H);
   for (let y = 0; y < H; y++) {
     let run = 0; const row = y * W, rowBias = (rnd() - 0.5) * 0.6;
-    for (let x = 0; x < W; x++) { run = run * 0.92 + (rnd() - 0.5); brush[row + x] = run * 0.35 + rowBias; }
+    for (let x = 0; x < W; x++) { run = run * smear + (rnd() - 0.5) / Math.sqrt(S); brush[row + x] = run * 0.35 + rowBias; }
   }
   const Lx = -0.55, Ly = -0.6, Lz = 0.58, ll = Math.hypot(Lx, Ly, Lz), lx = Lx / ll, ly = Ly / ll, lz = Lz / ll; // light: top left, fairly low
   const hx0 = lx, hy0 = ly, hz0 = lz + 1, hl = Math.hypot(hx0, hy0, hz0), hx = hx0 / hl, hy = hy0 / hl, hz = hz0 / hl; // half-vector (viewer straight on)
@@ -5657,7 +5723,7 @@ function fxPlate(gray, W, H, a, sign, layer) {
   }
 }
 function fxRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-function fxFrameOf(layer) { for (let i = 0; i < frames.length; i++) { const li = frames[i] ? frames[i].indexOf(layer) : -1; if (li >= 0) return { fi: i, li }; } return { fi: -1, li: -1 }; }
+function fxFrameOf(layer) { if (layer._fx) return layer._fx; /* (a pretty-mode in-between frame: where it came from) */ for (let i = 0; i < frames.length; i++) { const li = frames[i] ? frames[i].indexOf(layer) : -1; if (li >= 0) return { fi: i, li }; } return { fi: -1, li: -1 }; }
 
 // echo: ghosts of the frames just before this one in the cycle, double-exposed into it
 function fxEcho(gray, layer, W, H) {
@@ -5685,7 +5751,7 @@ function fxSlice(gray, layer, W, H) {
 }
 // tilt shift: sharp in a band across the middle, blurring more the farther a row is from it
 function fxTilt(gray, layer, W, H) {
-  const a = layer.tiltshiftAmount, base = [2, 4, 7, 11], lv = [gray]; for (const r of base) lv.push(fxBlur(gray, W, H, Math.max(1, r * (0.35 + 0.9 * a))));
+  const a = layer.tiltshiftAmount, base = [2, 4, 7, 11], lv = [gray], S = fxS(W); for (const r of base) lv.push(fxBlur(gray, W, H, Math.max(1, r * (0.35 + 0.9 * a) * S)));
   const cy = H * 0.5, band = H * (0.2 - 0.12 * a), out = new Float32Array(W * H);
   for (let y = 0; y < H; y++) {
     const t = Math.min(1, Math.max(0, (Math.abs(y - cy) - band) / (H * 0.5 - band))), f = t * 4, i0 = Math.min(3, Math.floor(f)), fr = f - i0, A = lv[i0], B = lv[i0 + 1];
@@ -5695,7 +5761,7 @@ function fxTilt(gray, layer, W, H) {
 }
 // kuwahara: painterly — each pixel takes the average of whichever of its four neighbouring patches is the smoothest
 function fxKuwahara(gray, layer, W, H) {
-  const a = layer.kuwaharaAmount, r = 1 + Math.round(a * 4), S = new Float64Array((W + 1) * (H + 1)), Q = new Float64Array((W + 1) * (H + 1));
+  const a = layer.kuwaharaAmount, r = Math.max(1, Math.round((1 + a * 4) * fxS(W))), S = new Float64Array((W + 1) * (H + 1)), Q = new Float64Array((W + 1) * (H + 1));
   for (let y = 0; y < H; y++) { let rs = 0, rq = 0; for (let x = 0; x < W; x++) { const v = gray[y * W + x]; rs += v; rq += v * v; S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + rs; Q[(y + 1) * (W + 1) + x + 1] = Q[y * (W + 1) + x + 1] + rq; } }
   const box = (x0, y0, x1, y1) => { x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W - 1, x1); y1 = Math.min(H - 1, y1); const n = (x1 - x0 + 1) * (y1 - y0 + 1), W1 = W + 1;
     const s = S[(y1 + 1) * W1 + x1 + 1] - S[y0 * W1 + x1 + 1] - S[(y1 + 1) * W1 + x0] + S[y0 * W1 + x0], q = Q[(y1 + 1) * W1 + x1 + 1] - Q[y0 * W1 + x1 + 1] - Q[(y1 + 1) * W1 + x0] + Q[y0 * W1 + x0], m = s / n; return [m, q / n - m * m]; };
@@ -5727,7 +5793,7 @@ function fxWoven(gray, layer, W, H) {
 // halation: bright areas bleed a soft glow into their surroundings
 function fxHalation(gray, layer, W, H) {
   const a = layer.halationAmount, hl = new Float32Array(W * H); for (let i = 0; i < W * H; i++) hl[i] = Math.max(0, gray[i] - 130) / 125;
-  const b = fxBlur(fxBlur(hl, W, H, 3 + a * 8), W, H, 2 + a * 5);
+  const S = fxS(W), b = fxBlur(fxBlur(hl, W, H, (3 + a * 8) * S), W, H, (2 + a * 5) * S);
   for (let i = 0; i < W * H; i++) gray[i] = Math.min(255, gray[i] + b[i] * a * 190);
 }
 // solarize: tones above a fold point flip back down (Sabattier look)
@@ -5737,10 +5803,10 @@ function fxSolarize(gray, layer, W, H) {
 }
 // engrave: the picture redrawn as banknote-style lines — dark tone = thick line, and the lines bend with the tone
 function fxEngrave(gray, layer, W, H) {
-  const a = layer.engraveAmount, p = 4.2, ang = -0.52, ca = Math.cos(ang), sa = Math.sin(ang), blur = fxBlur(gray, W, H, 2), out = new Float32Array(W * H), m = Math.min(1, a * 1.7);
+  const S = fxS(W), a = layer.engraveAmount, p = 4.2 * S, ang = -0.52, ca = Math.cos(ang), sa = Math.sin(ang), blur = fxBlur(gray, W, H, 2 * S), out = new Float32Array(W * H), m = Math.min(1, a * 1.7);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = y * W + x, g = gray[i] / 255, u = (x * sa + y * ca) + (blur[i] / 255) * p * 2.2 + Math.sin(x * 0.045 + y * 0.02) * 1.2, f = u / p - Math.floor(u / p), d = Math.abs(f - 0.5) * p, thick = (1 - g) * p * 0.58;
-    const ink = Math.min(1, Math.max(0, thick - d + 0.5)); out[i] = gray[i] + (255 * (1 - ink) - gray[i]) * m;
+    const i = y * W + x, g = gray[i] / 255, u = (x * sa + y * ca) + (blur[i] / 255) * p * 2.2 + Math.sin((x * 0.045 + y * 0.02) / S) * 1.2 * S, f = u / p - Math.floor(u / p), d = Math.abs(f - 0.5) * p, thick = (1 - g) * p * 0.58;
+    const ink = Math.min(1, Math.max(0, (thick - d) / S + 0.5)); out[i] = gray[i] + (255 * (1 - ink) - gray[i]) * m;
   }
   gray.set(out);
 }
@@ -5759,16 +5825,16 @@ function fxPixelSort(gray, layer, W, H) {
 }
 // contour: topographic-map lines drawn wherever the tone crosses an evenly spaced level (more amount = more lines, and darker ones)
 function fxContour(gray, layer, W, H) {
-  const a = layer.contourAmount, L = 255 / (4 + Math.round(a * 10)), b = fxBlur(gray, W, H, 1), m = Math.min(1, 0.4 + a * 1.2);
+  const S = fxS(W), a = layer.contourAmount, L = 255 / (4 + Math.round(a * 10)), b = fxBlur(gray, W, H, S), m = Math.min(1, 0.4 + a * 1.2);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, xl = x > 0 ? i - 1 : i, xr = x < W - 1 ? i + 1 : i, yu = y > 0 ? i - W : i, yd = y < H - 1 ? i + W : i;
-    const grad = Math.max(1, Math.hypot(b[xr] - b[xl], b[yd] - b[yu]) * 0.5), f = b[i] / L, fr = f - Math.floor(f), dist = Math.min(fr, 1 - fr) * L, ink = Math.min(1, Math.max(0, 1.3 - dist / grad));
+    const grad = Math.max(1, Math.hypot(b[xr] - b[xl], b[yd] - b[yu]) * 0.5 * S), f = b[i] / L, fr = f - Math.floor(f), dist = Math.min(fr, 1 - fr) * L, ink = Math.min(1, Math.max(0, 1.3 - dist / grad));
     gray[i] *= 1 - ink * m;
   }
 }
 // radial focus: sharp in a round spot, blurring smoothly the farther a pixel is from it (tilt shift's round cousin)
 function fxRadial(gray, layer, W, H) {
-  const a = layer.radialAmount, base = [2, 4, 7, 11], lv = [gray]; for (const r of base) lv.push(fxBlur(gray, W, H, Math.max(1, r * (0.35 + 0.9 * a))));
+  const a = layer.radialAmount, base = [2, 4, 7, 11], lv = [gray], S = fxS(W); for (const r of base) lv.push(fxBlur(gray, W, H, Math.max(1, r * (0.35 + 0.9 * a) * S)));
   const cx = W * 0.5, cy = H * 0.5, r0 = 0.5 - 0.3 * a, out = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const d = Math.hypot((x - cx) / (W * 0.5), (y - cy) / (H * 0.5)) / 1.2, t = Math.min(1, Math.max(0, (d - r0) / (1 - r0))), f = t * 4, i0 = Math.min(3, Math.floor(f)), fr = f - i0, i = y * W + x;
@@ -5778,7 +5844,7 @@ function fxRadial(gray, layer, W, H) {
 }
 // misregister: the dark ink lands a little off, like a badly lined-up riso print (dark shapes get a ghost of themselves shifted over)
 function fxMisreg(gray, layer, W, H) {
-  const a = layer.misregAmount, dx = Math.max(1, Math.round(1 + a * 5)), dy = Math.round(a * 3), src = gray.slice();
+  const S = fxS(W), a = layer.misregAmount, dx = Math.max(1, Math.round((1 + a * 5) * S)), dy = Math.round(a * 3 * S), src = gray.slice();
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const sx = Math.max(0, x - dx), sy = Math.max(0, y - dy), i = y * W + x, g = src[sy * W + sx];
     gray[i] = src[i] + (Math.min(src[i], g) - src[i]) * Math.min(1, a * 1.4);
@@ -5794,7 +5860,7 @@ function fxFog(gray, layer, W, H) {
 }
 // light rays: bright areas smear into streaks fanning out from a light up in the top right
 function fxRays(gray, layer, W, H) {
-  const a = layer.raysAmount, lx = W * 0.78, ly = -H * 0.12, N = 22, src = fxBlur(gray, W, H, 1), out = new Float32Array(W * H), k = a * 0.9;
+  const a = layer.raysAmount, lx = W * 0.78, ly = -H * 0.12, N = 22, src = fxBlur(gray, W, H, fxS(W)), out = new Float32Array(W * H), k = a * 0.9;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     let sum = 0, w = 1, wt = 0;
     for (let s = 1; s <= N; s++) {
@@ -5808,19 +5874,19 @@ function fxRays(gray, layer, W, H) {
 }
 // rim light: thin bright edge on the sides of shapes that face the light (upper left); bright edges only, so it reads as a glow, not a carve
 function fxRim(gray, layer, W, H) {
-  const a = layer.rimAmount, b = fxBlur(gray, W, H, 1), src = gray.slice();
+  const S = fxS(W), a = layer.rimAmount, b = fxBlur(gray, W, H, S), src = gray.slice();
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, xl = x > 0 ? i - 1 : i, xr = x < W - 1 ? i + 1 : i, yu = y > 0 ? i - W : i, yd = y < H - 1 ? i + W : i;
-    const gx = b[xr] - b[xl], gy = b[yd] - b[yu], s = (gx + gy) * 0.5 * 0.7071;   // the edge brightens going down-right: its face points up-left, toward the light
+    const gx = (b[xr] - b[xl]) * S, gy = (b[yd] - b[yu]) * S, s = (gx + gy) * 0.5 * 0.7071;   // the edge brightens going down-right: its face points up-left, toward the light
     if (s < 0) { const lit = Math.min(1, -s / 40); gray[i] = Math.min(255, src[i] + lit * a * 150); }
   }
 }
 // gloss: the brightest spots get a small cross-shaped sparkle and a dark halo so they pop
 let _glossTmp = null;
 function fxGloss(gray, layer, W, H) {
-  const a = layer.glossAmount, m = new Float32Array(W * H), len = Math.round(3 + a * 9), b = fxBlur(gray, W, H, 1);
+  const S = fxS(W), a = layer.glossAmount, m = new Float32Array(W * H), len = Math.round((3 + a * 9) * S), b = fxBlur(gray, W, H, S);
   for (let i = 0; i < W * H; i++) m[i] = Math.max(0, (b[i] - 215) / 40);
-  const star = new Float32Array(W * H), dark = fxBlur(m, W, H, 3);
+  const star = new Float32Array(W * H), dark = fxBlur(m, W, H, 3 * S);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const v = m[y * W + x]; if (v < 0.5) continue;
     for (let k = 1; k <= len; k++) { const f = v * (1 - k / (len + 1)); for (const [ox, oy] of [[k,0],[-k,0],[0,k],[0,-k]]) { const px = x + ox, py = y + oy; if (px >= 0 && py >= 0 && px < W && py < H) star[py * W + px] = Math.max(star[py * W + px], f); } }
@@ -5830,8 +5896,9 @@ function fxGloss(gray, layer, W, H) {
 // paper tooth: faint horizontal-ish fibres that show mostly in the midtones
 const _paperCache = {};
 function fxPaper(gray, layer, W, H) {
-  const key = W + 'x' + H; let n = _paperCache[key];
-  if (!n) {
+  const S = fxS(W), PW = Math.max(1, Math.round(W / S)), PH = Math.max(1, Math.round(H / S));
+  const key = PW + 'x' + PH; let n = _paperCache[key];
+  if (!n) { const W = PW, H = PH;
     const r = new Float32Array(W * H); let s = 12345; for (let i = 0; i < r.length; i++) { s = (s * 1664525 + 1013904223) >>> 0; r[i] = s / 4294967296; }
     n = new Float32Array(W * H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -5844,7 +5911,7 @@ function fxPaper(gray, layer, W, H) {
     _paperCache[key] = n;
   }
   const a = layer.paperAmount;
-  for (let i = 0; i < W * H; i++) { const t = gray[i] / 255, w = 0.25 + 3 * t * (1 - t); gray[i] = Math.min(255, Math.max(0, gray[i] + n[i] * a * 130 * w)); }
+  for (let y = 0; y < H; y++) { const pr = Math.min(PH - 1, Math.floor(y / S)) * PW; for (let x = 0; x < W; x++) { const i = y * W + x, t = gray[i] / 255, w = 0.25 + 3 * t * (1 - t); gray[i] = Math.min(255, Math.max(0, gray[i] + n[pr + Math.min(PW - 1, Math.floor(x / S))] * a * 130 * w)); } }
 }
 // the layer's photo, cropped and turned to grayscale (with the chroma fringe) — the starting point for every effect, and what echo reads from neighbouring frames
 function baseGrayOf(layer, W, H) {
@@ -5855,6 +5922,8 @@ function baseGrayOf(layer, W, H) {
   const sw = layer.box.width / layer.coverScale;
   const sh = layer.box.height / layer.coverScale;
 
+  if (scratchCanvas.width < W || scratchCanvas.height < H) { scratchCanvas.width = Math.max(W, scratchCanvas.width); scratchCanvas.height = Math.max(H, scratchCanvas.height); }
+  sctx.imageSmoothingQuality = 'high';
   sctx.clearRect(0,0,W,H);
   sctx.drawImage(layer.img, sx, sy, sw, sh, 0, 0, W, H);
 
@@ -5866,7 +5935,7 @@ function baseGrayOf(layer, W, H) {
   // chromatic drift: sample R and B from horizontally offset positions
   // before combining into grayscale — on contrast edges this creates ghostly
   // fringing, like a VHS tracking error, once it hits the dither pass
-  const chromaShift = Math.round(layer.chromaAmount * 4);
+  const chromaShift = Math.round(layer.chromaAmount * 4 * fxS(W));
   function sampleChannel(x, y, channel) {
     x = Math.max(0, Math.min(W - 1, x));
     y = Math.max(0, Math.min(H - 1, y));
@@ -5892,7 +5961,7 @@ function computeLayerGray(layer, W, H) {
   // SOFTEN: a gentle blur of the photo itself before anything else (and before dithering), for calmer,
   // smoother gradients and less harsh fine detail. The dots stay crisp; what's pictured gets softer.
   if (layer.softenAmount > 0) {
-    const a = layer.softenAmount, b = fxBlur(gray, W, H, 1 + a * 3.5), m = Math.min(1, 0.35 + a * 0.9);
+    const a = layer.softenAmount, b = fxBlur(gray, W, H, (1 + a * 3.5) * fxS(W)), m = Math.min(1, 0.35 + a * 0.9);
     for (let i = 0; i < gray.length; i++) gray[i] += (b[i] - gray[i]) * m;
   }
 
@@ -5911,14 +5980,14 @@ function computeLayerGray(layer, W, H) {
   // this is what suppresses interior tonal detail entirely and leaves only
   // the contours, like a pen-and-ink line drawing rather than a shaded photo.
   if (layer.outlineAmount > 0) {
-    const src = gray.slice();
+    const S = fxS(W), src = S > 1.5 ? fxBlur(gray, W, H, S * 0.5) : gray.slice();
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const xL = x > 0 ? x - 1 : 0, xR = x < W - 1 ? x + 1 : W - 1;
         const yU = y > 0 ? y - 1 : 0, yD = y < H - 1 ? y + 1 : H - 1;
         const gx = src[y * W + xR] - src[y * W + xL];
         const gy = src[yD * W + x] - src[yU * W + x];
-        const mag = Math.hypot(gx, gy);
+        const mag = Math.hypot(gx, gy) * S;
         const lineVal = 255 - Math.min(255, mag * 2.2); // stronger edges -> darker line
         const idx = y * W + x;
         gray[idx] = gray[idx] * (1 - layer.outlineAmount) + lineVal * layer.outlineAmount;
@@ -5946,14 +6015,15 @@ function computeLayerGray(layer, W, H) {
   // source across the luminance gradient, giving edges a pushed-out/carved
   // "3D" look (classic bump-mapping technique).
   if (layer.gridAmount > 0 || layer.hatchAmount > 0 || layer.scanAmount > 0 || layer.grainAmount > 0 || layer.reliefAmount > 0) {
-    const AMPLITUDE = 55;
-    const GRID_WAVELENGTH = 4;
-    const HATCH_WAVELENGTH = 5;
-    const SCAN_WAVELENGTH = 4;
+    const AMPLITUDE = 55, S = fxS(W);
+    const GRID_WAVELENGTH = 4 * S;
+    const HATCH_WAVELENGTH = 5 * S;
+    const SCAN_WAVELENGTH = 4 * S;
     const RELIEF_SCALE = 6.5; // stronger raking-light push for a more pronounced carved look
     const LIGHT_ANGLE = -45 * Math.PI / 180; // light from upper-left
     const lx = Math.cos(LIGHT_ANGLE), ly = Math.sin(LIGHT_ANGLE);
-    const baseGray = layer.reliefAmount > 0 ? gray.slice() : null; // gradients read from the pre-effects snapshot
+    const baseGray = layer.reliefAmount > 0 ? (S > 1.5 ? fxBlur(gray, W, H, S * 0.5) : gray.slice()) : null; // gradients read from the pre-effects snapshot
+    const grainCell = Math.max(1, Math.round(S)), grainRnd = grainCell > 1 ? fxRng((Math.random() * 1e9) | 0) : null, grainRow = grainCell > 1 ? new Float32Array(Math.ceil(W / grainCell) + 1) : null;
 
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
@@ -5971,15 +6041,16 @@ function computeLayerGray(layer, W, H) {
           const s = Math.sin(2 * Math.PI * y / SCAN_WAVELENGTH); // horizontal-only, no x term
           gray[idx] += layer.scanAmount * AMPLITUDE * s;
         }
-        if (layer.grainAmount > 0) {
-          gray[idx] += layer.grainAmount * AMPLITUDE * (Math.random() * 2 - 1);
+        if (layer.grainAmount > 0) { // (bigger sizes: one grain per lamp pixel, so it stays grain rather than haze)
+          if (grainCell > 1) { if (x === 0 && y % grainCell === 0) for (let k = 0; k < grainRow.length; k++) grainRow[k] = grainRnd() * 2 - 1; gray[idx] += layer.grainAmount * AMPLITUDE * grainRow[(x / grainCell) | 0]; }
+          else gray[idx] += layer.grainAmount * AMPLITUDE * (Math.random() * 2 - 1);
         }
         if (layer.reliefAmount > 0) {
           const xL = x > 0 ? x - 1 : 0, xR = x < W - 1 ? x + 1 : W - 1;
           const yU = y > 0 ? y - 1 : 0, yD = y < H - 1 ? y + 1 : H - 1;
           const gx = baseGray[y * W + xR] - baseGray[y * W + xL];
           const gy = baseGray[yD * W + x] - baseGray[yU * W + x];
-          const relief = gx * lx + gy * ly; // directional derivative along the light vector
+          const relief = (gx * lx + gy * ly) * S; // directional derivative along the light vector
           gray[idx] += layer.reliefAmount * RELIEF_SCALE * relief;
         }
         gray[idx] = Math.max(0, Math.min(255, gray[idx]));
@@ -5995,7 +6066,7 @@ function computeLayerGray(layer, W, H) {
   // of marks rather than continuous gray. Cell size grows with the slider
   // (finer dots at low amounts, bolder/coarser at high amounts).
   if (layer.dotStippleAmount > 0) {
-    const cell = Math.round(2 + layer.dotStippleAmount * 6);
+    const cell = Math.round((2 + layer.dotStippleAmount * 6) * fxS(W));
     for (let cy = 0; cy < H; cy += cell) {
       const ch = Math.min(cell, H - cy);
       for (let cx = 0; cx < W; cx += cell) {
@@ -6044,7 +6115,7 @@ function computeLayerGray(layer, W, H) {
     gray[i] = t * 255;
   }
 
-  const levelCount = 2; // pure black & white — no gray levels
+  const levelCount = pretty ? 4 : 2; // the lamp: pure black & white; pretty mode: 4 grays
   const step = 255/(levelCount-1);
   function quantize(v){ v=Math.max(0,Math.min(255,v)); return Math.round(Math.round(v/step)*step); }
 
@@ -6069,7 +6140,22 @@ function computeLayerGray(layer, W, H) {
 // an overlay finishes with as pure white (255, its "background") is treated
 // as transparent and left alone, so only that overlay's dithered "ink" shows
 // through onto whatever is underneath it.
+// pretty mode works at the screen's full pixels, which can be slow with heavy effects: while a slider or the tone
+// drag is moving (renders arriving close together) and a full one takes long, a half-size draft is drawn instead,
+// and the full picture follows a moment after the movement stops
+let prettyCost = 0, prettyLastAt = 0, prettyFullT = 0, prettyFull = false;
+const PRETTY_NO_DRAFT = /[?&]curator=1/.test(location.search);
 function render() {
+  if (!pretty || prettyFull || PRETTY_NO_DRAFT || !naturalW) { const t0 = performance.now(); renderCore(); if (pretty && naturalW) prettyCost = performance.now() - t0; return; }
+  const now = performance.now(), moving = now - prettyLastAt < 320 && prettyCost > 70;
+  prettyLastAt = now;
+  clearTimeout(prettyFullT);
+  if (!moving) { const t0 = performance.now(); renderCore(); prettyCost = performance.now() - t0; return; }
+  const tw = targetW, th = targetH; targetW = Math.round(tw / 4) * 2; targetH = Math.round(targetW * th / tw);
+  try { renderCore(); } finally { targetW = tw; targetH = th; }
+  prettyFullT = setTimeout(() => { prettyFull = true; try { const t0 = performance.now(); renderCore(); prettyCost = performance.now() - t0; } finally { prettyFull = false; } }, 260);
+}
+function renderCore() {
   if (!naturalW) return;
   sizePreviewCanvas();
   snapshotActiveLayerState(); // make sure the layer being edited right now is up to date before compositing
@@ -6086,6 +6172,7 @@ function render() {
   // still-mode base layer.
   if (mode !== 'cycle' && postcardText.trim()) stampPostcardText(composite, W, H);
 
+  if (liveCanvas.width !== W || liveCanvas.height !== H) { liveCanvas.width = W; liveCanvas.height = H; } // (a pretty preview may have left it smaller)
   const outData = lctx.createImageData(W, H);
   const od = outData.data;
   for (let i=0;i<W*H;i++){ const v=Math.max(0,Math.min(255,composite[i])); od[i*4]=v;od[i*4+1]=v;od[i*4+2]=v;od[i*4+3]=255; }
@@ -6157,7 +6244,7 @@ function stampPostcardText(composite, W, H) {
 
   const baseLayer = layers[0];
   const cfg = STEPS[baseLayer.stepIndex];
-  const levelCount = 2; // pure black & white
+  const levelCount = pretty ? 4 : 2; // pure black & white (pretty mode: 4 grays)
   const cappedStrength = 0; // text is hard-thresholded (no error diffusion) so thin strokes stay crisp instead of speckling
   const step = 255 / (levelCount - 1);
   function quantize(v){ v=Math.max(0,Math.min(255,v)); return Math.round(Math.round(v/step)*step); }
@@ -6626,6 +6713,7 @@ function saveCycleFrames() {
 }
 
 saveImageBtn.onclick = async () => {
+  if (pretty) { prettySave(); return; } // full definition, 4 grays: a PNG, or an MP4 for a cycle
   if (mode === 'cycle') { saveCycleFrames(); return; }
   if (!naturalW || saveImageBtn.disabled) return;
   saveImageBtn.disabled = true;
@@ -7068,6 +7156,266 @@ document.addEventListener('gestureend', (e) => e.preventDefault());
 
 renderContacts();
 setShareToGallery(false);
+// ---------- MP4 (H.264) for pretty mode: WebCodecs encodes, this tiny muxer wraps the frames in an .mp4 ----------
+// One video track, constant frame rate, every frame in one chunk (mdat first, then the index in moov).
+function mp4Mux(samples, avcC, W, H, fps) { // samples: [{ data: Uint8Array, key: bool }]
+  const TS = 90000, dur = Math.round(TS / fps), total = dur * samples.length;
+  const enc = (s) => [...s].map(c => c.charCodeAt(0));
+  const u32 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255], u16 = (n) => [(n >> 8) & 255, n & 255];
+  const box = (type, ...parts) => { const body = parts.flat(Infinity); return [...u32(body.length + 8), ...enc(type), ...body]; };
+  const full = (type, v, f, ...parts) => box(type, [v, (f >> 16) & 255, (f >> 8) & 255, f & 255], ...parts);
+  const matrix = [0x00010000, 0, 0, 0, 0x00010000, 0, 0, 0, 0x40000000].flatMap(u32);
+  const ftyp = box('ftyp', enc('isom'), u32(0x200), enc('isom'), enc('iso2'), enc('avc1'), enc('mp41'));
+  const dataLen = samples.reduce((a, s) => a + s.data.length, 0);
+  const mdatOff = ftyp.length, dataOff = mdatOff + 8;
+  const mvhd = full('mvhd', 0, 0, u32(0), u32(0), u32(1000), u32(Math.round(total / TS * 1000)), u32(0x00010000), u16(0x0100), u16(0), u32(0), u32(0), matrix, [0, 0, 0, 0, 0, 0].flatMap(u32), u32(2));
+  const tkhd = full('tkhd', 0, 3, u32(0), u32(0), u32(1), u32(0), u32(Math.round(total / TS * 1000)), u32(0), u32(0), u16(0), u16(0), u16(0), u16(0), matrix, u32(W << 16), u32(H << 16));
+  const mdhd = full('mdhd', 0, 0, u32(0), u32(0), u32(TS), u32(total), u16(0x55c4), u16(0));
+  const hdlr = full('hdlr', 0, 0, u32(0), enc('vide'), u32(0), u32(0), u32(0), enc('VideoHandler'), [0]);
+  const vmhd = full('vmhd', 0, 1, u16(0), u16(0), u16(0), u16(0));
+  const dinf = box('dinf', full('dref', 0, 0, u32(1), full('url ', 0, 1)));
+  const avc1 = box('avc1', [0, 0, 0, 0, 0, 0], u16(1), u16(0), u16(0), u32(0), u32(0), u32(0), u16(W), u16(H), u32(0x00480000), u32(0x00480000), u32(0), u16(1), new Array(32).fill(0), u16(0x0018), u16(0xffff), box('avcC', [...avcC]));
+  const stsd = full('stsd', 0, 0, u32(1), avc1);
+  const stts = full('stts', 0, 0, u32(1), u32(samples.length), u32(dur));
+  const keys = []; samples.forEach((s, i) => { if (s.key) keys.push(i + 1); });
+  const stss = full('stss', 0, 0, u32(keys.length), keys.flatMap(u32));
+  const stsc = full('stsc', 0, 0, u32(1), u32(1), u32(samples.length), u32(1));
+  const stsz = full('stsz', 0, 0, u32(0), u32(samples.length), samples.flatMap(s => u32(s.data.length)));
+  const stco = full('stco', 0, 0, u32(1), u32(dataOff));
+  const stbl = box('stbl', stsd, stts, stss, stsc, stsz, stco);
+  const moov = box('moov', mvhd, box('trak', tkhd, box('mdia', mdhd, hdlr, box('minf', vmhd, dinf, stbl))));
+  const out = new Uint8Array(ftyp.length + 8 + dataLen + moov.length);
+  out.set(ftyp, 0); out.set([...u32(dataLen + 8), ...enc('mdat')], mdatOff);
+  let o = dataOff; for (const s of samples) { out.set(s.data, o); o += s.data.length; }
+  out.set(moov, o);
+  return out;
+}
+
+// ============================================================
+// PRETTY MODE: the same editing, freed from the lamp. Instead of 400x300 pure black & white, the picture is
+// worked out in 4 grays at the phone's full pixel definition (the preview at the screen's own pixels, the saved
+// file at PRETTY_SIZE on the long side), and a cycle becomes real motion: many frames at a normal frame rate —
+// a photo cycle glides from one frame's settings to the next, a video cycle plays its clip at real speed —
+// saved as an MP4. It's for keeping and sharing from the phone, so in pretty mode nothing is sent to a lamp.
+// Every effect scales with the size (fxS), so a look keeps its character at any resolution.
+// ============================================================
+const PRETTY_SIZE = 1600, PRETTY_FPS = 30, PRETTY_KEY = 'prettyMode.v1', PRETTY_KEY_SEC = 0.2;
+var pretty = false;
+function prettyPreviewDims() { // the preview box's real device pixels (so every dot is a real screen pixel), at most PRETTY_SIZE
+  const dpr = Math.min(3, window.devicePixelRatio || 1), css = Math.max(200, previewWrap.clientWidth || 360);
+  const w = Math.min(PRETTY_SIZE, Math.round(css * dpr / 2) * 2);
+  return [w, Math.round(w * PANEL_H / PANEL_W / 2) * 2]; // (both even: H.264 needs that)
+}
+function prettyExportDims() { return [PRETTY_SIZE, Math.round(PRETTY_SIZE * PANEL_H / PANEL_W)]; }
+function applyPrettySize() {
+  const [w, h] = pretty ? prettyPreviewDims() : [PANEL_W, PANEL_H];
+  if (w === targetW && h === targetH) return false;
+  targetW = w; targetH = h;
+  liveCanvas.width = w; liveCanvas.height = h;
+  liveCanvas.style.imageRendering = pretty ? 'auto' : '';
+  if (scratchCanvas.width < w || scratchCanvas.height < h) { scratchCanvas.width = w; scratchCanvas.height = h; }
+  frameOutCache.clear();
+  sizePreviewCanvas();
+  return true;
+}
+function setPretty(on) {
+  on = !!on; if (on === pretty) return;
+  if (animPlaying) stopAnimPreview(true);
+  pretty = on;
+  document.body.classList.toggle('pretty', on);
+  prettyBtn.classList.toggle('active', on); prettyBtn.setAttribute('aria-pressed', String(on));
+  applyPrettySize();
+  prettyHideShare();
+  if (naturalW) render();
+  if (typeof updateSendState === 'function') updateSendState();
+}
+const prettyBtn = document.createElement('button');
+prettyBtn.className = 'mode-btn'; prettyBtn.id = 'prettyBtn'; prettyBtn.type = 'button'; prettyBtn.textContent = 'pretty';
+prettyBtn.setAttribute('aria-pressed', 'false'); prettyBtn.title = '4 grays, full definition, smooth video — for saving to your phone';
+// (no pretty button in the editor for now: pretty mode is switched on from the Gallery's photo tab)
+prettyBtn.addEventListener('click', () => setPretty(!pretty));
+window.addEventListener('resize', () => { if (pretty && applyPrettySize() && naturalW) render(); });
+
+// ---- the timeline of a pretty cycle: which keyframes (the cycle's own frames) and how far between them, per output frame ----
+function prettyTimeline() {
+  const keys = []; frames.forEach((f, i) => { if (frameIsFilled(f)) keys.push({ f, i }); });
+  const n = keys.length; if (n < 2) return null;
+  const S0 = videoSrcs[0] || videoSrcs.find(Boolean);
+  if (S0) { // a video cycle plays its clip at real speed, start to the last frame's beat
+    const srcFps = S0.fps || 30, keyDt = videoStepFrames(S0) / srcFps, span = keyDt * n;
+    const fps = Math.max(12, Math.min(30, Math.round(srcFps))), fwd = Math.max(2, Math.round(span * fps));
+    const pos = []; for (let j = 0; j < fwd; j++) pos.push(j / fps / keyDt);
+    const src = pos.map((_, j) => j);
+    if (cycleBoomerang) for (let j = fwd - 2; j >= 1; j--) { pos.push(pos[j]); src.push(j); }
+    return { video: true, keys, fps, n: pos.length, pos, src };
+  }
+  // (a photo cycle in pretty mode isn't held at the lamp's half-second a frame: it glides at a normal pace, PRETTY_KEY_SEC from one frame's settings to the next)
+  const seq = playOrder(n), fps = PRETTY_FPS, per = Math.max(1, Math.round(PRETTY_KEY_SEC * fps)), total = Math.round(seq.length * per);
+  const pos = [], src = []; for (let j = 0; j < total; j++) { pos.push(j / per); src.push(j); }
+  return { video: false, keys, seq, fps, n: total, pos, src };
+}
+const PRETTY_LERP_KEYS = () => [...SLIDER_KEYS, 'opacityAmount'];
+// the layer stack for output frame j: the keyframe before it, with its numbers eased toward the keyframe after
+// (same picture, or a video layer), and a video layer's picture taken from the clip at that exact moment
+async function prettyStackAt(tl, j) {
+  const u = tl.pos[j]; let k0, k1, f;
+  if (tl.video) { const n = tl.keys.length; k0 = Math.min(n - 1, Math.floor(u)); k1 = Math.min(n - 1, k0 + 1); f = Math.min(1, Math.max(0, u - k0)); }
+  else { const L = tl.seq.length, b = Math.floor(u); k0 = tl.seq[b % L]; k1 = tl.seq[(b + 1) % L]; f = u - b; }
+  const A = tl.keys[k0].f, B = tl.keys[k1].f, out = [];
+  for (let li = 0; li < A.length; li++) {
+    const a = A[li]; if (!a || !a.img) { out.push(null); continue; }
+    const b = B[li], S = videoSrcs[li], c = { ...a, box: a.box ? { ...a.box } : a.box, _fx: { fi: tl.keys[k0].i, li } };
+    const glide = b && b.img && !a.shader && !b.shader && (b.img === a.img || (S && a.img.__vf && b.img.__vf));
+    if (glide && f > 0) {
+      for (const k of PRETTY_LERP_KEYS()) if (typeof a[k] === 'number' && typeof b[k] === 'number') c[k] = a[k] + (b[k] - a[k]) * f;
+      if (typeof a.stepIndex === 'number' && typeof b.stepIndex === 'number') c.stepIndex = Math.round(a.stepIndex + (b.stepIndex - a.stepIndex) * f);
+      if (a.box && b.box && b.img === a.img) for (const k of ['left', 'top', 'width', 'height']) c.box[k] = a.box[k] + (b.box[k] - a.box[k]) * f;
+    }
+    if (S && a.img.__vf && tl.video) c.img = await prettyClipFrame(S, li, videoStartSec(S) + u * videoStepFrames(S) / (S.fps || 30), a.img);
+    out.push(c);
+  }
+  return out;
+}
+const prettyClipCv = [null, null, null];
+async function prettyClipFrame(S, li, t, like) { // the clip's picture at time t, the same size as the keyframe pictures (so the crop lines up)
+  const v = S.v, w = like.naturalWidth || like.width, h = like.naturalHeight || like.height;
+  t = Math.max(0, Math.min((S.dur || v.duration || 0) - 0.02, t));
+  await videoSeek(v, t); await videoSettle(v);
+  let cv = prettyClipCv[li]; if (!cv) cv = prettyClipCv[li] = document.createElement('canvas');
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  cv.getContext('2d').drawImage(v, 0, 0, w, h);
+  cv.__vf = true;
+  return cv;
+}
+function prettyComposite(stack, W, H) { // the stack worked out at W x H (4 grays) without touching what's on screen
+  const tw = targetW, th = targetH; targetW = W; targetH = H;
+  try { return compositeStack(stack); } finally { targetW = tw; targetH = th; }
+}
+function prettyGrayToImageData(comp, W, H, into) {
+  const id = into || new ImageData(W, H), d = id.data;
+  for (let i = 0, p = 0; i < W * H; i++, p += 4) { const v = comp[i] < 0 ? 0 : comp[i] > 255 ? 255 : comp[i]; d[p] = d[p + 1] = d[p + 2] = v; d[p + 3] = 255; }
+  return id;
+}
+
+// ---- preview: the frames are made one after another (at a lighter size) and play as soon as they're ready ----
+let prettyPlay = null;
+function prettyStopPreview() { if (!prettyPlay) return; prettyPlay.stop = true; cancelAnimationFrame(prettyPlay.raf); clearTimeout(prettyPlay.t); prettyPlay = null; }
+async function prettyStartPreview() {
+  snapshotActiveLayerState();
+  const tl = prettyTimeline(); if (!tl) return false;
+  const W = Math.round(targetW * 0.6 / 2) * 2, H = Math.round(W * PANEL_H / PANEL_W);
+  const P = prettyPlay = { stop: false, tl, W, H, made: new Array(tl.n), id: new ImageData(W, H), cur: -1, raf: 0, t: 0 };
+  liveCanvas.width = W; liveCanvas.height = H; // (back to full size when the preview stops: render())
+  const showFrame = (j) => { const g = P.made[tl.src[j]]; if (!g) return false; const d = P.id.data; for (let i = 0, p = 0; i < g.length; i++, p += 4) { d[p] = d[p + 1] = d[p + 2] = g[i]; d[p + 3] = 255; } lctx.putImageData(P.id, 0, 0); return true; };
+  // maker: each distinct frame once, in play order
+  (async () => {
+    for (let j = 0; j < tl.n && !P.stop; j++) {
+      if (tl.src[j] !== j || P.made[j]) continue;
+      const st = await prettyStackAt(tl, j); if (P.stop) return;
+      const comp = prettyComposite(st, W, H); const g = new Uint8ClampedArray(W * H); g.set(comp); P.made[j] = g;
+      await new Promise(r => setTimeout(r, 0));
+    }
+  })().catch(e => { console.warn('pretty preview', e); flashStatus("couldn't build the preview", 'fail'); });
+  // player: real frame rate once frames exist; it waits on a frame that isn't made yet rather than skipping it
+  let t0 = 0, shownIdx = -1;
+  const tick = (now) => {
+    if (P.stop) return;
+    if (!t0) { if (showFrame(0)) { t0 = now; shownIdx = 0; } P.raf = requestAnimationFrame(tick); return; }
+    const want = Math.floor((now - t0) / 1000 * tl.fps), j = want % tl.n;
+    if (j !== shownIdx) { if (showFrame(j)) shownIdx = j; else t0 = now - shownIdx / tl.fps * 1000; } // not ready: hold the clock
+    P.raf = requestAnimationFrame(tick);
+  };
+  P.raf = requestAnimationFrame(tick);
+  return true;
+}
+
+// ---- saving: a PNG for a still, an MP4 for a cycle (WebCodecs H.264 + mp4Mux), then the share sheet ----
+let prettyBusy = false;
+async function prettyEncodeMp4(tl, W, H, onProgress) {
+  if (typeof VideoEncoder === 'undefined') throw new Error('this browser can’t make videos (needs iOS 16.4+ / a recent browser)');
+  const codecs = ['avc1.640028', 'avc1.4d0028', 'avc1.420028', 'avc1.640032'];
+  let cfg = null;
+  for (const codec of codecs) {
+    const c = { codec, width: W, height: H, bitrate: 12e6, bitrateMode: 'variable', framerate: tl.fps, avc: { format: 'avc' }, latencyMode: 'quality' };
+    try { if ((await VideoEncoder.isConfigSupported(c)).supported) { cfg = c; break; } } catch (e) {}
+  }
+  if (!cfg) throw new Error('no H.264 encoder available');
+  const samples = []; let avcC = null, err = null;
+  const encoder = new VideoEncoder({
+    output: (chunk, meta) => { const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); samples.push({ data: b, key: chunk.type === 'key' }); if (meta && meta.decoderConfig && meta.decoderConfig.description && !avcC) avcC = new Uint8Array(meta.decoderConfig.description.buffer ? meta.decoderConfig.description.buffer.slice(meta.decoderConfig.description.byteOffset || 0, (meta.decoderConfig.description.byteOffset || 0) + meta.decoderConfig.description.byteLength) : meta.decoderConfig.description); },
+    error: (e) => { err = e; }
+  });
+  encoder.configure(cfg);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d');
+  let id = null;
+  for (let j = 0; j < tl.n; j++) {
+    if (err) throw err;
+    const st = await prettyStackAt(tl, j);
+    const comp = prettyComposite(st, W, H); id = prettyGrayToImageData(comp, W, H, id); cx.putImageData(id, 0, 0);
+    const vf = new VideoFrame(cv, { timestamp: Math.round(j * 1e6 / tl.fps), duration: Math.round(1e6 / tl.fps) });
+    encoder.encode(vf, { keyFrame: j % (tl.fps * 2) === 0 }); vf.close();
+    while (encoder.encodeQueueSize > 3) await new Promise(r => setTimeout(r, 5));
+    onProgress && onProgress(j + 1, tl.n);
+    await new Promise(r => setTimeout(r, 0));
+  }
+  await encoder.flush(); encoder.close();
+  if (err) throw err;
+  if (!avcC || !samples.length) throw new Error('the encoder gave nothing back');
+  return new Blob([mp4Mux(samples, avcC, W, H, tl.fps)], { type: 'video/mp4' });
+}
+async function prettySave() {
+  if (prettyBusy || !naturalW) return;
+  prettyBusy = true; saveImageBtn.disabled = true;
+  const label = saveImageBtn.textContent;
+  if (animPlaying) stopAnimPreview(true);
+  snapshotActiveLayerState();
+  const [W, H] = prettyExportDims();
+  try {
+    let blob, name;
+    const tl = mode === 'cycle' ? prettyTimeline() : null;
+    if (tl) {
+      videoLiveStop && videoLiveStop(false);
+      blob = await prettyEncodeMp4(tl, W, H, (k, n) => { saveImageBtn.textContent = Math.round(k / n * 100) + '%'; });
+      name = 'pretty-' + Date.now() + '.mp4';
+    } else {
+      saveImageBtn.textContent = '…'; await new Promise(r => setTimeout(r, 30));
+      const comp = prettyComposite(currentStack(), W, H);
+      if (!comp) throw new Error('nothing to save');
+      if (mode !== 'cycle' && postcardText.trim()) stampPostcardText(comp, W, H);
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.getContext('2d').putImageData(prettyGrayToImageData(comp, W, H), 0, 0);
+      blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+      name = 'pretty-' + Date.now() + '.png';
+    }
+    if (!blob) throw new Error('couldn’t make the file');
+    prettyOfferShare(blob, name);
+  } catch (e) {
+    console.warn('pretty save', e); flashStatus('couldn’t save — ' + (e.message || e), 'fail');
+  }
+  saveImageBtn.textContent = label; saveImageBtn.disabled = false; prettyBusy = false;
+  if (mode === 'cycle' && typeof videoSrc !== 'undefined' && videoSrc && typeof videoLiveStart === 'function') videoLiveStart();
+}
+// the finished file: a small sheet with the picture / video and "save or share" (the share sheet needs a fresh tap)
+let prettySheet = null;
+function prettyHideShare() { if (prettySheet) { URL.revokeObjectURL(prettySheet.url); prettySheet.el.remove(); prettySheet = null; } }
+function prettyOfferShare(blob, name) {
+  prettyHideShare();
+  const url = URL.createObjectURL(blob), isVid = /^video/.test(blob.type);
+  const el = document.createElement('div'); el.id = 'prettySheet';
+  el.innerHTML = '<div class="ps-card">' + (isVid ? '<video src="' + url + '" autoplay loop muted playsinline></video>' : '<img src="' + url + '" alt="">') +
+    '<div class="ps-row"><button type="button" class="pill active" id="psShare">save / share</button><button type="button" class="pill" id="psOpen">open</button><button type="button" class="pill" id="psClose">close</button></div>' +
+    '<div class="ps-note">' + (blob.size / 1048576).toFixed(1) + ' MB · ' + (isVid ? 'MP4' : 'PNG') + '</div></div>';
+  document.body.appendChild(el);
+  prettySheet = { el, url };
+  const file = new File([blob], name, { type: blob.type });
+  el.querySelector('#psShare').onclick = async () => {
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  };
+  el.querySelector('#psOpen').onclick = () => window.open(url, '_blank');
+  el.querySelector('#psClose').onclick = prettyHideShare;
+  el.addEventListener('click', (e) => { if (e.target === el) prettyHideShare(); });
+}
+
 liveCanvas.width = targetW; liveCanvas.height = targetH;
 sizePreviewCanvas();
 window.addEventListener('resize', sizePreviewCanvas);
@@ -7097,12 +7445,13 @@ updateIndicators(); // sync the ring indicators to the default state
   document.getElementById('texSection')?.classList.remove('collapsed');
   const cyc = cycleTryTemplate();
   const sendReady = tryParam('send') != null; // from the photo tab's "send": everything's here, ready to go
+  const toSend = () => { if (sendReady) setTimeout(() => { try { window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 1e6); } }, 450); }; // (and the page opens down at the send area)
   const photoUrl = tryParam('photo');
   if (!cyc && photoUrl && /^(blob:|https?:)/.test(photoUrl)) { // a still: its own photo comes along too
     fetch(photoUrl).then(r => r.blob()).then(b => {
       const f = new File([b], 'photo.jpg', { type: b.type || 'image/jpeg' }), dt = new DataTransfer(); dt.items.add(f);
       fileInput.files = dt.files; fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-      flashStatus(sendReady ? 'all set — send it as it is, or change anything first' : 'photo and look loaded');
+      flashStatus(sendReady ? 'all set — send it as it is, or change anything first' : 'photo and look loaded'); toSend();
     }).catch(() => flashStatus('the photo didn\'t come along (is its Gallery tab still open?) — add your own'));
   }
   if (cyc) { // a tried cycle: straight into cycle mode, boomerang as the cycle had it
@@ -7110,11 +7459,27 @@ updateIndicators(); // sync the ring indicators to the default state
     cycleBoomerang = cyc.boom; if (typeof updateBoomBtn === 'function') updateBoomBtn(0);
     if (cyc.src) { // a video cycle: its own frames come along (while the Gallery that made them is open)
       Promise.all(cyc.src.map(u => fetch(u).then(r => r.blob()).then(loadImageFile).catch(() => null))).then(imgs => {
-        if (imgs.every(Boolean) && !frames.some(frameIsFilled)) { fillTemplateFrames(cyc, imgs); flashStatus(sendReady ? 'all ' + imgs.length + ' frames are in — send it as it is, or change anything first' : 'the video\'s ' + imgs.length + ' frames are in'); }
+        if (imgs.every(Boolean) && !frames.some(frameIsFilled)) { fillTemplateFrames(cyc, imgs); flashStatus(sendReady ? 'all ' + imgs.length + ' frames are in — send it as it is, or change anything first' : 'the video\'s ' + imgs.length + ' frames are in'); toSend(); }
         else flashStatus('cycle loaded — add a photo and it goes on all ' + cyc.perFrame.length + ' frames');
       });
     } else flashStatus('cycle loaded — add a photo and it goes on all ' + cyc.perFrame.length + ' frames');
   } else flashStatus('look loaded — add a photo to try it');
+})();
+
+// DARK MODE: the underlined "dark mode" link in the toolbar (remembered on this phone, like other display choices)
+(function () {
+  const btn = document.getElementById('darkModeBtn'); if (!btn) return;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const apply = (on) => {
+    document.body.classList.toggle('dark', on); document.documentElement.classList.toggle('dark', on);
+    btn.textContent = on ? 'light mode' : 'dark mode'; btn.setAttribute('aria-pressed', String(on));
+    if (meta) meta.setAttribute('content', on ? '#000000' : '#fdd48d');
+    try { localStorage.setItem('lamp.dark', on ? '1' : '0'); } catch (e) {}
+  };
+  let on = false; try { on = localStorage.getItem('lamp.dark') === '1'; } catch (e) {}
+  if (/[?&]curator=1/.test(location.search)) on = false;
+  apply(on);
+  btn.addEventListener('click', (e) => { e.stopPropagation(); on = !on; apply(on); });
 })();
 updateLayerTabs(); // empty until a base photo is chosen
 updateToolbarBlank();
@@ -7218,12 +7583,17 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
   const SLIDER_ON_BY_PHASE = [0.1, 0.18, 0.35];      // each common slider's chance of turning on, per phase
   const SLIDER_CURVE = 2.8, SLIDER_CURVE_JUICED = 0.6; // value shaping: 2.8 = mostly subtle (half at 19 or less); 0.6 = mostly strong (half at 67 or more)
   const SLIDER_ON_RARE = { sliceSlider: 0.045, kuwaharaSlider: 0.045, outlineSlider: 0.07 }; // the rare ones (fixed whatever the phase)
-  // TONE: steps 80%–104% (0–20) all equally likely; 110%–165% (21–30) taper gently from 2% to 1.7% each;
-  // the strongest, 172%–190% (31–34), share just 3.5%. (weights in percent; whatever's left goes to the even ones)
-  const TONE_EVEN_TOP = 20, TONE_TOP_FROM = 31, TONE_TOP_SHARE = 3.5;
-  const TONE_W = STEPS.map((_, i) => i > TONE_EVEN_TOP && i < TONE_TOP_FROM ? 2 - 0.31 * (i - TONE_EVEN_TOP - 1) / Math.max(1, TONE_TOP_FROM - TONE_EVEN_TOP - 2) : 0);
-  { const nTop = STEPS.length - TONE_TOP_FROM, mid = TONE_W.reduce((a, b) => a + b, 0), even = (100 - mid - TONE_TOP_SHARE) / (TONE_EVEN_TOP + 1);
-    for (let i = 0; i < STEPS.length; i++) { if (i <= TONE_EVEN_TOP) TONE_W[i] = even; else if (i >= TONE_TOP_FROM) TONE_W[i] = TONE_TOP_SHARE / nTop; } }
+  // TONE: steps 80%–104% (0–20) all equally likely (~89% together); the stronger ones are rarer and rarer —
+  // the tone symbol's top bars fill from step 23 up, so those are kept scarce: 110%–118% (21–22) 2.5% each,
+  // 125%–165% (23–30) 5% together, tapering; 172%–190% (31–34) 1.5% together. (weights in percent)
+  const TONE_EVEN_TOP = 20;
+  const TONE_W = STEPS.map((_, i) => {
+    if (i <= TONE_EVEN_TOP) return 0;            // set below
+    if (i <= 22) return 2.5;
+    if (i <= 30) return 5 * (31 - i) / 36;       // 8 steps tapering, summing to 5
+    return 1.5 / Math.max(1, STEPS.length - 31);
+  });
+  { const rest = TONE_W.reduce((a, b) => a + b, 0), even = (100 - rest) / (TONE_EVEN_TOP + 1); for (let i = 0; i <= TONE_EVEN_TOP; i++) TONE_W[i] = even; }
   const pickTone = () => { let r = Math.random() * 100; for (let i = 0; i < TONE_W.length; i++) { r -= TONE_W[i]; if (r < 0) return i; } return 0; };
   const nextLookCount = () => { let n = 0; try { n = +sessionStorage.getItem('lookCount') || 0; sessionStorage.setItem('lookCount', String(n + 1)); } catch (e) { n = (window.__lookCount = (window.__lookCount || 0) + 1) - 1; } return n; };
   window.curatorPickLook = (plain) => {
@@ -7355,17 +7725,20 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     return { white: white / n, black: black / n, mid: mid / n, std: Math.sqrt(vs / n), detail: det / (2 * n) };
   };
   const sourceProblem = (st) => st.white > QUALITY.maxWhite ? 'washed out (' + Math.round(st.white * 100) + '% white)' : st.black > QUALITY.maxBlack ? 'mostly black' : st.mid < QUALITY.minMid ? 'hardly any mid-tones' : st.std < QUALITY.minStd ? 'flat (low contrast)' : st.detail < QUALITY.minDetail ? 'flat (no detail)' : '';
-  const qualityError = (why) => Object.assign(new Error('skipped: ' + why), { quality: true });
+  // (each carries a small picture of what was judged — the source, or how it came out — for the Gallery's dull-rejects page)
+  const qualityError = (why, seen) => { let preview = null; try { preview = (seen || liveCanvas).toDataURL('image/png'); } catch (e) {} return Object.assign(new Error('skipped: ' + why), { quality: true, preview }); };
   const inkOf = () => { const g = liveCanvas.getContext('2d'), d = g.getImageData(0, 0, liveCanvas.width, liveCanvas.height).data; let dark = 0, n = 0; for (let k = 0; k < d.length; k += 4 * 5) { n++; if (d[k] < 128) dark++; } return dark / n; };
   const inkOk = () => { const ink = inkOf(); return ink >= QUALITY.minInk && ink <= QUALITY.maxInk; };
-  const checkLoadedSource = () => { const L = currentStack()[0]; const why = L && L.img ? sourceProblem(sourceStats(L.img)) : ''; if (why) throw qualityError(why); };
+  const checkLoadedSource = () => { const L = currentStack()[0]; const why = L && L.img ? sourceProblem(sourceStats(L.img)) : ''; if (why) throw qualityError(why, qCanvas); };
   // (frames: checks a few of them — the first, middle and last — and averages)
   const checkFrameBlobs = async (blobs) => {
     const pick = [...new Set([0, blobs.length >> 1, blobs.length - 1])], sts = [];
     for (const i of pick) { const bm = await createImageBitmap(blobs[i]); sts.push(sourceStats(bm)); bm.close && bm.close(); }
     const avg = {}; for (const k of Object.keys(sts[0])) avg[k] = sts.reduce((t, x) => t + x[k], 0) / sts.length;
-    const why = sourceProblem(avg); if (why) throw qualityError(why);
+    const why = sourceProblem(avg); if (why) throw qualityError(why, qCanvas);
   };
+  // inside the gallery's hidden frame: between frames, wait while the gallery's map is being touched (it shares our thread)
+  const calmParent = () => { try { return parent !== window && parent.__waitCalm ? parent.__waitCalm() : null; } catch (e) { return null; } };
   window.curatorRender = async (file, look, gate) => {
     const lookGiven = !!look;
     look = look || window.curatorPickLook();
@@ -7445,7 +7818,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
         window.curatorApplyLook({ ...look, sliders: perFrame[i] });
       }
       blobs.push(await new Promise(r => liveCanvas.toBlob(r, 'image/png')));
-      await new Promise(r => setTimeout(r, 0)); // let the page breathe between frames
+      await new Promise(r => setTimeout(r, 0)); await calmParent(); // let the page breathe between frames (and wait out a touch on the gallery)
     }
     window.curatorApplyLook({ ...look, sliders: perFrame[0] }); // back on frame 1, so the settings readout matches what's on screen first
     const settings = window.currentEditorSettings();
@@ -7498,7 +7871,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
         for (let k = 0; k < 6; k++) {
           const span = Math.min(dur * 0.95, lo + (hi - lo) * Math.random()), start = Math.random() * Math.max(0, dur - span - 0.05);
           const ts = Array.from({ length: 2 * N - 1 }, (_, i) => start + span * i / (2 * N - 2)); // the 10 frames and the midpoints between them
-          const g = []; for (const t of ts) g.push(await grab(t));
+          const g = []; for (const t of ts) { g.push(await grab(t)); await calmParent(); }
           const steps = g.slice(1).map((x, i) => diff(g[i], x)), sorted = steps.slice().sort((a, b) => a - b), med = sorted[sorted.length >> 1];
           const cut = Math.max(...steps) > Math.max(28, med * 6); // a jump way out of line with the rest
           const motion = med;                                      // grey levels per pixel per half-step
@@ -7508,13 +7881,13 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
           if (!cut && motion > 1.5 && motion < 20 && k >= 1) break; // good enough
         }
         tries.sort((a, b) => b.sc - a.sc); const best = tries[0]; times = best.times; score = best;
-        if (best.motion < 0.5) throw Object.assign(new Error('skipped: clip barely moves'), { quality: true }); // a still shot / screenshot: let the Gallery try another (a dull one, not a failure)
+        if (best.motion < 0.5) throw qualityError('clip barely moves'); // a still shot / screenshot: let the Gallery try another (a dull one, not a failure)
       }
       // grab the 10 frames, full size (up to 800 wide), as pictures for the editor
       const fw = Math.min(800, cw), fh = Math.round(fw / ar), fc = document.createElement('canvas'); fc.width = fw; fc.height = fh; const fg = fc.getContext('2d');
       fg.imageSmoothingEnabled = true; fg.imageSmoothingQuality = 'high';
       const srcBlobs = [], gs = [];
-      for (const t of times) { await seek(t); await videoStable(v); fg.drawImage(v, cx, cy, cw, ch, 0, 0, fw, fh); srcBlobs.push(await new Promise(r2 => fc.toBlob(r2, 'image/jpeg', 0.92))); sg.drawImage(fc, 0, 0, 32, 24); const d = sg.getImageData(0, 0, 32, 24).data, g = new Float32Array(768); for (let i = 0; i < 768; i++) g[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11; gs.push(g); }
+      for (const t of times) { await calmParent(); await seek(t); await videoStable(v); fg.drawImage(v, cx, cy, cw, ch, 0, 0, fw, fh); srcBlobs.push(await new Promise(r2 => fc.toBlob(r2, 'image/jpeg', 0.92))); sg.drawImage(fc, 0, 0, 32, 24); const d = sg.getImageData(0, 0, 32, 24).data, g = new Float32Array(768); for (let i = 0; i < 768; i++) g[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11; gs.push(g); }
       const steps = gs.slice(1).map((x, i) => diff(gs[i], x)), med = steps.slice().sort((a, b) => a - b)[steps.length >> 1];
       const boomerang = name === 'montage' || name === 'whole clip' ? false : diff(gs[0], gs[N - 1]) > Math.max(4, med * 1.6); // comes back near the start → loop
       const span = times[N - 1] - times[0];
@@ -7531,7 +7904,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
       let out = await window.curatorRender(srcBlobs[i], look);
       if (!i && !inkOk()) { look = leanVideoDither(window.curatorPickLook()); out = await window.curatorRender(srcBlobs[0], look); if (!inkOk()) throw qualityError('comes out washed out / blacked out'); }
       blobs.push(out.blob); if (!i) settings = out.settings;
-      await new Promise(r2 => setTimeout(r2, 0));
+      await new Promise(r2 => setTimeout(r2, 0)); await calmParent();
     }
     return { blobs, blob: blobs[0], srcBlobs, look, settings, anim: {}, frameMs: Math.round(animIntervalSec * 1000), ...(extra || {}) };
   };
@@ -7669,6 +8042,65 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     }
     render();
     return liveCanvas; // the finished picture, drawn straight from here by the photo tab
+  };
+
+  // ---- PRETTY MODE for the Gallery's photo tab: switch it on here, take a clip's picture at any moment, draw any
+  // picture with given settings, and turn a run of frames into an MP4 (encoded here, with the editor's muxer) ----
+  window.curatorPretty = (on) => { setPretty(!!on); return [targetW, targetH]; };
+  let clipCv = null;
+  window.curatorClipCanvas = async (blob, t) => { // the clip at time t, framed exactly like curatorClipFrames' pictures
+    const c = await loadClip(blob);
+    const fw = Math.min(800, c.cw), fh = Math.round(fw * 3 / 4);
+    if (!clipCv) clipCv = document.createElement('canvas');
+    if (clipCv.width !== fw || clipCv.height !== fh) { clipCv.width = fw; clipCv.height = fh; }
+    await videoSeek(c.v, Math.max(0, Math.min(c.dur - 0.04, t))); await videoSettle(c.v);
+    const g = clipCv.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(c.v, c.cx, c.cy, c.cw, c.ch, 0, 0, fw, fh);
+    return clipCv;
+  };
+  window.curatorSetSource = (src, st) => { const L = currentStack()[0]; if (L && src && L.img !== src) { L.img = src; liveCanvas._grayCache = null; } return window.curatorSet(st); };
+  // frames → MP4. drawFrame(k) (async) returns the k-th distinct picture (a canvas); order lists which distinct
+  // picture each video frame shows (so a boomerang's way back reuses the way out, kept packed 2 bits a pixel).
+  window.curatorEncodeMp4 = async (count, order, fps, drawFrame, onProgress, cancelled) => {
+    if (typeof VideoEncoder === 'undefined') throw new Error('this browser can’t make videos (needs iOS 16.4+)');
+    let W = 0, H = 0, encoder = null, err = null, avcC = null; const samples = [];
+    const keep = new Map(), reused = new Set(); order.forEach((k, j) => { if (order.indexOf(k) !== j) reused.add(k); });
+    const cv = document.createElement('canvas'), cx = cv.getContext('2d'); let id = null;
+    const start = async (w, h) => {
+      W = w & ~1; H = h & ~1; cv.width = W; cv.height = H; // (even: H.264 needs that)
+      let cfg = null;
+      for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.420028', 'avc1.640032']) {
+        const c = { codec, width: W, height: H, bitrate: 12e6, bitrateMode: 'variable', framerate: fps, avc: { format: 'avc' }, latencyMode: 'quality' };
+        try { if ((await VideoEncoder.isConfigSupported(c)).supported) { cfg = c; break; } } catch (e) {}
+      }
+      if (!cfg) throw new Error('no H.264 encoder available');
+      encoder = new VideoEncoder({ output: (chunk, meta) => { const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); samples.push({ data: b, key: chunk.type === 'key' });
+          const d = meta && meta.decoderConfig && meta.decoderConfig.description; if (d && !avcC) avcC = d instanceof ArrayBuffer ? new Uint8Array(d.slice(0)) : new Uint8Array(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)); },
+        error: (e) => { err = e; } });
+      encoder.configure(cfg);
+    };
+    const pack = (src) => { const d = src.getContext('2d').getImageData(0, 0, W, H).data, out = new Uint8Array(Math.ceil(W * H / 4)); for (let i = 0; i < W * H; i++) out[i >> 2] |= (Math.min(3, Math.round(d[i * 4] / 85))) << ((i & 3) * 2); return out; };
+    const unpack = (pk) => { if (!id) id = new ImageData(W, H); const d = id.data; for (let i = 0, p = 0; i < W * H; i++, p += 4) { const v = ((pk[i >> 2] >> ((i & 3) * 2)) & 3) * 85; d[p] = d[p + 1] = d[p + 2] = v; d[p + 3] = 255; } cx.putImageData(id, 0, 0); };
+    for (let j = 0; j < order.length; j++) {
+      if (err) throw err; if (cancelled && cancelled()) { try { encoder && encoder.close(); } catch (e) {} return null; }
+      const k = order[j];
+      if (keep.has(k)) unpack(keep.get(k));
+      else {
+        const src = await drawFrame(k);
+        if (!encoder) await start(src.width, src.height);
+        cx.drawImage(src, 0, 0, W, H);
+        if (reused.has(k)) keep.set(k, pack(cv));
+      }
+      const vf = new VideoFrame(cv, { timestamp: Math.round(j * 1e6 / fps), duration: Math.round(1e6 / fps) });
+      encoder.encode(vf, { keyFrame: j % (fps * 2) === 0 }); vf.close();
+      while (encoder.encodeQueueSize > 3) await new Promise(r => setTimeout(r, 5));
+      onProgress && onProgress(j + 1, order.length);
+      await new Promise(r => setTimeout(r, 0));
+    }
+    await encoder.flush(); encoder.close();
+    if (err) throw err;
+    if (!avcC || !samples.length) throw new Error('the encoder gave nothing back');
+    return new Blob([mp4Mux(samples, avcC, W, H, fps)], { type: 'video/mp4' });
   };
   // VIDEO / GIF CYCLES in the photo tab: every frame is its own picture. Loading each one through the photo
   // input on every edit was slow (a full load + crop settle per frame); instead all of them are decoded once

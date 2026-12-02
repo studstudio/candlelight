@@ -168,13 +168,19 @@ async function makeCycleGif(sources, opts) {
     '.pvChip{background:none;border:0;padding:2px 0;font:inherit;color:#f5eedc;cursor:pointer}.pvBoom{display:inline-flex;align-items:center;color:rgba(240,230,210,.3);padding:2px 4px;margin-left:-4px}.pvBoom.on{color:#f5eedc}.pvChip i{font-style:normal;color:rgba(240,230,210,.55);margin-right:4px}' +
     '.pvGrid .pvCell.pvEdit{gap:6px}.pvGrid .pvCell.pvEdit .pvL{flex:0 0 46%}.pvCell.pvEdit:not(.moved) .pvV{color:rgba(240,230,210,.45)}' +
     '.pvStage canvas.pvCycCv{width:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}#photoView .pvStage img.pvSave{position:absolute;inset:0;width:100%;height:100%;opacity:.001;z-index:2}' +
-    '#pvStrip{display:flex;gap:4px;width:100%;max-width:420px;margin-top:4px}#pvStrip canvas{flex:1 1 0;min-width:0;width:100%;height:auto;image-rendering:pixelated;opacity:.45;outline:1px solid transparent;outline-offset:1px;cursor:pointer;transition:opacity .15s}#pvStrip canvas.on{opacity:1;outline-color:rgba(245,238,220,.8)}#pvStrip.paused canvas.on{outline-style:dashed}' +
+    '#pvStrip{display:flex;gap:4px;width:100%;max-width:420px;margin-top:4px}#pvStrip canvas{flex:1 1 0;min-width:0;width:100%;height:auto;image-rendering:pixelated;opacity:.45;outline:1px solid transparent;outline-offset:1px;cursor:pointer;transition:opacity .15s}#pvStrip canvas.on{opacity:.8;outline-color:rgba(245,238,220,.32)}#pvStrip.paused canvas.on{outline-style:dashed}' +
     '.pvCell.pvAnim{cursor:pointer;-webkit-tap-highlight-color:transparent}.pvCell.pvAnim input{pointer-events:none;opacity:1}.pvCell.pvAnim .pvL::after{content:" ∿";color:rgba(240,230,210,.45)}.pvCell.pvAnim .pvV{color:#f5eedc!important}' +
     '#pvPanel{touch-action:pan-y}#pvPanel .pvCell[data-id] input{pointer-events:none}' +
     '.pvCell[data-id].off .pvL,.pvCell[data-id].off .pvV,.pvCell.pvAnim.off .pvL,.pvCell.pvAnim.off .pvV{text-decoration:line-through;text-decoration-color:#e5483b;text-decoration-thickness:1px}' + /* switched off: a thin red line through it */
     '.pvVidInfo{font-size:10px!important;color:rgba(240,230,210,.45)!important}.pvClip{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;margin-top:10px}.pvClip video{width:100%;display:block;border-radius:4px;background:#000}.pvClip p{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
     '#pvMotion{width:100%;max-width:420px;margin-top:2px}#pvMotionBtn{color:rgba(240,230,210,.6);font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;padding:10px 0 8px}#pvMotionBtn svg{transition:transform .2s}#pvMotion.open #pvMotionBtn svg{transform:rotate(180deg)}#pvMotionBody{display:none;flex-direction:column;gap:10px;padding:12px 14px;border-radius:10px;background:#1e1712}#pvMotion.open #pvMotionBody{display:flex}.pvDial input[disabled]{opacity:.3}' +
     '#pvMotionBody,#pvMotionBody *{font:300 11px "SF Mono",Menlo,monospace!important;letter-spacing:.04em}#pvMotionBody .pvCell{display:flex;align-items:center;gap:12px}#pvMotionBody .pvL{flex:none;width:44px;color:rgba(240,230,210,.6)}#pvMotionBody .pvV{flex:none;min-width:120px;text-align:right;color:#f5eedc}#pvMotionBody .pvNote{color:rgba(240,230,210,.45)}' +
+'.pvPrettyRow{margin-top:14px!important;display:flex;gap:10px;justify-content:center;align-items:baseline}.pvPrettyRow a{color:rgba(240,230,210,.6);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}#pvPrettyNote{font-size:10px;color:rgba(200,190,255,.6)}#pvPrettyNote a{color:#cfc4ff}' +
+    /* the pretty theme: lavender + cool blue, lightly — thin outlines round the settings and motion boxes, lavender slider fills */
+    'body.pvPretty .pvPrettyRow a#pvPretty{color:#cfc4ff;text-decoration-color:#9ccfff}body.pvPretty #pvPanel,body.pvPretty #pvMotionBody{background:#191621;box-shadow:0 0 0 1px rgba(140,200,255,.45),0 0 18px rgba(170,150,255,.10)}' +
+    'body.pvPretty .pvEdit input[type=range]{background:linear-gradient(to right,#c3b4ff var(--p,0%),rgba(190,175,255,.2) var(--p,0%)) center/100% 2px no-repeat}body.pvPretty .pvV,body.pvPretty .pvChip,body.pvPretty .pvSym,body.pvPretty .pvFoot a{color:#ddd4ff!important}' +
+    'body.pvPretty .pvStage{box-shadow:0 0 0 1px rgba(140,200,255,.35)}body.pvPretty .pvStage canvas,body.pvPretty .pvStage img,body.pvPretty .pvLiveCv{image-rendering:auto!important}body.pvPretty #pvStrip canvas.on{outline-color:rgba(156,207,255,.45)}' +
+    '.pvStage video.pvPrettyVid{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;background:#000}' +
     '.pvFoot2{margin-top:6px}#pvSend{-webkit-touch-callout:default}.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
   const blackBar = () => { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#000000')); }; // the address bar: black here, not the gallery's beige
   blackBar();
@@ -216,7 +222,10 @@ async function makeCycleGif(sources, opts) {
     if (P && cyc.video) { // (testing) how this video cycle was cut, and the original clip playing below
       const V = cyc.video, f = (x) => (+x).toFixed(x < 10 ? 2 : 1).replace(/\.?0+$/, '') + ' s';
       const info = document.createElement('p'); info.className = 'pvVidInfo';
-      info.textContent = 'video · ' + V.span + ' · covers ' + f(V.seconds) + ' of ' + f(V.duration) + ', from ' + f(V.start) + ' · ' + (V.loop ? 'loop' : 'boomerang') + (V.motion != null ? ' · motion ' + V.motion : '');
+      // (the same "covers" figure as the motion dials below — a whole GIF loop covers all of it — and kept in step when they change)
+      const infoText = (secs, from) => 'video · ' + V.span + ' · covers ' + f(secs) + ' of ' + f(V.duration) + ', from ' + f(from) + ' · ' + (V.loop ? 'loop' : 'boomerang') + (V.motion != null ? ' · motion ' + V.motion : '');
+      info.textContent = infoText(/whole loop/.test(V.span || '') ? V.duration : V.seconds, V.start || 0);
+      window.__pvSetCovers = (secs, from) => { info.textContent = infoText(secs, from); };
       cap.after(info);
       if (cyc.clip && cyc.showClip !== false && /^gif/.test(V.span || '')) { // a GIF cycle: the original GIF, playing as it does
         const box = document.createElement('div'); box.className = 'pvClip';
@@ -226,7 +235,7 @@ async function makeCycleGif(sources, opts) {
         // frames, at the GIF's own pace (whole loop → the GIF itself again)
         const gc = document.createElement('canvas'); gc.style.cssText = 'width:100%;display:none;border-radius:4px;background:#000'; let gTimer = 0;
         window.__pvGifRange = (dec, from, to) => {
-          clearTimeout(gTimer);
+          clearTimeout(gTimer); window.__pvGifSpan = dec ? { from, to } : null;
           if (!dec) { gc.style.display = 'none'; g.style.display = 'block'; return; }
           gc.width = dec.w; gc.height = dec.h; const gx = gc.getContext('2d'); let i = from;
           const step = () => { const fr = dec.frames[i]; if (fr && fr.data) gx.putImageData(new ImageData(fr.data, dec.w, dec.h), 0, 0); const d = (fr && fr.delay) || 100; i = i >= to ? from : i + 1; gTimer = setTimeout(step, d); };
@@ -241,13 +250,19 @@ async function makeCycleGif(sources, opts) {
         const lab = document.createElement('p'); lab.textContent = 'original clip — the part the 10 frames cover (' + f(V.start) + '–' + f(V.start + V.seconds) + '), on repeat';
         let a = +V.start || 0, b = a + Math.max(0.2, +V.seconds || 0);
         const labFor = () => 'original clip — the part the 10 frames cover (' + f(a) + '–' + f(b) + '), on repeat';
-        window.__pvClipWindow = (na, nb) => { a = na; b = Math.max(na + 0.2, nb); lab.textContent = labFor() + (lab.textContent.includes('tap to open') ? ' · tap to open the source' : ''); if (cv.currentTime < a || cv.currentTime > b) { cv.currentTime = a; cv.play().catch(() => {}); } }; // the motion dials move it
+        window.__pvClipWindow = (na, nb) => { a = na; b = Math.max(na + 0.2, nb); window.__pvSpan = { a, b }; lab.textContent = labFor() + (lab.textContent.includes('tap to open') ? ' · tap to open the source' : ''); if (cv.currentTime < a || cv.currentTime > b) { cv.currentTime = a; cv.play().catch(() => {}); } }; // the motion dials move it
         cv.addEventListener('loadedmetadata', () => { cv.currentTime = a; cv.play().catch(() => {}); });
         cv.addEventListener('timeupdate', () => { if (cv.currentTime >= b || cv.currentTime < a - 0.05) { cv.currentTime = a; cv.play().catch(() => {}); } });
         cv.addEventListener('ended', () => { cv.currentTime = a; cv.play().catch(() => {}); });
         cv.onerror = () => { lab.textContent = 'original clip no longer available — reopen it from the gallery'; };
         box.append(cv, lab); v.append(box); linkToSource(box);
       }
+    }
+    // PRETTY MODE (underlined, under the original): the same picture in 4 grays at full definition, a cycle as smooth video
+    { const row = document.createElement('p'); row.className = 'pvPrettyRow'; row.hidden = true;
+      row.innerHTML = '<a href="#" id="pvPretty">pretty mode</a><span id="pvPrettyNote"></span>';
+      v.append(row);
+      row.querySelector('#pvPretty').addEventListener('click', (e) => { e.preventDefault(); if (window.__pvPrettyToggle) window.__pvPrettyToggle(); });
     }
     document.body.appendChild(v);
   });
@@ -256,6 +271,7 @@ async function makeCycleGif(sources, opts) {
 // ---- photo tab helpers (only used in the photo view) ----
 const PV_FILTER_COLORS = { red: '#e2584a', green: '#5ec48f', blue: '#5b9fe0' };
 const PV_DITHER_NAMES = { floyd: 'fl-steinberg', atkinson: 'atkinson', ordered: 'ordered', bluenoise: 'blue noise' }; // as the editor names them
+const PV_PRETTY_KEY_SEC = 0.2; // pretty mode: a photo cycle glides from one frame's settings to the next in this long (not the lamp's half-second steps)
 function pvEsc(t) { return String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
 function pvSymbol(level, filter) {
   const lv = Math.max(0, Math.min(3, +level || 0));
@@ -324,7 +340,8 @@ function pvCyclePlayer(im, cyc) {
   im.addEventListener('touchstart', buildGif, { passive: true });
   im.addEventListener('pointerdown', buildGif);
   im.addEventListener('contextmenu', buildGif);
-  const tick = () => { if (!P.paused && !P.editHold) { P.k = (P.k + 1) % order.length; P.draw(order[P.k]); } setTimeout(tick, P.ms); };
+  P.stage = stage;
+  const tick = () => { if (!P.paused && !P.editHold && !P.prettyHold) { P.k = (P.k + 1) % order.length; P.draw(order[P.k]); } setTimeout(tick, P.ms); };
   thumbs.forEach((t, i) => t.addEventListener('click', () => {
     if (P.paused && P.cur === i) { P.paused = false; P.k = Math.max(0, order.indexOf(i)); }
     else { P.paused = true; P.draw(i); }
@@ -428,7 +445,8 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
   // and its canvas is copied straight onto a canvas laid over the photo (instant). The <img> underneath
   // catches up a moment after you stop, so press-and-hold still saves what you see.
   let queued = false, saveTimer = 0, lastUrl = null;
-  const isOriginal = () => JSON.stringify(st) === JSON.stringify(original) && !(P && P.retimed) && !animOff.size;
+  let prettyOn = false; // PRETTY MODE (see the end of this function): never "the original" — that was made for the lamp
+  const isOriginal = () => !prettyOn && JSON.stringify(st) === JSON.stringify(original) && !(P && P.retimed) && !animOff.size;
   // CYCLE: the moving sliders follow the frame on show; an edit re-makes all 10 frames, one per screen
   // refresh, the frame on show first (until then a frame shows as it was). Back to the original settings →
   // the original frames. The saved GIF is re-made once every frame is done.
@@ -440,7 +458,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
     P.onFrame(P.cur);
     const canv = Array.from({ length: P.n }, () => document.createElement('canvas'));
     let dirty = new Set(), running = false, gen = 0;
-    const frameSt = (i) => { const f = JSON.parse(JSON.stringify(st)); for (const [id, vals] of Object.entries(animById)) { const v = animOff.has(id) ? 0 : vals[i] ?? 0; if (v > 0) f.sliders[id] = v; else delete f.sliders[id]; } return f; };
+    const frameSt = P.frameSt = (i) => { const f = JSON.parse(JSON.stringify(st)); for (const [id, vals] of Object.entries(animById)) { const v = animOff.has(id) ? 0 : vals[i] ?? 0; if (v > 0) f.sliders[id] = v; else delete f.sliders[id]; } return f; };
     for (const c of animCells) c.addEventListener('click', (e) => {
       e.preventDefault(); const id = c.dataset.anim;
       if (animOff.has(id)) animOff.delete(id); else animOff.add(id);
@@ -483,11 +501,12 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       srcBlobs = blobs.map(b => Promise.resolve(b)); P.retimed = true;
       P.src = blobs.map(b => URL.createObjectURL(b));
       P.edited = Array(P.n).fill(null); for (let i = 0; i < P.n; i++) dirty.add(i);
-      sync(); kick();
+      sync(); kick(); if (P.onEdit) P.onEdit();
     };
     P.unretime = () => { if (!P.retimed) return; srcBlobs = srcBlobs0; P.src = src0; P.retimed = false; if (P.onUnretime) P.onUnretime(); };
     remake = () => {
       lastInput = performance.now(); P.editHold = true; clearTimeout(gifTimer);
+      if (P.onEdit) P.onEdit();
       if (isOriginal()) { dirty.clear(); P.edited = null; P.editHold = false; P.orig.forEach((x, i) => P.thumb(i)); P.draw(P.cur); P.setGif(P.orig); return; }
       P.edited = P.edited || Array(P.n).fill(null);
       for (let i = 0; i < P.n; i++) dirty.add(i);
@@ -579,7 +598,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
     panel.addEventListener('click', (e) => { if (e.target.closest('.pvCell[data-id]')) e.preventDefault(); }); // (a tap on a slider's label mustn't also poke the slider)
   }
   // (a cycle) boomerang on / off — how it plays, so nothing needs re-making
-  if (P) panel.querySelector('#pvBoom').addEventListener('click', () => { P.setBoom(!P.boom); sync(); });
+  if (P) panel.querySelector('#pvBoom').addEventListener('click', () => { P.setBoom(!P.boom); sync(); if (P.onEdit) P.onEdit(); });
   panel.querySelectorAll('.pvGrid .pvCell[data-id]').forEach(c => { const inp = c.querySelector('input'); inp.addEventListener('input', () => { st.sliders[c.dataset.id] = +inp.value; sync(); remake(); }); });
   panel.querySelector('#pvUndo').addEventListener('click', (e) => {
     e.preventDefault();
@@ -591,6 +610,82 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
   });
   sync();
   if (P && P.clip && P.video) pvMotionDials(P, ed);
+
+  // PRETTY MODE: the hidden editor switches to 4 grays at full definition. A still just re-makes (and press-and-hold
+  // saves that). A cycle becomes smooth video at a normal frame rate — a photo cycle glides from one frame's
+  // settings to the next (PV_PRETTY_KEY_SEC apart), a video plays the stretch it covers at real speed, a GIF plays
+  // its own frames at its own pace — made into an MP4 by the editor and played here on a loop. Any edit shows on
+  // the frame on show straight away, and the video is made again a moment after you stop.
+  {
+    const row = document.querySelector('.pvPrettyRow'), link = row && row.querySelector('#pvPretty'), note = row && row.querySelector('#pvPrettyNote');
+    if (row && typeof ed.curatorPretty === 'function') {
+      row.hidden = false;
+      let gen = 0, timer = 0, vid = null, vidUrl = null, vidBlob = null;
+      const say = (html) => { note.innerHTML = html || ''; };
+      const dropVid = () => { if (vid) { vid.remove(); vid = null; } if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; } vidBlob = null; };
+      const lerpSt = (a, b, f) => { const o = JSON.parse(JSON.stringify(a)); for (const id of new Set([...Object.keys(a.sliders || {}), ...Object.keys(b.sliders || {})])) { const v = (+(a.sliders[id] || 0)) + ((+(b.sliders[id] || 0)) - (+(a.sliders[id] || 0))) * f; if (v > 0.05) o.sliders[id] = Math.round(v * 10) / 10; else delete o.sliders[id]; } return o; };
+      const build = async () => {
+        const my = ++gen, live = () => my === gen && prettyOn;
+        const n = P.n, keys = Array.from({ length: n }, (_, i) => P.frameSt(i));
+        const isGif = P.video && /^gif/.test(P.video.span || ''), isVid = P.video && P.clip && !isGif;
+        let fps = 30, count, drawFrame, keyPos; // keyPos(k): where distinct picture k sits among the keyframes (0..n-1)
+        if (isVid) {
+          const clip = await (await fetch(P.clip)).blob(); if (!live()) return;
+          const info = await ed.curatorClipInfo(clip); if (!live()) return;
+          const sp = window.__pvSpan || { a: +P.video.start || 0, b: (+P.video.start || 0) + Math.max(0.2, +P.video.seconds || 1) };
+          fps = Math.max(12, Math.min(30, Math.round(info.fps || 30)));
+          count = Math.floor((sp.b - sp.a) * fps) + 1; if (count > 120) { fps = Math.max(8, Math.floor(119 / (sp.b - sp.a))); count = Math.floor((sp.b - sp.a) * fps) + 1; }
+          keyPos = (k) => count > 1 ? k / (count - 1) * (n - 1) : 0;
+          drawFrame = async (k) => { const src = await ed.curatorClipCanvas(clip, sp.a + k / fps); const u = keyPos(k), k0 = Math.min(n - 1, Math.floor(u)); return ed.curatorSetSource(src, lerpSt(keys[k0], keys[Math.min(n - 1, k0 + 1)], u - k0)); };
+        } else if (isGif) {
+          const buf = await (await fetch(P.clip)).arrayBuffer(); if (!live()) return;
+          const g0 = gifDecode(buf, { keep: new Set() }); if (!g0) throw new Error('GIF unreadable');
+          const total = g0.frames.length, V = P.video, gs = window.__pvGifSpan;
+          let from = 0, to = total - 1;
+          if (gs) { from = gs.from; to = gs.to; } else if (V.gifStep && V.gifStep !== 'loop') { from = V.gifStart || 0; to = Math.min(total - 1, from + (n - 1) * V.gifStep); }
+          let idx = []; for (let i = from; i <= to; i++) idx.push(i);
+          const stride = Math.ceil(idx.length / 120); if (stride > 1) idx = idx.filter((_, i) => i % stride === 0);
+          const avg = idx.reduce((s, i) => s + (g0.frames[i].delay || 100), 0) / idx.length * stride;
+          fps = Math.max(4, Math.min(30, Math.round(1000 / Math.max(20, avg))));
+          const g = gifDecode(buf, { keep: new Set(idx) }), blobs = await pvGifFrames(g, idx); if (!live()) return;
+          count = blobs.length; keyPos = (k) => count > 1 ? k / (count - 1) * (n - 1) : 0;
+          drawFrame = async (k) => { const bm = await createImageBitmap(blobs[k]); const u = keyPos(k), k0 = Math.min(n - 1, Math.floor(u)); const c = ed.curatorSetSource(bm, lerpSt(keys[k0], keys[Math.min(n - 1, k0 + 1)], u - k0)); return c; };
+        } else { // a photo cycle: the one photo, gliding between the frames' settings
+          const per = Math.max(1, Math.round(PV_PRETTY_KEY_SEC * fps));
+          count = P.boom ? (n - 1) * per + 1 : n * per;
+          drawFrame = async (k) => { const u = k / per, k0 = Math.floor(u) % n, k1 = P.boom ? Math.min(n - 1, k0 + 1) : (k0 + 1) % n; return ed.curatorSet(lerpSt(keys[k0], keys[k1], u - Math.floor(u))); };
+        }
+        const order = []; for (let k = 0; k < count; k++) order.push(k);
+        if (P.boom) for (let k = count - 2; k >= 1; k--) order.push(k);
+        say('making the smooth version…');
+        const blob = await ed.curatorEncodeMp4(count, order, fps, drawFrame, (j, m) => { if (live()) say('making the smooth version… ' + Math.round(j / m * 100) + '%'); }, () => !live());
+        if (!blob || !live()) return;
+        dropVid(); vidBlob = blob; vidUrl = URL.createObjectURL(blob);
+        vid = document.createElement('video'); vid.className = 'pvPrettyVid'; vid.muted = true; vid.loop = true; vid.autoplay = true; vid.playsInline = true; vid.setAttribute('playsinline', ''); vid.src = vidUrl;
+        P.stage.appendChild(vid); vid.play().catch(() => {});
+        say('<a href="#" id="pvPrettySave">save video</a> · ' + (blob.size / 1048576).toFixed(1) + ' MB');
+        note.querySelector('#pvPrettySave').onclick = async (e) => {
+          e.preventDefault(); const file = new File([vidBlob], 'pretty-' + Date.now() + '.mp4', { type: 'video/mp4' });
+          try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
+          window.open(vidUrl, '_blank');
+        };
+      };
+      const schedule = () => {
+        if (!prettyOn || !P) return;
+        gen++; dropVid(); P.prettyHold = true; say('…');
+        clearTimeout(timer);
+        timer = setTimeout(() => { build().catch(e => { console.warn('pretty video', e); say('couldn’t make the video — ' + pvEsc(e.message || e)); }); }, 700);
+      };
+      if (P) P.onEdit = () => { if (prettyOn) schedule(); };
+      window.__pvPrettyToggle = () => {
+        prettyOn = !prettyOn;
+        document.body.classList.toggle('pvPretty', prettyOn);
+        ed.curatorPretty(prettyOn);
+        if (!prettyOn) { gen++; clearTimeout(timer); dropVid(); say(''); if (P) P.prettyHold = false; }
+        remake(); // (a cycle: re-makes its frames, and schedules the smooth video through P.onEdit)
+      };
+    }
+  }
 }
 // MOTION DIALS (photo tab, video & GIF cycles): a fold-out under the settings with two dials that re-pick the
 // cycle's 10 frames from the original clip / GIF — "every" (how many of its frames apart they are) and
@@ -639,6 +734,7 @@ function pvMotionDials(P, ed) {
       svV.textContent = cur.step === 'loop' ? '—' : fmtS(secOf(cur.start));
       const spanS = cur.step === 'loop' ? dur : secOf(cur.start + (P.n - 1) * cur.step) - secOf(cur.start);
       note.textContent = 'the 10 frames cover ' + fmtS(spanS) + ' of ' + fmtS(dur);
+      if (window.__pvSetCovers) window.__pvSetCovers(spanS, cur.step === 'loop' ? 0 : secOf(cur.start));
       fillR(ev); fillR(sv);
     };
     P.onUnretime = () => { cur = { ...first }; show(); if (window.__pvGifRange) window.__pvGifRange(null); if (!isGif && window.__pvClipWindow) window.__pvClipWindow(+V.start || 0, (+V.start || 0) + Math.max(0.2, +V.seconds || 0)); };
@@ -926,7 +1022,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #ecBody { flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
   .ecGroup { background: var(--panel); border-radius: 3px; padding: 2px 6px; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; }
   .ecRoute { display: flex; align-items: flex-start; gap: 5px; font-size: 9.5px; line-height: 1.25; }
-  .ecRoute { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; } /* the place headers take taps (the rest of the card lets them fall through) */
+  .ecGroup { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; } /* the place boxes take taps (the rest of the card lets them fall through) */
   .ecRoute span.txt { overflow-wrap: anywhere; }
   .ecRoute .ecMark { margin-top: 2px; }
   .ecMark { flex: 0 0 auto; box-sizing: border-box; width: 7px; height: 7px; background: var(--lightgreen); }
@@ -1013,6 +1109,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #pickModeBtn { bottom: 160px; }
   /* sample photos: little cycles or stills (dev aid) */
   #mockKindBtn { bottom: 192px; }
+  #dullBtn { position: absolute; left: 12px; bottom: 224px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
   #spotsPanel {
     position: absolute; left: 12px; bottom: 224px; z-index: 6; display: none; flex-direction: column;
     max-height: 55vh; overflow-y: auto; touch-action: pan-y; min-width: 190px;
@@ -1099,8 +1196,15 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     border: 0; border-radius: 50%; background: rgba(29,22,16,0.55); color: var(--cream); font-size: 12px; line-height: 26px;
     text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   #app.toggles-hidden #togglesBtn { background: rgba(29,22,16,0.12); color: rgba(74,58,34,0.45); }
-  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn,
+  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #dullBtn,
   #app.toggles-hidden #spotsPanel, #app.toggles-hidden #layerToggles { display: none !important; }
+
+  /* CARD TAPS: the card's text boxes, credit, settings tab and thumbnails don't catch touches themselves — touches
+     go straight through to the map, so a pinch or pan that lands partly on the card still zooms / moves the map. A
+     plain tap on one of them is picked out by hand (see CARD TAPS in the script). The photo itself still takes
+     touches directly, for the phone's own press-and-hold Save menu. */
+  #eventCard:not(.hitTest) .ecGroup, #eventCard:not(.hitTest) #ecCredit.link, #eventCard:not(.hitTest) #ecLookBtn,
+  #eventCard:not(.hitTest) #ecLookList, #eventCard:not(.hitTest) #ecThumbs .th { pointer-events: none; }
 </style>
 </head>
 <body>
@@ -1936,6 +2040,9 @@ function drawDockedBase(rect) {
   return true;
 }
 function draw() {
+  // 3D: the flat map's canvas is faded out underneath the 3D map, so none of it is drawn (it was being redrawn in
+  // full every frame, unseen, competing with the 3D map for the phone's time); the 3D lights just stay in sync
+  if (in3D && !transitioning && canvas.classList.contains('faded')) { syncLights3D(); return; }
   const rect = canvas.parentElement.getBoundingClientRect();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, rect.width, rect.height);
@@ -2268,7 +2375,7 @@ function drawEvents(lw, pr) {
   // whisper of glow, and nothing selectable. Undocked gets the full-size look.
   const dk = docked;
   if (dk && selectedKey) closeCard(); // undocked 2D and 3D both keep the card
-  positionCard();
+  if (!in3D) positionCard(); // (3D: moved on the map's own render, below, so it never lags or jitters behind a rotate / tilt)
   // sent dots and received squares are the same size across (squares were 9.4 px / 5.4 px docked: brought
   // halfway down toward their crowded minimum, and the dots grown up to match)
   const R_DOT0 = dk ? 2.25 : 3.9, R_DOT = R_DOT0, SQ = 2 * R_DOT0, LINE_W = dk ? 0.6 : 0.9, HALO_W = dk ? 0 : 3;
@@ -2321,16 +2428,18 @@ function drawEvents(lw, pr) {
     const items = []; const seenG = new Set();
     for (const { ev, from, to, key } of pts) {
       const g = groupKeyOf(ev);
-      if (from && !seenG.has(g)) { seenG.add(g); const p = projection(from); if (p) items.push({ id: 's|' + g, x: p[0] * k, y: p[1] * k }); }
-      if (to && !(drawn.get(key) < 1)) { const p = projection(to); if (p) items.push({ id: 'r|' + key, x: p[0] * k, y: p[1] * k }); }
+      if (from && !seenG.has(g)) { seenG.add(g); const p = projection(from); if (p) items.push({ id: 's|' + g, g, s: 1, x: p[0] * k, y: p[1] * k }); }
+      if (to && !(drawn.get(key) < 1)) { const p = projection(to); if (p) items.push({ id: 'r|' + key, g, s: 0, x: p[0] * k, y: p[1] * k }); }
     }
+    // (a light's own two ends never count as crowding each other: a self-send, or a hop to the next town, was
+    // shrinking both to points with nothing else near them)
     const grid = new Map();
     items.forEach((it, i) => { const c = ck(Math.floor(it.x / cell), Math.floor(it.y / cell)); (grid.get(c) || grid.set(c, []).get(c)).push(i); });
     const tNow = performance.now(), dt = Math.min(100, tNow - (iconOffT || tNow)); iconOffT = tNow;
     const a = dt > 0 ? 1 - Math.exp(-dt / CROWD_EASE_MS) : 1, seen = new Set();
     items.forEach((it, i) => {
       let nn = Infinity; const cx = Math.floor(it.x / cell), cy = Math.floor(it.y / cell);
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of grid.get(ck(cx + dx, cy + dy)) || []) if (j !== i) nn = Math.min(nn, Math.hypot(items[j].x - it.x, items[j].y - it.y));
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of grid.get(ck(cx + dx, cy + dy)) || []) if (j !== i && !(items[j].g === it.g && items[j].s !== it.s)) nn = Math.min(nn, Math.hypot(items[j].x - it.x, items[j].y - it.y));
       const u = Math.max(0, Math.min(1, (CROWD_FULL_PX - nn) / (CROWD_FULL_PX - CROWD_POINT_PX)));
       const target = u * u * (3 - 2 * u), prev = iconOffSmooth.get(it.id);
       const cur = prev == null ? target : prev + (target - prev) * a;
@@ -2627,7 +2736,7 @@ d3.select(canvas).call(zoomBehavior);
 // press and release), not a drag.
 const SELECTED_TAP_PX = 22; // docked: a tap within this many px of the highlighted light goes to it
 canvas.addEventListener('click', (e) => {
-  if (transitioning) return;
+  if (transitioning || cardTapJustNow()) return; // (that tap was on the card's text: see CARD TAPS)
   const rect = canvas.getBoundingClientRect();
   // undocked: a tap on a light (circle / square / route) opens its card; with a
   // card open, a tap on empty map just closes it instead of zooming
@@ -3138,6 +3247,7 @@ function updateSatAuto() {
   if (satVisible !== satVisShown) {
     satVisShown = satVisible;
     map.setLayoutProperty('maptiler-satellite', 'visibility', satVisible ? 'visible' : 'none');
+    if (map.getLayer('tile-underlay')) map.setLayoutProperty('tile-underlay', 'visibility', satVisible ? 'visible' : 'none'); // the dark underlay is for the satellite only
   }
 }
 
@@ -4403,6 +4513,7 @@ function setNightPalette(on) {
     if(terrainMapInstance.getLayer('bathymetry-hillshade')) { terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-shadow-color',on?'#04304a':'#1e7cb5'); terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-highlight-color',on?'#63cfe3':'#cdeeff'); terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-accent-color',on?'#159fc0':'#18bfff'); terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-exaggeration',on?0.60:0.6); }
     if(terrainMapInstance.getLayer('bathymetry-color-relief')) terrainMapInstance.setPaintProperty('bathymetry-color-relief','color-relief-color',on?['interpolate',['linear'],['elevation'],-6000,'#020a12',-4500,'#03121d',-3000,'#041b29',-2000,'#052536',-1400,'#063143',-1000,'#073c50',-800,'#08465b',-650,'#0a5268',-500,'#0c6076',-400,'#0e6e84',-320,'#117d92',-260,'#168da1',-220,'#209eb0',-180,'#2aaebe',-150,'#35bac9',-120,'#42c4d2',-95,'#4fcbd8',-70,'#5bd0dc',-50,'#55cdd9',-35,'#4ac6d4',-22,'#3dbdce',-12,'#31b3c7',-5,'#25a7bd',-2,'#1b9bb2',0,'rgba(5,18,29,0)']:['interpolate',['linear'],['elevation'],-6000,'#2378b2',-4000,'#1e7cb5',-2000,'#1981b9',-1200,'#1683bc',-900,'#1386bf',-700,'#1189c2',-500,'#118cc5',-350,'#128fc9',-250,'#1394ce',-180,'#1499d3',-130,'#159ed8',-100,'#15a3df',-75,'#16a8e4',-55,'#16ade9',-40,'#17b2ee',-28,'#17b6f3',-20,'#18b9f7',-14,'#18bcfa',-9,'#18bdfc',-5,'#18befe',-2,'#18bfff',0,'rgba(24,190,254,0)']);
     terrainMapInstance.setSky(c.sky);
+    if(terrainMapInstance.getLayer('tile-underlay')) terrainMapInstance.setPaintProperty('tile-underlay','background-color',on?'#07131d':'#2c3830');
     terrainMapInstance.setLight(c.light);
     if(terrainMapInstance.getLayer('night-lights')) terrainMapInstance.setLayoutProperty('night-lights','visibility','none');
     const material=window.__terrainMaterialLayer;
@@ -4743,6 +4854,8 @@ function initTerrainMap() {
       },
       layers: [
         // THE SURFACE: MapTiler satellite imagery, full opacity.
+        // UNDER EVERYTHING: a dark ground colour, so a tile still loading shows as quiet dark land rather than a white hole
+        { id: 'tile-underlay', type: 'background', paint: { 'background-color': '#2c3830' } },
         { id: 'maptiler-satellite', type: 'raster', source: 'maptilerSatellite', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
         // Satellite mode: real building footprints/heights from the
         // MapTiler/OpenMapTiles vector dataset. This is deliberately visible
@@ -4909,6 +5022,9 @@ function initTerrainMap() {
     lastResizeLogTime = now;
   });
   terrainMapInstance.on('move', handlePoleWrap);
+  // the card in 3D stays a plain flat 2D card: it just slides along with its light on screen, in step with every
+  // frame the map draws (it never tilts or turns itself)
+  terrainMapInstance.on('render', () => { if (in3D) positionCard(); });
   terrainMapInstance.on('move', updateLocationReadout);
   terrainMapInstance.on('move', () => updateZoomFloor(false));
   terrainMapInstance.on('move', updateZoomElevReadout);
@@ -5551,7 +5667,7 @@ function screenPointFor3D(ev, part) {
 // tap in 3D: a marker (generous radius) wins over a route; tapping empty
 // ground with a card open just closes it
 function onTerrainMapClick(e) {
-  if (transitioning || !lightLayersReady) return;
+  if (transitioning || !lightLayersReady || cardTapJustNow()) return; // (a tap on the card's text: see CARD TAPS)
   const map = terrainMapInstance, { x, y } = e.point;
   const byKey = (k) => events.find(ev => evKey(ev) === k);
   const MARK_R = 18, LINE_R = 10;
@@ -5736,13 +5852,8 @@ function renderLook(look, cyc) {
     for (let i = 0; i < cyc.n; i++) { const b = document.createElement('i'); if (!i) b.className = 'on'; row.append(b); lookFrameBars.push(b); }
     list.append(row);
   }
-  // "try": the editor in a new tab with these settings loaded
-  const a = document.createElement('a'); a.id = 'ecLookTry'; a.textContent = 'try'; a.target = '_blank'; a.rel = 'noopener';
-  a.href = EDITOR_URL + '#try=' + encodeURIComponent(JSON.stringify(look)) +
-    (cyc ? '&cycle=' + encodeURIComponent(JSON.stringify({ anim, boom: !!cyc.boom, src: cyc.src || undefined })) : '');
-  a.addEventListener('pointerdown', stop); a.addEventListener('click', stop);
-  list.append(a);
-  // once open, a tap anywhere in the settings (other than "try") opens the photo tab, where they can be changed
+  // (no "try" here: it lives in the photo tab)
+  // once open, a tap anywhere in the settings opens the photo tab, where they can be changed
   list.addEventListener('pointerdown', stop); list.addEventListener('click', (e) => { stop(e); if (el.classList.contains('open')) openPhotoTab(); });
   list.style.cursor = 'pointer';
   btn.addEventListener('pointerdown', stop); btn.addEventListener('touchstart', stop, { passive: true });
@@ -5809,7 +5920,7 @@ function renderGroupCard(rep) {
   box.textContent = '';
   const MAX = 8;
   list.slice(0, MAX).forEach(e => {
-    const row = document.createElement('div'); row.className = 'ecRoute';
+    const row = document.createElement('div'); row.className = 'ecRoute'; row.dataset.key = evKey(e);
     const mark = document.createElement('span'); mark.className = 'ecMark square' + (e.downloadGeo ? '' : ' pending');
     const txt = document.createElement('span'); txt.className = 'txt';
     txt.textContent = e.downloadGeo ? placeName(e.downloadGeo) : 'in flight…';
@@ -5982,17 +6093,42 @@ imgWrap.addEventListener('pointerdown', (e) => { if (imgWrap.classList.contains(
   credEl.addEventListener('pointerdown', (e) => { if (credEl.classList.contains('link')) e.stopPropagation(); });
   credEl.addEventListener('click', (e) => { if (!credEl.classList.contains('link')) return; e.stopPropagation(); openPhotoTab(); }); // → the photo tab (its credit there links on to the source)
 }
-// the card's two place headers: tap the sent place to go there (its light, with the card), tap the received
-// place to go there — nothing if the card is already at that end
-for (const [id, part] of [['ecFrom', 'sent'], ['ecTo', 'received']]) {
-  const row = document.getElementById(id).closest('.ecRoute');
-  row.style.cursor = 'pointer';
-  row.addEventListener('pointerdown', (e) => e.stopPropagation());
-  row.addEventListener('click', (e) => {
+
+// CARD TAPS: the card's text parts let touches through to the map (so a zoom or pan can start on them); a plain
+// tap — one finger, hardly moved, quick — is matched to whatever part of the card is under it and clicked, and
+// the map ignores that tap
+let cardTapAt = 0;
+const cardTapJustNow = () => performance.now() - cardTapAt < 450;
+{
+  let tp = null, fingers = 0;
+  document.addEventListener('pointerdown', (e) => { fingers++; tp = fingers === 1 && cardEl.classList.contains('open') ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null; }, { capture: true, passive: true });
+  document.addEventListener('pointermove', (e) => { if (tp && e.pointerId === tp.id && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) tp = null; }, { capture: true, passive: true });
+  document.addEventListener('pointercancel', () => { fingers = Math.max(0, fingers - 1); tp = null; }, { capture: true, passive: true });
+  document.addEventListener('pointerup', (e) => {
+    fingers = Math.max(0, fingers - 1);
+    const t = tp; tp = null;
+    if (!t || e.pointerId !== t.id || performance.now() - t.t > 500 || !cardEl.classList.contains('open')) return;
+    if (cardEl.contains(e.target)) return; // landed on a part that takes touches itself (the photo)
+    cardEl.classList.add('hitTest'); const el = document.elementFromPoint(e.clientX, e.clientY); cardEl.classList.remove('hitTest');
+    const part = el && cardEl.contains(el) && el.closest('.ecGroup, #ecCredit.link, #ecLookBtn, #ecLookList, #ecThumbs .th');
+    if (!part) return;
+    cardTapAt = performance.now();
+    el.click();
+  }, { capture: true, passive: true });
+}
+// the card's two place boxes: a tap anywhere on the sent box goes to the sent place (its light, with the card), on
+// the received box to the received place — a destination row in a grouped card goes to that destination. Already
+// there: nothing at all (the box catches the tap, so it never falls through to the map and closes the card).
+for (const [id, part] of [['ecSentGroup', 'sent'], ['ecRecvGroup', 'received']]) {
+  const box = document.getElementById(id);
+  box.addEventListener('pointerdown', (e) => e.stopPropagation());
+  box.addEventListener('click', (e) => {
     e.stopPropagation();
-    const ev = events.find(x => evKey(x) === selectedKey); if (!ev) return;
+    const dest = e.target.closest('#ecDestList .ecRoute');
+    let ev = dest && dest.dataset.key ? events.find(x => evKey(x) === dest.dataset.key) : events.find(x => evKey(x) === selectedKey);
+    if (!ev) return;
     if (part === 'received' && !ev.downloadedAt) return;               // not arrived yet: nowhere to go
-    if (cardAnchor && cardAnchor.part === part) return;                // already there
+    if (cardAnchor && cardAnchor.part === part && evKey(ev) === selectedKey) return; // already there
     openCardFramedAt(ev, part); wake();
   });
 }
@@ -6058,7 +6194,12 @@ function photoTitle(ev) {
 })();
 // (mockKind: see SAMPLE PHOTOS AS CYCLES)
 let videoWhy = '', videoTrouble = '', videoOk = 0, videoBad = 0, qualitySkips = 0; // (testing) how videos are faring, shown on the samples button
-let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v2'); } catch (e) {} return ['still', 'cycle', 'video'].includes(v) ? v : 'video'; })(); // 'video' = video cycles (default while we try them)
+// four kinds of sample, each with a short name: STILL (one picture), DRIFT (a photo cycle — the sliders drift
+// over one photo), LOOP (a GIF cycle — from Are.na GIFs) and REEL (a video cycle — cut from a video clip)
+const MOCK_KIND_NAMES = { still: ['still', 'still'], cycle: ['drift', 'photo cycle'], gif: ['loop', 'GIF cycle'], video: ['reel', 'video cycle'] };
+const dullRejects = []; // (see DULL REJECTS)
+const mockMotion = () => mockKind === 'gif' || mockKind === 'video'; // made from a GIF or a clip
+let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v3'); } catch (e) {} return MOCK_KIND_NAMES[v] ? v : 'gif'; })();
 // toggle (testing): sample photos made as cycles (default) or stills — applies to photos made from now on;
 // an open card starts / stops playing straight away
 (function () {
@@ -6066,17 +6207,22 @@ let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v
   btn.id = 'mockKindBtn';
   // (testing) in video mode, if videos keep failing the reason shows on the button (they fall back to photo cycles)
   // (a tally: videos made / videos that failed, and the last failure's reason — one bad clip among good ones is normal)
-  const label = () => { btn.textContent = 'samples: ' + ({ video: 'video cycle', cycle: 'photo cycle', still: 'still' })[mockKind] + (mockKind === 'video' && (videoOk || videoBad) ? ' — ' + videoOk + ' ok · ' + videoBad + ' failed' + (videoTrouble ? ' (last: ' + videoTrouble.slice(0, 40) + ')' : '') : '') + (qualitySkips ? ' · ' + qualitySkips + ' dull skipped' : '') + ' ▸'; };
+  const label = () => { btn.textContent = 'samples: ' + MOCK_KIND_NAMES[mockKind][0] + (mockKind !== 'still' ? ' (' + MOCK_KIND_NAMES[mockKind][1] + ')' : '') + (mockMotion() && (videoOk || videoBad) ? ' — ' + videoOk + ' ok · ' + videoBad + ' failed' + (videoTrouble ? ' (last: ' + videoTrouble.slice(0, 40) + ')' : '') : '') + (qualitySkips ? ' · ' + qualitySkips + ' dull skipped' : '') + ' ▸'; };
   window.__mockKindLabel = label;
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    mockKind = { video: 'cycle', cycle: 'still', still: 'video' }[mockKind];
-    try { localStorage.setItem('mockKind.v2', mockKind); } catch (err) {}
+    mockKind = { gif: 'video', video: 'cycle', cycle: 'still', still: 'gif' }[mockKind]; // loop → reel → drift → still → loop
+    try { localStorage.setItem('mockKind.v3', mockKind); } catch (err) {}
     livePhotos.length = 0; // the ready-made ones were the other kind: make fresh ones of this kind
     if (selectedKey && cardEl.classList.contains('open')) { if (mockKind !== 'still') startCycle(events.find(x => evKey(x) === selectedKey)); else { stopCycle(); drawReveal(1); } }
     fillLivePhotos(); label(); wake();
   });
   label(); document.querySelector('main').appendChild(btn);
+  // "dull ▸ n": the samples the quality gate turned down, on one page in a new tab (see DULL REJECTS)
+  const dl = document.createElement('button'); dl.id = 'dullBtn'; dl.type = 'button';
+  window.__dullLink = () => { const n = dullRejects.length; dl.textContent = 'dull ▸ ' + n; dl.style.display = n ? '' : 'none'; };
+  dl.addEventListener('click', (e) => { e.stopPropagation(); openDullPage(); });
+  window.__dullLink(); document.querySelector('main').appendChild(dl);
 })();
 const coverRect = (im = imgEl) => { const iw = im.naturalWidth, ih = im.naturalHeight, sc = Math.max(VW / iw, VH / ih), sw = VW / sc, sh = VH / sc; return [(iw - sw) / 2, (ih - sh) / 2, sw, sh]; };
 function buildGray() { // area-average the photo down 4x (two exact 2:1 halvings), then smooth it back up
@@ -6104,7 +6250,7 @@ function cardImage(im = imgEl) {
   if (iw <= VW * 1.25 && ih <= VH * 1.25) return null;
   const key = im.src + '|' + VW;
   if (cardCopies.has(key)) return cardCopies.get(key);
-  if (cardCopies.size > 24) cardCopies.clear();
+  if (cardCopies.size > 48) cardCopies.clear(); // (room for a couple of whole cycles)
   const cardCv = mk();
   let [x, y, w, h] = coverRect(im), src = im;
   while (w / 2 >= VW) { // exact halvings first (each one a true 2x2 average), then the last small step
@@ -6150,27 +6296,46 @@ function stopCycle() {
   if (imgEl.dataset.src && imgEl.src !== imgEl.dataset.src && /^blob:/.test(imgEl.src) && imgEl.dataset.gif) { imgEl.src = imgEl.dataset.src; } // back to the still picture
   delete imgEl.dataset.gif;
 }
+// Smooth playback: every frame is decoded (and its card-sized copy made) BEFORE playing starts, and each frame is
+// shown by the clock — frame = time since start ÷ frame length — on the screen's own refresh. A frame shown late
+// (a busy moment) moves the clock along with it, so frames never bunch up or rush to catch up afterwards.
+let cycleFlipWaiters = []; // background work waiting for the moment just after a frame change (see waitCalm)
+function cycleFlipped() { const w = cycleFlipWaiters; cycleFlipWaiters = []; if (w.length) setTimeout(() => w.forEach(f => f()), 30); } // after the new frame is on screen
 function startCycle(ev) {
   stopCycle();
   if (!ev || !ev.frames || ev.frames.length < 2 || mockKind === 'still') return;
-  const key = evKey(ev), imgs = ev.frames.map(u => { const im = new Image(); im.src = u; return im; });
+  const key = evKey(ev), imgs = ev.frames.map(u => { const im = new Image(); im.decoding = 'async'; im.src = u; return im; });
   // (the GIF is made only when someone starts pressing on the card's picture to save it — see below)
   cycleGifWant = () => cycleGifFor(ev).then(u => { if (u && cycleFor === key && selectedKey === key && imgEl.src !== u) { imgEl.dataset.gif = '1'; imgEl.src = u; } });
   const order = ev.boomerang ? [...imgs.keys(), ...[...imgs.keys()].slice(1, -1).reverse()] : [...imgs.keys()];
-  let k = 0; cycleFor = key;
-  const tick = () => {
-    if (selectedKey !== key || cycleFor !== key) return;
-    k = (k + 1) % order.length;
-    const im = imgs[order[k]];
-    if (im.complete && im.naturalWidth) {
-      lookShowFrame(order[k]);
-      const [sx, sy, sw, sh] = coverRect(im), card = cardImage(im);
-      showCtx.globalAlpha = 1; showCtx.clearRect(0, 0, VW, VH); showCtx.imageSmoothingEnabled = false;
-      if (card) showCtx.drawImage(card, 0, 0); else showCtx.drawImage(im, sx, sy, sw, sh, 0, 0, VW, VH);
-    } else k = (k + order.length - 1) % order.length; // not decoded yet: try that frame again next beat
-    cycleTimer = setTimeout(tick, ev.frameMs || 500);
+  const ms = ev.frameMs || 500;
+  cycleFor = key;
+  const live = () => selectedKey === key && cycleFor === key;
+  let t0 = 0, shown = 0;
+  const paint = (idx) => {
+    const im = imgs[idx]; if (!(im.complete && im.naturalWidth)) return;
+    lookShowFrame(idx);
+    const [sx, sy, sw, sh] = coverRect(im), card = cardImage(im);
+    showCtx.globalAlpha = 1; showCtx.clearRect(0, 0, VW, VH); showCtx.imageSmoothingEnabled = false;
+    if (card) showCtx.drawImage(card, 0, 0); else showCtx.drawImage(im, sx, sy, sw, sh, 0, 0, VW, VH);
   };
-  cycleTimer = setTimeout(tick, ev.frameMs || 500);
+  const step = () => {
+    if (!live()) return;
+    let now = performance.now(), n = Math.floor((now - t0) / ms);
+    if (n > 0 && (n % order.length) !== shown) {
+      n = Math.max(n, 1); const pos = n % order.length, late = now - (t0 + n * ms);
+      if (late > 60) t0 += late; // came late (the phone was busy): this frame still gets its full time — no rushed frame after
+      shown = pos; paint(order[pos]); cycleFlipped();
+    }
+    const wait = t0 + (n + 1) * ms - performance.now();
+    cycleTimer = setTimeout(() => requestAnimationFrame(step), Math.max(0, wait - 6)); // wake just before the beat, draw on the frame
+  };
+  Promise.all(imgs.map(im => im.decode ? im.decode().catch(() => {}) : null)).then(() => {
+    if (!live()) return;
+    for (const im of imgs) { try { if (im.naturalWidth) cardImage(im); } catch (e) {} } // card copies ready ahead too
+    t0 = performance.now(); shown = 0;
+    cycleTimer = setTimeout(() => requestAnimationFrame(step), ms - 6);
+  });
 }
 const ease01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 function drawReveal(t) { // t: 0 → 1
@@ -6881,6 +7046,7 @@ async function randomArenaGif() { // { frameBlobs, meta, boomerang, credit, titl
     try {
       const res = await fetch(b.image.original.url); if (!res.ok) continue;
       const buf = await res.arrayBuffer(); if (buf.byteLength > VIDEO_MAX_BYTES) continue;
+      await waitCalm();
       const g0 = gifDecode(buf, { keep: new Set() }); if (!g0 || g0.frames.length < 2) continue; // first: just how many frames, and their timing
       const n = g0.frames.length, N = 10, whole = n <= N || Math.random() < 0.6;
       let pick, boomerang = false, span;
@@ -6888,6 +7054,7 @@ async function randomArenaGif() { // { frameBlobs, meta, boomerang, credit, titl
       if (n <= N) { pick = [...Array(n).keys()]; span = 'gif · every frame'; gStep = 1; }
       else if (whole) { pick = Array.from({ length: N }, (_, i) => Math.floor(i * n / N)); span = 'gif · whole loop'; }
       else { const step = 1 + Math.floor(Math.random() * Math.min(3, Math.floor((n - 1) / (N - 1)))), start = Math.floor(Math.random() * (n - (N - 1) * step)); pick = Array.from({ length: N }, (_, i) => start + i * step); span = 'gif · run of frames'; gStart = start; gStep = step; }
+      await waitCalm();
       const g = gifDecode(buf, { keep: new Set(pick) }); if (!g) continue; // then: only the 10 frames wanted
       // the frames, centre 4:3 on white, up to 800 wide
       const src = document.createElement('canvas'); src.width = g.w; src.height = g.h; const sg = src.getContext('2d');
@@ -6923,7 +7090,8 @@ const videoSourceStats = new Map(); // fn → { ok, bad }
 function videoSourceResult(fn, ok) { if (!fn) return; const st = videoSourceStats.get(fn) || { ok: 0, bad: 0 }; ok ? st.ok++ : st.bad++; videoSourceStats.set(fn, st); }
 const videoSourceTrust = (fn) => { const st = videoSourceStats.get(fn); return st ? Math.max(0.25, (st.ok + 1) / (st.ok + st.bad + 1)) : 1; };
 async function randomVideo() {
-  const live = VIDEO_SOURCES.filter(([, w]) => w > 0).map(([fn, w]) => [fn, w * videoSourceTrust(fn)]);
+  // LOOP samples come only from Are.na GIFs; REEL samples only from real video clips
+  const live = VIDEO_SOURCES.filter(([fn, w]) => w > 0 && (mockKind === 'gif' ? fn === randomArenaGif : fn !== randomArenaGif)).map(([fn, w]) => [fn, w * videoSourceTrust(fn)]);
   let r = Math.random() * live.reduce((n, [, w]) => n + w, 0), i = 0; while (i < live.length - 1 && (r -= live[i][1]) > 0) i++;
   const order = [live[i], ...live.filter((_, j) => j !== i)];
   let err;
@@ -6954,6 +7122,36 @@ function freshEditor() { // (re)loads the invisible editor frame and resolves on
     liveFrame.src = EDITOR_URL + '?curator=1&n=' + Date.now();
   });
 }
+
+// DULL REJECTS (testing): every sample the quality gate turned down is kept here — in memory only, the last 40 —
+// with the original GIF / clip, what the gate saw (the source, or the picture it came out as) and why. The
+// "dull ▸" link beside the samples button opens them all on one page in a new tab, to check the gate's calls.
+function noteDull(pic, e) {
+  try {
+    const url = pic.blob ? URL.createObjectURL(pic.blob) : null;
+    dullRejects.unshift({ at: Date.now(), why: String(e.message || e).replace(/^skipped:\s*/, ''), url, type: pic.blob ? pic.blob.type : '', credit: pic.credit || '', source: pic.source || '', preview: e.preview || null, kind: MOCK_KIND_NAMES[mockKind][0] });
+    while (dullRejects.length > 40) { const old = dullRejects.pop(); if (old.url) URL.revokeObjectURL(old.url); }
+    if (window.__dullLink) window.__dullLink();
+  } catch (er) {}
+}
+function openDullPage() {
+  const tab = window.open('', '_blank'); if (!tab) return;
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  const items = dullRejects.map(d => {
+    const media = !d.url ? '' : /^video/.test(d.type) ? `<video src="${d.url}" muted loop autoplay playsinline></video>` : `<img src="${d.url}" alt="">`;
+    const seen = d.preview ? `<figure><img class="px" src="${d.preview}" alt=""><figcaption>what the gate looked at</figcaption></figure>` : '';
+    const src = d.source && /^https:\/\//.test(d.source) ? ` · <a href="${esc(d.source)}" target="_blank" rel="noopener">source</a>` : '';
+    return `<section><div class="why">${esc(d.why)}</div><div class="meta">${esc(d.kind)} · ${time(d.at)} · ${esc(d.credit)}${src}</div><div class="row"><figure>${media}<figcaption>original</figcaption></figure>${seen}</div></section>`;
+  }).join('') || '<p>no dull rejects yet</p>';
+  tab.document.open();
+  tab.document.write(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>dull rejects</title><style>
+body{margin:0;background:#14100d;color:#d9cfbd;font:12px ui-monospace,Menlo,monospace;padding:16px 14px 60px}h1{font-size:13px;font-weight:400;margin:0 0 14px;opacity:.7}
+section{border-top:1px solid #3a3229;padding:12px 0}.why{color:#f0e6d8;font-size:13px;margin-bottom:4px}.meta{opacity:.55;margin-bottom:8px;line-height:1.4}.meta a{color:inherit}
+.row{display:flex;gap:8px}figure{margin:0;flex:1 1 0;min-width:0}figcaption{font-size:10px;opacity:.45;margin-top:3px}img,video{width:100%;display:block;background:#000;border-radius:3px}img.px{image-rendering:pixelated}
+</style><h1>dull rejects — ${dullRejects.length} (newest first, kept while the gallery tab is open)</h1>${items}`);
+  tab.document.close();
+}
 const LIVE_EDITOR_REUSE = 8; // photos made per editor load before it's reloaded fresh
 async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a time, never in the background
   if (liveBroken || liveFilling) return;
@@ -6964,28 +7162,30 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     // (video mode: a video that won't work is skipped for the next; after 3 failures in a row ONE photo cycle is
     // made instead, then it goes back to videos — so video mode stays mostly videos even when sources are flaky)
     let ed = null, made = 0, vidFails = 0;
-    const kindNow = () => mockKind === 'video' && vidFails < 3 ? 'video' : mockKind === 'still' ? 'still' : 'cycle';
-    const fetchFor = (k) => { const pr = k === 'video' ? randomVideo() : randomPhoto(); pr.catch(() => {}); return { k, pr }; };
+    const kindNow = () => mockMotion() && vidFails < 3 ? 'video' : mockKind === 'still' ? 'still' : 'cycle';
+    const fetchFor = (k) => { const pr = waitCalm().then(() => k === 'video' ? randomVideo() : randomPhoto()); pr.catch(() => {}); return { k, pr }; }; // (downloads wait out a pan too, leaving the map tiles the bandwidth)
     let next = fetchFor(kindNow());
     while ((livePhotos.length < LIVE_READY || pendingPhotos.length) && !document.hidden && mockRate().label !== 'off') {
       if (next.k !== kindNow()) next = fetchFor(kindNow()); // the toggle changed (or videos gave out)
       const kind = next.k;
-      if (mockKind === 'video' && kind !== 'video') vidFails = 0; // (videos kept failing: one photo cycle as a breather, then straight back to trying videos)
+      if (mockMotion() && kind !== 'video') vidFails = 0; // (videos kept failing: one photo cycle as a breather, then straight back to trying videos)
+      await waitCalm();
       let pic;
       try { pic = await next.pr; } catch (e) { if (kind === 'video') { vidFails++; videoBad++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: no video —', e.message); next = fetchFor(kindNow()); continue; } throw e; }
       next = fetchFor(kindNow()); // fetch ahead
       if (!ed || made % LIVE_EDITOR_REUSE === 0) ed = await freshEditor();
       made++;
+      await waitCalm();
       let made1;
       if (kind === 'video') {
         try { made1 = pic.frameBlobs ? await ed.curatorRenderFrames(pic.frameBlobs, null, { boomerang: pic.boomerang, video: pic.meta }) : await ed.curatorRenderVideo(pic.blob); vidFails = 0; videoOk++; videoSourceResult(pic.from, true); window.__mockKindLabel && window.__mockKindLabel(); }
-        catch (e) { if (e && e.quality) { qualitySkips++; window.__mockKindLabel && window.__mockKindLabel(); console.log('gallery: video ' + e.message); continue; } vidFails++; videoBad++; videoSourceResult(pic.from, false); videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: video cycle failed —', e.message); ed = null; made = 0; continue; }
+        catch (e) { if (e && e.quality) { qualitySkips++; noteDull(pic, e); window.__mockKindLabel && window.__mockKindLabel(); console.log('gallery: video ' + e.message); continue; } vidFails++; videoBad++; videoSourceResult(pic.from, false); videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: video cycle failed —', e.message); ed = null; made = 0; continue; }
       }
       const asCycle = kind === 'video' || (kind === 'cycle' && typeof ed.curatorRenderCycle === 'function');
       // (only video / GIF cycles go through the editor's washed-out / flat gate; photos never do)
       if (!made1) {
         try { made1 = asCycle ? await ed.curatorRenderCycle(pic.blob) : await ed.curatorRender(pic.blob); }
-        catch (e) { if (e && e.quality) { qualitySkips++; window.__mockKindLabel && window.__mockKindLabel(); console.log('gallery: picture ' + e.message); continue; } throw e; }
+        catch (e) { if (e && e.quality) { qualitySkips++; noteDull(pic, e); window.__mockKindLabel && window.__mockKindLabel(); console.log('gallery: picture ' + e.message); continue; } throw e; }
       }
       const { blob, look: picked, settings } = made1;
       const look = settings || picked; // the editor's own readout (same shape real sends carry), else the raw pick
@@ -7184,11 +7384,32 @@ async function poll() {
 // capture phase on document so d3-zoom can't swallow it, and drawing
 // resumes at full rate on the very next frame.
 let lastActivity = performance.now();
+// BACKGROUND WORK YIELDS TO TOUCH: making the next light (fetching / decoding a GIF or video, dithering its
+// frames in the hidden editor) is heavy on a phone, and the editor frame shares this page's thread — so while the
+// map is being touched, pinched or spun, and for a moment after, that work waits (waitCalm) between its steps.
+const CALM_MS = 1200;
+let calmAfter = 0, touchesDown = 0;
+document.addEventListener('pointerdown', () => { touchesDown++; }, { capture: true, passive: true });
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => { touchesDown = Math.max(0, touchesDown - 1); }, { capture: true, passive: true }));
+const isCalm = () => !touchesDown && performance.now() >= calmAfter && Math.abs(spinVelocity) <= 0.01 && !transitioning;
+function waitCalm() { // calm, and — while a cycle plays on the card — just after one of its frame changes, so a heavy
+  // step lands in the half-second gap between frames rather than across a frame change
+  return new Promise(res => {
+    const chk = () => {
+      if (!isCalm()) { setTimeout(chk, 150); return; }
+      if (cycleFor && cardEl.classList.contains('open')) { let done = false; const go = () => { if (!done) { done = true; res(); } }; cycleFlipWaiters.push(go); setTimeout(go, 1500); } // (never stuck if playing stops)
+      else res();
+    };
+    chk();
+  });
+}
+window.__waitCalm = waitCalm; // the hidden editor frame waits on this between frames too
 let lastDrawAt = 0;
 let lastDrawErrorAt = 0;
 const IDLE_AFTER_MS = 1500, IDLE_DRAW_MS = 1000;
 const wake = () => {
   lastActivity = performance.now();
+  calmAfter = lastActivity + CALM_MS;
   if (pollPausedIdle) { pollPausedIdle = false; poll(); } // back from idle: refresh now rather than wait for the next tick
   if (typeof barsKick === 'function') barsKick(false);
 }; // touches: let the bars catch up (e.g. a new selection) at their normal pace
@@ -7199,7 +7420,7 @@ const nudge = () => { drawSoon = true; if (typeof barsKick === 'function') barsK
  'mousedown', 'mousemove', 'wheel', 'keydown', 'visibilitychange']
   .forEach(t => document.addEventListener(t, wake, { capture: true, passive: true }));
 function isIdle(now) {
-  return docked && !in3D && !transitioning && !twist && !swipe
+  return !in3D && !transitioning && !twist && !swipe // (docked or the open flat map: left alone, 30 fps is plenty)
     && !projAnim && !gammaAnim
     && !(moonIntroT0 && (moonIntroActive() || glowIntroActive())) // keep drawing smoothly while the moon and sun settle in
     && Math.abs(spinVelocity) <= 0.01
@@ -7223,7 +7444,7 @@ function tick() {
   // quiet + nothing animating → ~1/sec; quiet but lights are animating (slinky
   // routes, pulsing rings) → ~30/sec; anything else (touch, spin, undocked, 3D…) → every frame
   const animating = events.some(ev => project(ev.sentGeo));
-  const gap = !isIdle(now) ? 0 : ((animating || now < routeDrawUntil) ? 33 : IDLE_DRAW_MS); // a route drawing out is slow: 30 fps is plenty
+  const gap = in3D && !transitioning ? 100 : !isIdle(now) ? 0 : ((animating || now < routeDrawUntil) ? 33 : IDLE_DRAW_MS); // (3D: only the lights' sync runs here, 10x a second) // a route drawing out is slow: 30 fps is plenty
   // a thrown error must never stop the loop — that would freeze the flat map
   // for good (it only redraws from here). Log it (at most once a second) and carry on.
   if (now - lastDrawAt >= gap || drawSoon) {
@@ -7612,7 +7833,11 @@ function tapBars(clientX, clientY) {
 // open (undocked) map: glide so the light is in the middle (or at a given screen spot), keeping the current zoom
 function panMapToLight(ll, sx, sy) {
   if (!ll) return;
-  if (in3D && terrainMapInstance) { try { terrainMapInstance.easeTo({ center: ll, duration: 1100 }); } catch (e) {} return; }
+  if (in3D && terrainMapInstance) { // the same framing as the flat map: the light lands at (sx, sy), a little off centre
+    const r = terrainMapInstance.getContainer().getBoundingClientRect();
+    const off = sx != null ? [sx - r.width / 2, (sy ?? r.height * 0.42) - r.height / 2] : [0, 0];
+    try { terrainMapInstance.easeTo({ center: ll, offset: off, duration: 1100 }); } catch (e) {} return;
+  }
   const base = projection(ll); if (!base) return;
   const k = transform.k, rad = rotationGamma * Math.PI / 180;
   const dx = base[0] - discCenter.x, dy = base[1] - discCenter.y;
@@ -7627,8 +7852,7 @@ function panMapToLight(ll, sx, sy) {
 let framedLeft = false;
 function openCardFramed(ev) { openCardFramedAt(ev, ev.downloadedAt ? 'received' : 'sent'); }
 function openCardFramedAt(ev, part) {
-  const ll = lightLonLat(ev, part);
-  if (in3D) { openCard(ev, part, 0, 0); panMapToLight(ll); return; }
+  const ll = lightLonLat(ev, part); // (2D and 3D alike)
   framedLeft = !framedLeft;
   const rect = canvas.getBoundingClientRect(), sx = rect.width * (framedLeft ? 0.3 : 0.7), sy = rect.height * 0.42;
   // the card's usual side rule, applied to where the light is about to be rather than where it is now
@@ -7810,10 +8034,10 @@ function drawBars(now) {
   };
   const outlines = [];
   const isSelSt = (st) => st.members ? st.members.some(k => selSet.has(k)) : selSet.has(st.key); // a burst is highlighted when any of its lights is
-  // notches: lime cuts, 3 px wide, the full height of the segment (lime segments get none)
-  const notch = (x, y, w, fracs, a) => { if (!fracs || !fracs.length || w < 4) return; const nw = 3;
+  // notches: lime cuts, 1.5 px wide, the full height of the segment (lime segments get none)
+  const notch = (x, y, w, fracs, a) => { if (!fracs || !fracs.length || w < 4) return; const nw = 1.5;
     c.fillStyle = `rgba(${LIME[0]},${LIME[1]},${LIME[2]},${a})`;
-    for (const f of fracs) c.fillRect(Math.round(x + w * f - nw / 2), y, nw, BARS_H); };
+    for (const f of fracs) c.fillRect(Math.round((x + w * f) * 2) / 2 - nw / 2, y, nw, BARS_H); };
   barsHitRects = [];
   let selReach = null, selLine = null; // where the highlighted light sits on the scrolling bars (content coords)
   const reachLabels = []; // distance labels for the reach segments (where, how wide, how far, selected?)

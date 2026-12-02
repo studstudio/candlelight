@@ -265,9 +265,9 @@ async function makeCycleGif(sources, opts) {
       v.append(row);
       row.querySelector('#pvPretty').addEventListener('click', (e) => { e.preventDefault(); if (window.__pvPrettyToggle) window.__pvPrettyToggle(); });
     }
-    // CURATION: is this one exceptional, or underwhelming? (one tap; it goes to the footprint that steers the next ones)
+    // CURATION: is this one exceptional, ok, or underwhelming? (one tap; it goes to the footprint that steers the next ones)
     { const vr = document.createElement('p'); vr.className = 'pvVerdictRow';
-      vr.innerHTML = '<a href="#" data-v="exceptional">exceptional</a><a href="#" data-v="underwhelming">underwhelming</a><span id="pvVerdictNote"></span>';
+      vr.innerHTML = '<a href="#" data-v="exceptional">exceptional</a><a href="#" data-v="ok">ok</a><a href="#" data-v="underwhelming">underwhelming</a><span id="pvVerdictNote"></span>';
       v.append(vr);
       const note = vr.querySelector('#pvVerdictNote');
       vr.addEventListener('click', async (e) => {

@@ -10,7 +10,7 @@
 //   GET  /curate/media?u=<url>  → passes a picture / GIF / clip through (Are.na + Commons hosts only), with
 //     CORS and Range, for when the phone can't fetch it straight. Nothing is stored (the edge cache may keep
 //     a copy for a day).
-//   POST /curate/verdict  → one judgement: exceptional / underwhelming (from the photo tab), or right /
+//   POST /curate/verdict  → one judgement: exceptional / ok / underwhelming (from the photo tab), or right /
 //     wrong call (from the dull-rejects page), with what it was (source, channel, person), the look it was
 //     given (dither, tone, sliders, which moved), and a few numbers measured from the picture. Kept as a
 //     small record (curate/verdicts/…, ~1 KB), and folded into the footprint.
@@ -155,8 +155,10 @@ const bump = (obj, key, g, b) => { if (!key) return; const k = String(key).slice
 // numbers measured from the picture, kept as coarse bins (0..9) of good / bad counts, so "what good ones look like" emerges
 const STAT_KEYS = ['ink', 'edges', 'change', 'srcBright', 'srcContrast', 'srcSat', 'srcEdges'];
 function fold(fp, rec) {
-  const good = rec.verdict === 'exceptional' ? 1 : rec.verdict === 'reject-wrong' ? 0.5 : 0;
-  const bad = rec.verdict === 'underwhelming' ? 1 : rec.verdict === 'reject-valid' ? 0.5 : 0;
+  // ok = the middle: half good, half bad — it doesn't lean either way, but it does say "this much is known", so
+  // one exceptional among many oks counts for less than one exceptional alone
+  const good = rec.verdict === 'exceptional' ? 1 : rec.verdict === 'ok' ? 0.5 : rec.verdict === 'reject-wrong' ? 0.5 : 0;
+  const bad = rec.verdict === 'underwhelming' ? 1 : rec.verdict === 'ok' ? 0.5 : rec.verdict === 'reject-valid' ? 0.5 : 0;
   fp.n++; fp.updated = Date.now();
   const it = rec.item || {}, look = rec.look || {};
   bump(fp.hosts, it.host, good, bad); bump(fp.channels, it.channel, good, bad); bump(fp.users, it.user, good, bad); bump(fp.kinds, rec.kind, good, bad);
@@ -172,7 +174,7 @@ function fold(fp, rec) {
 const favour = (t) => t ? Math.pow(2, (((t.g + 1) / (t.g + t.b + 2)) - 0.5) * 4) : 1;
 
 function cleanVerdict(body) {
-  const V = ['exceptional', 'underwhelming', 'reject-valid', 'reject-wrong'];
+  const V = ['exceptional', 'ok', 'underwhelming', 'reject-valid', 'reject-wrong'];
   if (!body || !V.includes(body.verdict)) return null;
   const s = (v, n = 80) => typeof v === 'string' ? v.slice(0, n) : '';
   const it = body.item || {}, look = body.look || {}, stats = {};
@@ -223,7 +225,7 @@ export async function handleCurate(request, env, url, parts, { json, CORS_HEADER
 
   if (action === 'verdict' && request.method === 'POST') {
     const rec = cleanVerdict(await request.json().catch(() => null));
-    if (!rec) return json({ error: 'expected {verdict: exceptional|underwhelming|reject-valid|reject-wrong, kind, item, look, stats}' }, 400);
+    if (!rec) return json({ error: 'expected {verdict: exceptional|ok|underwhelming|reject-valid|reject-wrong, kind, item, look, stats}' }, 400);
     const key = `curate/verdicts/${rec.at}-${crypto.randomUUID().slice(0, 8)}.json`;
     const fp = fold(await readJson(env, FOOTPRINT_KEY, blankFootprint()), rec);
     await Promise.all([writeJson(env, key, rec), writeJson(env, FOOTPRINT_KEY, fp)]);

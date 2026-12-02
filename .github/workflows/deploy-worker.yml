@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - "candlelight-worker/**"
+      - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 
 concurrency:
@@ -25,4 +26,5 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: candlelight-worker
+          wranglerVersion: "4" # (the action's default is too old to read wrangler.jsonc)
           command: deploy

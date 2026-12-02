@@ -6350,9 +6350,9 @@ function photoTitle(ev) {
 })();
 // (mockKind: see SAMPLE PHOTOS AS CYCLES)
 let videoWhy = '', videoTrouble = '', videoOk = 0, videoBad = 0, qualitySkips = 0, tasteSkips = 0; // (testing) how videos are faring, shown on the samples button
-// four kinds of sample, each with a short name: STILL (one picture), DRIFT (a photo cycle — the sliders drift
-// over one photo), LOOP (a GIF cycle — from Are.na GIFs) and REEL (a video cycle — cut from a video clip)
-const MOCK_KIND_NAMES = { still: ['still', 'still'], cycle: ['drift', 'photo cycle'], gif: ['loop', 'GIF cycle'], video: ['reel', 'video cycle'] };
+// four kinds of sample: STILL (one picture), DRIFT (a photo cycle — the sliders drift over one photo),
+// GIF (a GIF cycle — from Are.na GIFs) and VIDEO (a video cycle — cut from a video clip)
+const MOCK_KIND_NAMES = { still: ['still', 'still'], cycle: ['drift', 'drift (photo cycle)'], gif: ['gif', 'gif cycle'], video: ['video', 'video cycle'] }; // [short name, button label]
 const dullRejects = []; // (see DULL REJECTS)
 const mockMotion = () => mockKind === 'gif' || mockKind === 'video'; // made from a GIF or a clip
 let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v3'); } catch (e) {} return MOCK_KIND_NAMES[v] ? v : 'gif'; })();
@@ -6363,11 +6363,11 @@ let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v
   btn.id = 'mockKindBtn';
   // (testing) in video mode, if videos keep failing the reason shows on the button (they fall back to photo cycles)
   // (a tally: videos made / videos that failed, and the last failure's reason — one bad clip among good ones is normal)
-  const label = () => { btn.textContent = 'samples: ' + MOCK_KIND_NAMES[mockKind][0] + (mockKind !== 'still' ? ' (' + MOCK_KIND_NAMES[mockKind][1] + ')' : '') + (mockMotion() && (videoOk || videoBad) ? ' — ' + videoOk + ' ok · ' + videoBad + ' failed' + (videoTrouble ? ' (last: ' + videoTrouble.slice(0, 40) + ')' : '') : '') + (qualitySkips ? ' · ' + qualitySkips + ' dull skipped' : '') + ' ▸'; };
+  const label = () => { btn.textContent = 'samples: ' + MOCK_KIND_NAMES[mockKind][1] + (mockMotion() && (videoOk || videoBad) ? ' — ' + videoOk + ' ok · ' + videoBad + ' failed' + (videoTrouble ? ' (last: ' + videoTrouble.slice(0, 40) + ')' : '') : '') + (qualitySkips ? ' · ' + qualitySkips + ' dull skipped' : '') + ' ▸'; };
   window.__mockKindLabel = label;
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    mockKind = { gif: 'video', video: 'cycle', cycle: 'still', still: 'gif' }[mockKind]; // loop → reel → drift → still → loop
+    mockKind = { gif: 'video', video: 'cycle', cycle: 'still', still: 'gif' }[mockKind]; // gif → video → drift → still → gif
     try { localStorage.setItem('mockKind.v3', mockKind); } catch (err) {}
     livePhotos.length = 0; // the ready-made ones were the other kind: make fresh ones of this kind
     if (selectedKey && cardEl.classList.contains('open')) { if (mockKind !== 'still') startCycle(events.find(x => evKey(x) === selectedKey)); else { stopCycle(); drawReveal(1); } }
@@ -7318,7 +7318,7 @@ const videoSourceStats = new Map(); // fn → { ok, bad }
 function videoSourceResult(fn, ok) { if (!fn) return; const st = videoSourceStats.get(fn) || { ok: 0, bad: 0 }; ok ? st.ok++ : st.bad++; videoSourceStats.set(fn, st); }
 const videoSourceTrust = (fn) => { const st = videoSourceStats.get(fn); return st ? Math.max(0.25, (st.ok + 1) / (st.ok + st.bad + 1)) : 1; };
 async function randomVideo() {
-  // LOOP samples come only from Are.na GIFs; REEL samples only from real video clips
+  // GIF samples come only from Are.na GIFs; VIDEO samples only from real video clips
   const live = VIDEO_SOURCES.filter(([fn, w]) => w > 0 && (mockKind === 'gif' ? fn === randomArenaGif : fn !== randomArenaGif)).map(([fn, w]) => [fn, w * videoSourceTrust(fn)]);
   let r = Math.random() * live.reduce((n, [, w]) => n + w, 0), i = 0; while (i < live.length - 1 && (r -= live[i][1]) > 0) i++;
   const order = [live[i], ...live.filter((_, j) => j !== i)];

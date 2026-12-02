@@ -300,7 +300,9 @@ async function pvVerdictBody(verdict, q, im, cyc, srcUrl) {
   const moving = ((now && now.moving) || Object.keys((cyc && cyc.anim) || {})).map(sid);
   return { verdict, kind: q.get('kind') || '', light: q.get('light') || '',
     item: origin || { id: q.get('source') || srcUrl || '', host: '', channel: '', user: '', page: q.get('source') || '' },
-    look: { pattern: L.pattern || L.dither || '', tone: Number.isFinite(+L.tone) ? +L.tone : null, invert: !!L.invert, sliders, moving, boom: !!(now ? now.boom : cyc && cyc.boom) },
+    look: { pattern: L.pattern || L.dither || '', tone: Number.isFinite(+L.tone) ? +L.tone : (Number.isFinite(+L.toneLevel) ? +L.toneLevel : null), filter: L.filter || '', invert: !!L.invert, sliders, moving, boom: !!(now ? now.boom : cyc && cyc.boom),
+      anim: Object.fromEntries(Object.entries((cyc && cyc.anim) || {}).map(([k, v]) => [sid(k), Array.isArray(v) ? v.slice(0, 12).map(Number) : []])), ms: cyc ? cyc.ms || 500 : null, frames: cyc && cyc.frames ? cyc.frames.length : 1 },
+    video: cyc && cyc.video ? { span: cyc.video.span || '', seconds: +cyc.video.seconds || null, duration: +cyc.video.duration || null, start: +cyc.video.start || 0 } : null,
     stats };
 }
 // REMIX LINEAGE: "try" / "send" carry which light this was (and where it was sent from), so what's sent next is its remix
@@ -1328,6 +1330,10 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
 <script>
 // (shared by the gallery and its photo tabs, so a plain script rather than the module)
 var CANDLE_WORKER = "https://candlelight.daniloinfinite.workers.dev"; // keep in sync with WORKER_BASE_URL
+// GATHERING ONLY, for now: verdicts are recorded in full (the whole look, how it moves, the source's and the
+// result's measured values), but nothing steers from them yet — what makes one good is the combination of all
+// of it with the source, and that takes a lot of verdicts to see. CUR_STEER turns the (simple) steering back on.
+var CUR_STEER = false;
 // ============================================================
 // CURATION (with the worker's curate.js): verdicts and the footprint.
 //   curMeasure(): a few numbers from a picture at 64x48 (brightness, contrast, colour, ink, edges), 0..1.
@@ -1364,13 +1370,14 @@ async function curGetFootprint() {
 }
 const curFavour = (t, min = 3) => t && t.g + t.b >= min ? Math.pow(2, (((t.g + 1) / (t.g + t.b + 2)) - 0.5) * 4) : 1;
 function curBias(fp) { // for the editor's random looks: a factor per slider / dither (¼× … 4×; 1× until there's enough to go on)
-  if (!fp || !fp.n) return null;
+  if (!CUR_STEER || !fp || !fp.n) return null;
   const sliders = {}, patterns = {};
   for (const [id, t] of Object.entries(fp.sliders || {})) sliders[id] = curFavour(t);
   for (const [k, t] of Object.entries(fp.patterns || {})) patterns[k] = curFavour(t);
   return { sliders, patterns };
 }
 async function curTasteSkip(pic) { // pass over a picture whose numbers sit where marked-bad ones cluster (now and then)
+  if (!CUR_STEER) return false;
   const fp = await curGetFootprint(); if (!fp || (fp.n || 0) < 15 || !fp.stats) return false;
   const src = pic.blob && /^image\//.test(pic.blob.type) ? pic.blob : (pic.frameBlobs && pic.frameBlobs[0]); if (!src) return false;
   let m; try { m = await curMeasure(src); } catch (e) { return false; }

@@ -14,7 +14,7 @@
 //     wrong call (from the dull-rejects page), with what it was (source, channel, person), the look it was
 //     given (dither, tone, sliders, which moved), and a few numbers measured from the picture. Kept as a
 //     small record (curate/verdicts/…, ~1 KB), and folded into the footprint.
-//   GET  /curate/footprint → the running tally the Gallery uses to steer looks and sources.
+//   GET  /curate/footprint → a running tally (for a glance; nothing steers from it yet — the full records are the data).
 //   DELETE /curate/verdicts (admin) → wipes the records and the footprint (a fresh start).
 // ============================================================
 
@@ -184,7 +184,10 @@ function cleanVerdict(body) {
   return {
     at: Date.now(), verdict: body.verdict, kind: s(body.kind, 12), why: s(body.why, 120),
     item: { id: s(it.id, 200), host: s(it.host, 20), channel: s(it.channel), user: s(it.user), page: /^https:\/\//.test(it.page || '') ? s(it.page, 300) : '' },
-    look: { pattern: s(look.pattern, 30), tone: Number.isFinite(+look.tone) ? +look.tone : null, invert: !!look.invert, sliders, moving: (Array.isArray(look.moving) ? look.moving : []).filter(x => /^[\w-]{1,40}$/.test(x)).slice(0, 40), boom: !!look.boom },
+    look: { pattern: s(look.pattern, 30), tone: Number.isFinite(+look.tone) ? +look.tone : null, filter: s(look.filter, 20), invert: !!look.invert, sliders, moving: (Array.isArray(look.moving) ? look.moving : []).filter(x => /^[\w-]{1,40}$/.test(x)).slice(0, 40), boom: !!look.boom,
+      anim: Object.fromEntries(Object.entries(look.anim || {}).filter(([k, v]) => /^[\w-]{1,40}$/.test(k) && Array.isArray(v)).slice(0, 40).map(([k, v]) => [k, v.slice(0, 12).map(x => Number.isFinite(+x) ? Math.round(+x) : null)])),
+      ms: Number.isFinite(+look.ms) ? +look.ms : null, frames: Number.isFinite(+look.frames) ? +look.frames : null },
+    video: body.video && typeof body.video === 'object' ? { span: s(body.video.span, 40), seconds: +body.video.seconds || null, duration: +body.video.duration || null, start: +body.video.start || 0 } : null,
     stats, light: s(body.light, 120),
   };
 }

@@ -7052,6 +7052,8 @@ window.applySendPreset = (name) => {
   return true;
 };
 
+// REMIX LINEAGE: opened from a light's photo tab ("try" / "send"): what's sent from here is that light's remix
+const remixParent = (() => { try { const id = tryParam('parent'); return id && /^[\w.:|-]{1,120}$/.test(id) ? { id, place: String(tryParam('parentPlace') || '').slice(0, 80) } : null; } catch (e) { return null; } })();
 sendBtn.onclick = async () => {
   if (sendBtn.disabled || sendBtn.classList.contains('qfull') ) return;
   const contacts = loadContacts();
@@ -7063,6 +7065,7 @@ sendBtn.onclick = async () => {
     const blob = await buildChunkedPNG();
     // Gallery toggle on: the worker keeps a public copy and links it to this delivery (one request does both)
     const q = new URLSearchParams({ sender: senderDeviceId() });
+    if (remixParent) { q.set('parent', remixParent.id); if (remixParent.place) q.set('parentPlace', remixParent.place); } // REMIX LINEAGE
     if (shareToGallery) {
       q.set('share', GALLERY_UPLOAD_TAG);
       try { q.set('settings', JSON.stringify(window.currentEditorSettings())); } catch (e) { console.warn('editor settings not sent', e); }
@@ -7596,14 +7599,19 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
   { const rest = TONE_W.reduce((a, b) => a + b, 0), even = (100 - rest) / (TONE_EVEN_TOP + 1); for (let i = 0; i <= TONE_EVEN_TOP; i++) TONE_W[i] = even; }
   const pickTone = () => { let r = Math.random() * 100; for (let i = 0; i < TONE_W.length; i++) { r -= TONE_W[i]; if (r < 0) return i; } return 0; };
   const nextLookCount = () => { let n = 0; try { n = +sessionStorage.getItem('lookCount') || 0; sessionStorage.setItem('lookCount', String(n + 1)); } catch (e) { n = (window.__lookCount = (window.__lookCount || 0) + 1) - 1; } return n; };
+  // CURATION: the Gallery passes the footprint's leanings (a factor per slider and dither, ¼× … 4×) so random looks
+  // lean toward what's been marked exceptional and away from what's been marked underwhelming
+  let lookBias = null;
+  window.curatorSetBias = (b) => { lookBias = b && typeof b === 'object' ? b : null; };
+  const biasOf = (kind, id) => { const f = lookBias && lookBias[kind] && lookBias[kind][id]; return Number.isFinite(f) ? Math.max(0.25, Math.min(4, f)) : 1; };
   window.curatorPickLook = (plain) => {
     if (plain) return { tone: 0, filter: 'standard', pattern: 'floyd', invert: false, sliders: {} };
     const n = nextLookCount(), phase = n % 3, juiced = n % 4 === 3;
-    const pattern = PATTERN_ORDER[Math.floor(Math.random() * PATTERN_ORDER.length)]; // all even
+    const pattern = (() => { const w = PATTERN_ORDER.map(p => biasOf('patterns', p)); let r = Math.random() * w.reduce((a, b) => a + b, 0), i = 0; while (i < w.length - 1 && (r -= w[i]) > 0) i++; return PATTERN_ORDER[i]; })(); // all even (unless the footprint leans)
     const filter = ['standard', 'red', 'green', 'blue'][Math.floor(Math.random() * 4)]; // all even
     const tone = pickTone();
     const sliders = {}, on = SLIDER_ON_BY_PHASE[phase], curve = juiced ? SLIDER_CURVE_JUICED : SLIDER_CURVE;
-    for (const id of LOOK_SLIDERS) if (Math.random() < (SLIDER_ON_RARE[id] ?? on)) sliders[id] = Math.round(5 + 95 * Math.random() ** curve);
+    for (const id of LOOK_SLIDERS) if (Math.random() < Math.min(0.95, (SLIDER_ON_RARE[id] ?? on) * biasOf('sliders', id))) sliders[id] = Math.round(5 + 95 * Math.random() ** curve);
     const inv = Math.random() < 0.15; // invert on 15% of the time
     return { tone, filter, pattern, invert: inv, sliders };
   };

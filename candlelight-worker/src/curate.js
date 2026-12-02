@@ -5,7 +5,7 @@
 //     Are.na (random channels, GIF / loop channels) and Wikimedia Commons (featured categories, motion
 //     searches). Only links and a little metadata are kept (no media), at most POOL_MAX per kind, newest
 //     first. Each cron run tops up one kind, so it stays well inside the per-run request limit.
-//   GET  /curate/pick?kind=photo|gif|video&n=6&skip=id,id   → n candidates, drawn evenly from the pool
+//   GET  /curate/pick?kind=photo|gif|video&n=6&skip=id-or-fingerprint,…   → n candidates, drawn evenly from the pool
 //     (channels / people are noted in the footprint, but don't steer the draw — see CHANNEL_STEER).
 //   GET  /curate/media?u=<url>  → passes a picture / GIF / clip through (Are.na + Commons hosts only), with
 //     CORS and Range, for when the phone can't fetch it straight. Nothing is stored (the edge cache may keep
@@ -35,6 +35,7 @@ const COMMONS_VIDEO_SEARCHES = ['timelapse', 'slow motion', 'waves ocean', 'city
 const COMMONS_FREE = /^(public domain|pd\b|cc0|cc by(-sa)? ?\d|cc-by(-sa)?-\d)/i;
 const COMMONS_BLOCK = /x-?ray|radiograph|polydactyl|surgery|surgical|autopsy|corpse|cadaver|dead|wound|lesion|disease|tumou?r|skull|skeleton|execution|war\b|weapon|gun|rifle|nude|naked|slaughter|flood|disaster|stranded|carcass|injur|victim|refugee|funeral/i;
 
+const hashId = (str) => { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, '0'); }; // FNV-1a (the Gallery sends these in place of long ids)
 const pickN = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
 const stripTags = (h) => String(h || '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, ' ').trim();
 const getJson = async (u) => { const r = await fetch(u, { headers: UA }); if (!r.ok) throw new Error(r.status + ' ' + u); return r.json(); };
@@ -199,11 +200,11 @@ export async function handleCurate(request, env, url, parts, { json, CORS_HEADER
   if (action === 'pick' && request.method === 'GET') {
     const kind = KINDS.includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : 'photo';
     const n = Math.max(1, Math.min(12, +url.searchParams.get('n') || 6));
-    const skip = new Set(String(url.searchParams.get('skip') || '').split(',').filter(Boolean).slice(0, 400));
+    const skip = new Set(String(url.searchParams.get('skip') || '').split(',').filter(Boolean).slice(0, 400)); // ids, or their fingerprints (hashId)
     let pool = await readJson(env, POOL_KEY(kind), []);
     if (pool.length < 10) { await refreshPool(env, kind); pool = await readJson(env, POOL_KEY(kind), []); } // (first use: fill it now)
     const fp = await readJson(env, FOOTPRINT_KEY, blankFootprint());
-    const cand = pool.filter(p => !skip.has(p.id));
+    const cand = pool.filter(p => !skip.has(p.id) && !skip.has(hashId(p.id)));
     // an even draw: channels, people and hosts are only NOTED in the footprint for now, never used to steer —
     // one great GIF says little about the rest of its channel. (CHANNEL_STEER turns it back on, gently, later.)
     const w = cand.map(p => CHANNEL_STEER ? Math.pow(favour(fp.channels[p.channel]), 0.25) : 1);

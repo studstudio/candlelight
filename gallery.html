@@ -203,7 +203,7 @@ async function makeCycleGif(sources, opts) {
     v.append(im, cap);
     // REMIX LINEAGE here too: underlined (opens that light's photo tab) only while the light is still on the gallery's map
     { const chain = pvChain(); if (chain.length) {
-        const ln = document.createElement('p'); ln.className = 'pvLineage'; ln.append('remix of ');
+        const ln = document.createElement('p'); ln.className = 'pvLineage'; ln.append('origin: ');
         let alive = () => false; try { if (window.opener && window.opener.__lightAlive) alive = (id) => window.opener.__lightAlive(id); } catch (e) {}
         chain.slice(0, 3).forEach((c, i) => { if (i) ln.append(' ← '); const sp = document.createElement(alive(c.id) ? 'a' : 'span'); sp.textContent = c.place || 'a light';
           if (sp.tagName === 'A') { sp.href = '#'; sp.addEventListener('click', (e) => { e.preventDefault(); let ok = false; try { ok = window.opener.__openLightPhotoTab(c.id); } catch (er) {} if (!ok) { const t = document.createElement('span'); t.textContent = sp.textContent; sp.replaceWith(t); } }); }
@@ -6273,7 +6273,7 @@ imgWrap.addEventListener('click', (e) => {
 // REMIX LINEAGE: a light sent from another light's photo tab ("try" / "send") carries parent (that light's id)
 // and parentPlace (where it was sent from). remixChain follows parents through the lights on the map.
 const lightIdOf = (e) => String(e.itemId || e.id || evKey(e));
-const LINEAGE_WORD = 'remix of'; // (the word on cards and photo tabs)
+const LINEAGE_WORD = 'origin:'; // (the word on cards and photo tabs)
 function remixChain(ev) { // [{ id, place, ev (the light, if it's still on the map) }], nearest first, up to 3
   const find = (id) => events.find(e => lightIdOf(e) === String(id)) || null;
   let list = Array.isArray(ev.lineage) && ev.lineage.length ? ev.lineage.map(x => ({ id: x.id, place: x.place })) : ev.parent ? [{ id: ev.parent, place: ev.parentPlace || '' }] : [];
@@ -7259,7 +7259,8 @@ async function gifPicFromBlock(b) { // one Are.na GIF block → { blob, frameBlo
 const poolCache = { photo: [], gif: [], video: [] }, poolDown = { photo: 0, gif: 0, video: 0 };
 async function poolTake(kind) {
   if (!poolCache[kind].length && Date.now() > poolDown[kind]) {
-    const skip = [...seenPictures].filter(k => /^(arena|commons):/.test(k)).slice(-100).join(',');
+    // the last 200 seen, as short fingerprints (8 hex each) so the request stays small
+    const skip = [...seenPictures].filter(k => /^(arena|commons):/.test(k)).slice(-200).map(curHash).join(',');
     try {
       const r = await fetch(`${WORKER_BASE_URL}/curate/pick?kind=${kind}&n=8&skip=${encodeURIComponent(skip)}`);
       if (r.ok) poolCache[kind] = ((await r.json()).items || []).filter(it => it && it.url && !liveUsed.has(it.id) && !seenPictures.has(it.id));
@@ -7270,6 +7271,7 @@ async function poolTake(kind) {
   if (it) { liveUsed.add(it.id); markSeen(it.id); }
   return it;
 }
+function curHash(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, '0'); } // (FNV-1a, same as the worker's)
 const originOf = (it) => ({ id: it.id, host: it.host || '', channel: it.channel || '', user: it.user || '', page: it.page || '' });
 async function fetchMedia(u) { // straight from the source, else through the worker
   try { const r = await fetch(u); if (r.ok) return r; } catch (e) {}

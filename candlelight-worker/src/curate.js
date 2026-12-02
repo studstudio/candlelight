@@ -5,8 +5,8 @@
 //     Are.na (random channels, GIF / loop channels) and Wikimedia Commons (featured categories, motion
 //     searches). Only links and a little metadata are kept (no media), at most POOL_MAX per kind, newest
 //     first. Each cron run tops up one kind, so it stays well inside the per-run request limit.
-//   GET  /curate/pick?kind=photo|gif|video&n=6&skip=id,id   → n candidates, drawn from the pool weighted by
-//     the footprint (a channel / person / category that's been marked good comes up more, bad less).
+//   GET  /curate/pick?kind=photo|gif|video&n=6&skip=id,id   → n candidates, drawn evenly from the pool
+//     (channels / people are noted in the footprint, but don't steer the draw — see CHANNEL_STEER).
 //   GET  /curate/media?u=<url>  → passes a picture / GIF / clip through (Are.na + Commons hosts only), with
 //     CORS and Range, for when the phone can't fetch it straight. Nothing is stored (the edge cache may keep
 //     a copy for a day).
@@ -19,6 +19,7 @@
 // ============================================================
 
 const POOL_MAX = 500;
+const CHANNEL_STEER = false; // see /curate/pick
 const POOL_KEY = (kind) => `curate/pool/${kind}.json`;
 const FOOTPRINT_KEY = 'curate/footprint.json';
 const KINDS = ['photo', 'gif', 'video'];
@@ -200,8 +201,9 @@ export async function handleCurate(request, env, url, parts, { json, CORS_HEADER
     if (pool.length < 10) { await refreshPool(env, kind); pool = await readJson(env, POOL_KEY(kind), []); } // (first use: fill it now)
     const fp = await readJson(env, FOOTPRINT_KEY, blankFootprint());
     const cand = pool.filter(p => !skip.has(p.id));
-    // weighted draw without replacement: the footprint's favour for the item's channel, person and host
-    const w = cand.map(p => favour(fp.channels[p.channel]) * Math.sqrt(favour(fp.users[p.user])) * Math.sqrt(favour(fp.hosts[p.host])));
+    // an even draw: channels, people and hosts are only NOTED in the footprint for now, never used to steer —
+    // one great GIF says little about the rest of its channel. (CHANNEL_STEER turns it back on, gently, later.)
+    const w = cand.map(p => CHANNEL_STEER ? Math.pow(favour(fp.channels[p.channel]), 0.25) : 1);
     const out = [];
     for (let k = 0; k < n && cand.length; k++) {
       let r = Math.random() * w.reduce((a, b) => a + b, 0), i = 0;

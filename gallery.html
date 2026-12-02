@@ -1332,8 +1332,8 @@ var CANDLE_WORKER = "https://candlelight.daniloinfinite.workers.dev"; // keep in
 // CURATION (with the worker's curate.js): verdicts and the footprint.
 //   curMeasure(): a few numbers from a picture at 64x48 (brightness, contrast, colour, ink, edges), 0..1.
 //   curVerdict(): sends one judgement to /curate/verdict.
-//   The footprint (/curate/footprint, re-read every 10 min) steers the next pictures: the worker leans its
-//   picks toward channels / people marked good; here, the editor's random looks lean toward sliders and
+//   The footprint (/curate/footprint, re-read every 10 min) steers the next pictures by the raw values only
+//   (channels / people are noted, not used — one good GIF says little about its channel): the editor's random looks lean toward sliders and
 //   dithers marked good (curatorSetBias), and a picture whose measured numbers sit where marked-bad ones
 //   cluster is passed over now and then (curTasteSkip — never more than half the time, and only once there
 //   are enough verdicts to go on).
@@ -7220,8 +7220,7 @@ async function gifPicFromBlock(b) { // one Are.na GIF block → { blob, frameBlo
 
 
 // CURATION POOLS (the worker, curate.js): candidates come first from the worker's pools — found there on a timer
-// (Are.na channels, GIF / loop channels, Commons) and drawn weighted by the curation footprint, so channels and
-// people marked good come up more. The phone's own hunting above is the fallback. Media is fetched straight
+// (Are.na channels, GIF / loop channels, Commons), drawn evenly (the footprint notes channels but doesn't steer by them). The phone's own hunting above is the fallback. Media is fetched straight
 // from Are.na / Commons, or through the worker (/curate/media) if that's refused. Each picture carries its
 // origin (id, where, channel, person) along to its light, for verdicts and the dull page.
 const poolCache = { photo: [], gif: [], video: [] }, poolDown = { photo: 0, gif: 0, video: 0 };

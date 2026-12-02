@@ -2241,7 +2241,28 @@ function updateSpinGlow() {
   if (spinGlow < 0.005) spinGlow = 0;
   return Math.sqrt(spinGlow); // a gentle spin already shows a little glow
 }
+// FIRST LOAD: the lights already on the map pop up one by one (oldest first) instead of all at once.
+// Each gets its own moment; until then it (and its route) isn't drawn, then it grows in with a small
+// overshoot and its route fades in alongside. Lights arriving later aren't part of this (1 straight away).
+const INTRO_START_MS = 900, INTRO_STEP_MAX = 160, INTRO_TOTAL_MAX = 3000, INTRO_POP_MS = 320; // starts once the page has faded in
+let introAt = null, introUntil = 0;
+const INTRO_EASE = d3.easeBackOut.overshoot(1.6);
+function introSetup() {
+  if (introAt || !events.length) return;
+  introAt = new Map();
+  const list = [...events].sort((a, b) => (toMs(a.sentAt) || 0) - (toMs(b.sentAt) || 0));
+  const step = Math.min(INTRO_STEP_MAX, INTRO_TOTAL_MAX / Math.max(1, list.length)), t0 = performance.now() + INTRO_START_MS;
+  list.forEach((ev, i) => introAt.set(evKey(ev), t0 + i * step));
+  introUntil = t0 + list.length * step + INTRO_POP_MS + 100;
+}
+function introProgress(key, now) { // 0 (not yet) … 1 (fully in)
+  if (!introAt || now >= introUntil) return 1;
+  const t = introAt.get(key); if (t == null) return 1;
+  return Math.max(0, Math.min(1, (now - t) / INTRO_POP_MS));
+}
 function drawEvents(lw, pr) {
+  introSetup();
+  const nowP = performance.now(), ipOf = (key) => introProgress(key, nowP);
   const now = Date.now();
   // the docked inlay is meant to be dainty: tiny icons, hairline routes, a
   // whisper of glow, and nothing selectable. Undocked gets the full-size look.
@@ -2343,6 +2364,8 @@ function drawEvents(lw, pr) {
   const routeOrder = [...pts].sort((a, b) => (dk ? a.key === tickerOpenKey : isSelectedLight(a.ev)) - (dk ? b.key === tickerOpenKey : isSelectedLight(b.ev)));
   for (const { ev, from, to, key } of routeOrder) {
     if (!(from && to) || isSelfSend(ev)) continue; // a self-send has no trip to draw
+    const ipR = ipOf(key); if (ipR <= 0) continue; // first load: not popped up yet
+    ctx.globalAlpha = ipR < 1 ? d3.easeCubicOut(ipR) : 1;
     const sel = dk ? key === tickerOpenKey : isSelectedLight(ev); // docked: the light picked in the ticker
     if (!dk && !sel && !onScreen(from, to)) continue;
     const prog = drawn.get(key);
@@ -2375,6 +2398,7 @@ function drawEvents(lw, pr) {
       routeTrace = null;
     }
   }
+  ctx.globalAlpha = 1;
 
   // one sent circle per sender group (all of a group's lights share the spot);
   // it pulses if ANY of the group's lights is still in flight
@@ -2382,6 +2406,7 @@ function drawEvents(lw, pr) {
   const selCircle = dk ? (tickEv ? groupKeyOf(tickEv) : null) : selectedCircleGroup();
   const groupInFlight = new Set(), drawnCircle = new Set();
   for (const { ev } of pts) if (!ev.downloadedAt) groupInFlight.add(groupKeyOf(ev));
+  const groupIP = new Map(); for (const { ev, key } of pts) { const g = groupKeyOf(ev); groupIP.set(g, Math.max(groupIP.get(g) || 0, ipOf(key))); } // first load: a sender's circle pops up with its first light
   // the highlighted light (and its sender's circle) are drawn last, so a neighbour sitting
   // close by can never cover its icon and leave the highlight looking out of line
   const isPicked = (q) => (dk ? q.key === tickerOpenKey : isSelectedLight(q.ev)) || groupKeyOf(q.ev) === selCircle;
@@ -2394,8 +2419,8 @@ function drawEvents(lw, pr) {
       const p0 = projection(from), p = p0 && offP('s|' + g, p0); // nudged aside if crowded
       const sel = g === selCircle;
       const ks = 1, fp = sel ? 0 : ptOf('s|' + g); // fp: 0 = full icon … 1 = crowded point (a picked one stays full)
-      const R_DOT = R_DOT0 + (POINT_PX / 2 - R_DOT0) * fp;
-      if (p) {
+      const ipC = groupIP.get(g) ?? 1, R_DOT = (R_DOT0 + (POINT_PX / 2 - R_DOT0) * fp) * (ipC < 1 ? INTRO_EASE(ipC) : 1);
+      if (p && ipC > 0) {
         const flying = groupInFlight.has(g);
         // in flight: its yellow highlight ring (when picked) breathes gently, a touch wider and brighter, then back
         const br = flying ? 0.5 + 0.5 * Math.sin((now / INFLIGHT_BREATH_MS + (p[0] * 0.013 % 1)) * Math.PI * 2) : 0;
@@ -2417,7 +2442,8 @@ function drawEvents(lw, pr) {
       const p0 = projection(to), p = p0 && offP('r|' + key, p0); // nudged aside if crowded
       const ia = receivedInProgress(key); // just landed: grows in rather than snapping on
       const fp = sel ? 0 : ptOf('r|' + key); // 0 = full icon … 1 = crowded point
-      const ks = (1 + (POINT_PX / SQ - 1) * fp) * (ia < 1 ? RECEIVED_IN_EASE(ia) : 1); // shrinks to a point when crowded
+      const ipS = ipOf(key); if (ipS <= 0) continue; // first load: not popped up yet
+      const ks = (1 + (POINT_PX / SQ - 1) * fp) * (ia < 1 ? RECEIVED_IN_EASE(ia) : 1) * (ipS < 1 ? INTRO_EASE(ipS) : 1); // shrinks to a point when crowded
       if (p && ia < 1) { // a faint ripple spreading off the spot as it lands
         const rr = pr(SQ * sc('r|' + key) * (0.8 + 1.8 * d3.easeCubicOut(ia)));
         ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, Math.PI * 2);
@@ -5878,7 +5904,7 @@ function positionCard() {
   // card opens and then kept, so nothing jumps around while panning. The TEXT block is what sits level with the dot.
   if (!cardAnchor.side) {
     const forced = nextCardPlacement; nextCardPlacement = null; // a bar pick: the usual rule, applied at the light's destination (see openCardFramed)
-    cardAnchor.side = forced ? forced.side : (ax + GAP + w <= pr_.width - M || ax - GAP - w < M) ? 'right' : 'left';
+    cardAnchor.side = forced ? forced.side : (ax + GAP + w <= pr_.width - M || ax - GAP - w < M) ? 'right' : 'left'; cardAnchor.forced = !!forced;
     cardAnchor.imgAbove = forced ? forced.imgAbove : ay > pr_.height / 2;
     cardEl.style.flexDirection = cardAnchor.imgAbove ? 'column' : 'column-reverse';
     document.getElementById('ecMedia').style.flexDirection = cardAnchor.imgAbove ? 'column' : 'column-reverse'; // thumbnails sit between photo and text
@@ -5891,12 +5917,25 @@ function positionCard() {
     cardEl.style.alignItems = document.getElementById('ecBody').style.alignItems = document.getElementById('ecMedia').style.alignItems = cardAnchor.imgAbove ? 'flex-end' : 'flex-start';
     document.getElementById('ecThumbs').style.justifyContent = cardAnchor.imgAbove ? 'flex-end' : 'flex-start';
   }
-  // the box belonging to the tapped dot (sent circle → sent box, received square → received box) sits level with
-  // it and anchors the whole bundle; a tap on a route line just centres the text block on the tap
+  // the box belonging to the tapped dot (sent circle → sent box, received square → received box) anchors the whole
+  // bundle: ITS header dot sits exactly level with the light, and ITS near edge sits just clear of the light
+  // (the rest of the card hangs above / below, so nothing covers the light). A tap on a route line just centres
+  // the text block on the tap, as before.
   const bodyEl = document.getElementById('ecBody'), tg = cardAnchor.part === 'sent' ? document.getElementById('ecSentGroup') : cardAnchor.part === 'received' ? recvGroup : bodyEl;
-  const textMid = tg.offsetTop + tg.offsetHeight / 2;
-  const left = cardAnchor.side === 'right' ? ax + GAP : ax - GAP - w;
-  const top = ay - textMid; // no vertical clamping: like the sides, the card travels with its dot and slides off the top / bottom edge
+  const cRect = cardEl.getBoundingClientRect(), gRect = tg.getBoundingClientRect();
+  const markEl = cardAnchor.part === 'sent' ? tg.querySelector('.ecMark') : cardAnchor.part === 'received' ? document.getElementById('ecToMark') : null;
+  const mRect = markEl && markEl.offsetParent ? markEl.getBoundingClientRect() : null;
+  const yIn = mRect && mRect.height ? mRect.top + mRect.height / 2 - cRect.top : gRect.top + gRect.height / 2 - cRect.top; // the dot's middle, within the card
+  const boxL = gRect.left - cRect.left, boxR = gRect.right - cRect.left;
+  const NEAR = cardAnchor.part === 'route' ? GAP : (docked ? 8 : 13); // clear of the light and its highlight ring, no more
+  const leftFor = (side) => side === 'right' ? ax + NEAR - boxL : ax - NEAR - boxR;
+  if (!cardAnchor.sideFit && !cardAnchor.forced) { // once: keep the side that leaves the whole card on screen
+    cardAnchor.sideFit = true;
+    const fits = (sd) => { const l = leftFor(sd); return l >= M && l + w <= pr_.width - M; };
+    if (!fits(cardAnchor.side) && fits(cardAnchor.side === 'right' ? 'left' : 'right')) cardAnchor.side = cardAnchor.side === 'right' ? 'left' : 'right';
+  }
+  const left = leftFor(cardAnchor.side);
+  const top = ay - yIn; // no vertical clamping: like the sides, the card travels with its dot and slides off the top / bottom edge
   const k = Math.round(left) + ',' + Math.round(top);
   if (k !== lastCardPos) { lastCardPos = k; cardEl.style.left = Math.round(left) + 'px'; cardEl.style.top = Math.round(top) + 'px'; }
 }
@@ -7164,6 +7203,7 @@ function isIdle(now) {
     && !projAnim && !gammaAnim
     && !(moonIntroT0 && (moonIntroActive() || glowIntroActive())) // keep drawing smoothly while the moon and sun settle in
     && Math.abs(spinVelocity) <= 0.01
+    && now >= introUntil // the first-load pop-ups run smoothly
     && now - lastActivity > IDLE_AFTER_MS;
 }
 

@@ -2834,7 +2834,8 @@ function wikimapUrl(lon, lat) {
   return `https://wikimap.wiki/?${params.toString()}`;
 }
 
-function undockWithFade(lon, lat) {
+function undockWithFade(lon, lat, after) { // (after: run once the map is open and the fade has cleared)
+  if (after) setTimeout(after, 260 + 300 + 40);
   document.getElementById('transitionCoords').textContent = formatLatLon(lon, lat);
   playFadeTransition(() => {
     docked = false;
@@ -6456,6 +6457,16 @@ document.getElementById('tickerList').addEventListener('click', (e) => {
   const row = e.target.closest('.tickerRow');
   if (!row) return;
   e.stopPropagation();
+  // its text is showing and that's what was tapped: go to where it was sent from, on the open map, with its card
+  if (row.classList.contains('open') && e.target.closest('.txt')) {
+    const ev = events.find(x => evKey(x) === row.dataset.key);
+    if (ev) {
+      const ll = lightLonLat(ev, 'sent'); clearTickerSelection();
+      if (docked && ll) undockWithFade(ll[0], ll[1], () => { openCardFramedAt(ev, 'sent'); wake(); });
+      else { openCardFramedAt(ev, 'sent'); wake(); }
+      return;
+    }
+  }
   const opening = !row.classList.contains('open');
   for (const r of row.parentElement.children) r.classList.remove('open');
   if (opening) row.classList.add('open');

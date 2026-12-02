@@ -1,0 +1,28 @@
+name: Deploy worker
+
+# Any change to the worker's code or settings goes live on Cloudflare by itself.
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN   — a token from the "Edit Cloudflare Workers" template
+#   CLOUDFLARE_ACCOUNT_ID  — from the Workers & Pages overview page
+on:
+  push:
+    branches: [main]
+    paths:
+      - "candlelight-worker/**"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: candlelight-worker
+          command: deploy

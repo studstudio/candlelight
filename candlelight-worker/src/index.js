@@ -1,3 +1,4 @@
+// candlelight worker: deployed to Cloudflare automatically from GitHub on every change here (.github/workflows/deploy-worker.yml)
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',

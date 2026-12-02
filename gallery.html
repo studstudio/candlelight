@@ -181,6 +181,7 @@ async function makeCycleGif(sources, opts) {
     'body.pvPretty .pvEdit input[type=range]{background:linear-gradient(to right,#c3b4ff var(--p,0%),rgba(190,175,255,.2) var(--p,0%)) center/100% 2px no-repeat}body.pvPretty .pvV,body.pvPretty .pvChip,body.pvPretty .pvSym,body.pvPretty .pvFoot a{color:#ddd4ff!important}' +
     'body.pvPretty .pvStage{box-shadow:0 0 0 1px rgba(140,200,255,.35)}body.pvPretty .pvStage canvas,body.pvPretty .pvStage img,body.pvPretty .pvLiveCv{image-rendering:auto!important}body.pvPretty #pvStrip canvas.on{outline-color:rgba(156,207,255,.45)}' +
     '.pvStage video.pvPrettyVid{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;background:#000}' +
+    '.pvLineage{margin-top:-4px!important;font-size:11px;color:rgba(240,230,210,.5)}.pvLineage a{color:inherit;text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}' +
     '.pvVerdictRow{margin-top:10px!important;display:flex;gap:16px;justify-content:center;align-items:baseline}.pvVerdictRow a{color:rgba(240,230,210,.5);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.25);font-size:11px}.pvVerdictRow a.on{color:#f0e6d2}.pvVerdictRow.sent a:not(.on){opacity:.3}#pvVerdictNote{font-size:10px;color:rgba(240,230,210,.5)}' +
     '.pvFoot2{margin-top:6px}#pvSend{-webkit-touch-callout:default}.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
   const blackBar = () => { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#000000')); }; // the address bar: black here, not the gallery's beige
@@ -200,6 +201,15 @@ async function makeCycleGif(sources, opts) {
       cap.append(a);
     } else cap.textContent = title;
     v.append(im, cap);
+    // REMIX LINEAGE here too: underlined (opens that light's photo tab) only while the light is still on the gallery's map
+    { const chain = pvChain(); if (chain.length) {
+        const ln = document.createElement('p'); ln.className = 'pvLineage'; ln.append('remix of ');
+        let alive = () => false; try { if (window.opener && window.opener.__lightAlive) alive = (id) => window.opener.__lightAlive(id); } catch (e) {}
+        chain.slice(0, 3).forEach((c, i) => { if (i) ln.append(' ← '); const sp = document.createElement(alive(c.id) ? 'a' : 'span'); sp.textContent = c.place || 'a light';
+          if (sp.tagName === 'A') { sp.href = '#'; sp.addEventListener('click', (e) => { e.preventDefault(); let ok = false; try { ok = window.opener.__openLightPhotoTab(c.id); } catch (er) {} if (!ok) { const t = document.createElement('span'); t.textContent = sp.textContent; sp.replaceWith(t); } }); }
+          ln.append(sp); });
+        v.append(ln);
+    } }
     // the editor settings: read-only to start; if the original picture came along (live samples), they turn
     // into real controls (see PHOTO EDIT below) and the photo can be re-made right here
     let look = null; try { look = JSON.parse(q.get('look') || 'null'); } catch (e) {}
@@ -305,8 +315,14 @@ async function pvVerdictBody(verdict, q, im, cyc, srcUrl) {
     video: cyc && cyc.video ? { span: cyc.video.span || '', seconds: +cyc.video.seconds || null, duration: +cyc.video.duration || null, start: +cyc.video.start || 0 } : null,
     stats };
 }
-// REMIX LINEAGE: "try" / "send" carry which light this was (and where it was sent from), so what's sent next is its remix
-function pvParentQ() { const q = new URLSearchParams(location.hash.slice(1)), id = q.get('light'), place = q.get('place'); return id ? '&parent=' + encodeURIComponent(id) + (place ? '&parentPlace=' + encodeURIComponent(place) : '') : ''; }
+// REMIX LINEAGE: "try" / "send" carry which light this was (and where it was sent from) plus its own chain, so
+// what's sent next is its remix and knows the whole line (up to 5), even after older lights are gone
+function pvChain() { try { const c = JSON.parse(new URLSearchParams(location.hash.slice(1)).get('chain') || '[]'); return Array.isArray(c) ? c.filter(x => x && x.id).slice(0, 5) : []; } catch (e) { return []; } }
+function pvParentQ() {
+  const q = new URLSearchParams(location.hash.slice(1)), id = q.get('light'), place = q.get('place'); if (!id) return '';
+  const lineage = [{ id, place: place || '' }, ...pvChain()].slice(0, 5);
+  return '&parent=' + encodeURIComponent(id) + (place ? '&parentPlace=' + encodeURIComponent(place) : '') + '&lineage=' + encodeURIComponent(JSON.stringify(lineage));
+}
 function pvEsc(t) { return String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
 function pvSymbol(level, filter) {
   const lv = Math.max(0, Math.min(3, +level || 0));
@@ -1087,7 +1103,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   /* REMIX LINEAGE: "remix of Lisbon ← Oslo" under the credit; a tap goes to the light it came from (when it's on the map) */
   #ecRemix { max-width: var(--card-w, 128px); font-size: 7px; line-height: 1.3; color: var(--cream-dim); text-align: right; background: var(--panel); border-radius: 2px; padding: 1px 4px; box-sizing: border-box; overflow-wrap: anywhere; }
   #ecRemix:empty { display: none; }
-  #ecRemix.link { text-decoration: underline; text-underline-offset: 2px; }
+  #ecRemix span.on { text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   #ecLook { order: 2; width: var(--card-w, 128px); display: flex; flex-direction: column; align-items: flex-end; gap: 0; letter-spacing: 0.02em; position: relative; margin-top: -3px; } /* cancels #ecMedia's gap: tab / panel sit flush against the photo */
   #ecLook:empty { display: none; }
   #ecLookBtn { width: 26px; height: 13px; padding: 0; margin-top: 0; border: 0; border-radius: 0 0 3px 3px; background: var(--panel); color: var(--cream-dim);
@@ -6053,10 +6069,15 @@ function renderCard() {
   if (src && /^https:\/\//.test(src)) credEl.dataset.href = src; else delete credEl.dataset.href;
   credEl.classList.toggle('link', !!(url && credEl.textContent)); // any credit taps through to the photo tab
   { // REMIX LINEAGE: the chain of lights this one was made from, as far as it can be followed (up to 3 back)
+    // each place is underlined (and taps to its light) only while that light is still on the map; a light that's
+    // gone still shows, just not underlined
     const rx = document.getElementById('ecRemix'), chain = remixChain(ev);
-    rx.textContent = chain.length ? 'remix of ' + chain.map(c => c.place || 'a light').join(' ← ') : '';
-    rx.classList.toggle('link', !!(chain[0] && chain[0].ev));
-    rx.dataset.key = chain[0] && chain[0].ev ? evKey(chain[0].ev) : '';
+    rx.innerHTML = '';
+    if (chain.length) {
+      rx.append(LINEAGE_WORD + ' ');
+      chain.forEach((c, i) => { if (i) rx.append(' ← '); const sp = document.createElement('span'); sp.textContent = c.place || 'a light'; if (c.ev) { sp.className = 'on'; sp.dataset.key = evKey(c.ev); } rx.append(sp); });
+    }
+    rx.classList.toggle('link', chain.some(c => c.ev));
   }
   renderLook(url ? evLook(ev) : null, url && ev.frames && ev.frames.length > 1 && mockKind !== 'still' ? { anim: ev.anim || {}, boom: !!ev.boomerang, src: ev.srcs || null, n: ev.frames.length } : null);
   document.getElementById('ecFrom').textContent = placeName(ev.sentGeo);
@@ -6252,23 +6273,27 @@ imgWrap.addEventListener('click', (e) => {
 // REMIX LINEAGE: a light sent from another light's photo tab ("try" / "send") carries parent (that light's id)
 // and parentPlace (where it was sent from). remixChain follows parents through the lights on the map.
 const lightIdOf = (e) => String(e.itemId || e.id || evKey(e));
-function remixChain(ev) {
-  const out = []; let cur = ev;
-  for (let k = 0; k < 3 && cur && cur.parent; k++) {
-    const p = events.find(e => lightIdOf(e) === String(cur.parent));
-    out.push({ place: p ? placeName(p.sentGeo) : (cur.parentPlace || ''), ev: p || null });
-    cur = p;
+const LINEAGE_WORD = 'remix of'; // (the word on cards and photo tabs)
+function remixChain(ev) { // [{ id, place, ev (the light, if it's still on the map) }], nearest first, up to 3
+  const find = (id) => events.find(e => lightIdOf(e) === String(id)) || null;
+  let list = Array.isArray(ev.lineage) && ev.lineage.length ? ev.lineage.map(x => ({ id: x.id, place: x.place })) : ev.parent ? [{ id: ev.parent, place: ev.parentPlace || '' }] : [];
+  const out = list.slice(0, 3).map(x => { const p = find(x.id); return { id: x.id, place: p ? placeName(p.sentGeo) : (x.place || ''), ev: p }; });
+  for (let cur = out.length ? out[out.length - 1].ev : null; out.length < 3 && cur && cur.parent;) { // (older lights may know more of the chain)
+    const p = find(cur.parent); out.push({ id: cur.parent, place: p ? placeName(p.sentGeo) : (cur.parentPlace || ''), ev: p }); cur = p;
   }
   return out;
 }
+// for photo tabs (opened from here): is a light still on the map, and open its photo tab
+window.__lightAlive = (id) => !!events.find(e => lightIdOf(e) === String(id));
+window.__openLightPhotoTab = (id) => { const e = events.find(x => lightIdOf(x) === String(id)); if (e) openPhotoTab(e); return !!e; };
 document.getElementById('ecRemix').addEventListener('click', (e) => {
-  e.stopPropagation(); const k = e.currentTarget.dataset.key; if (!k) return;
+  e.stopPropagation(); const sp = e.target.closest && e.target.closest('span.on'), k = sp && sp.dataset.key; if (!k) return;
   const p = events.find(x => evKey(x) === k); if (p) { openCardFramedAt(p, 'sent'); wake(); }
 });
-function openPhotoTab() {
-  if (!imgWrap.classList.contains('has-photo')) return;
-  const url = imgEl.dataset.src || imgEl.src; if (!url) return;
-  const ev = events.find(x => evKey(x) === selectedKey);
+function openPhotoTab(forEv) { // (forEv: a light other than the card's — from another photo tab's lineage)
+  if (!forEv && !imgWrap.classList.contains('has-photo')) return;
+  const ev = forEv || events.find(x => evKey(x) === selectedKey);
+  const url = forEv ? (forEv.imageUrl || (forEv.frames && forEv.frames[0])) : (imgEl.dataset.src || imgEl.src); if (!url) return;
   const look = ev ? evLook(ev) : null;
   const cyc = ev && ev.frames && ev.frames.length > 1 && mockKind !== 'still' ? { frames: ev.frames, boom: !!ev.boomerang, ms: ev.frameMs || 500, anim: ev.anim || {}, src: ev.srcs || null, video: ev.video || null, clip: ev.clipUrl || null,
     showClip: !!(ev.clipUrl && ev.video && (['moment', 'stretch'].includes(ev.video.span) || /^gif/.test(ev.video.span))) } : null; // a cycle opens as a cycle
@@ -6279,7 +6304,8 @@ function openPhotoTab() {
     (ev && ev.source ? '&source=' + encodeURIComponent(ev.source) : '') +
     (ev ? '&kind=' + MOCK_KIND_NAMES[ev.video ? (/^gif/.test(ev.video.span || '') ? 'gif' : 'video') : (cyc ? 'cycle' : 'still')][0] : '') + // (CURATION: what it is, where it came from)
     (ev && ev.origin ? '&origin=' + encodeURIComponent(JSON.stringify(ev.origin)) : '') +
-    (ev ? '&light=' + encodeURIComponent(String(ev.itemId || ev.id || evKey(ev))) + '&place=' + encodeURIComponent(placeName(ev.sentGeo) || '') : ''), '_blank'); // (REMIX LINEAGE: which light, from where) // source: its page on Commons (the credit links there) // src: the original picture, so the tab can re-edit it
+    (ev ? '&light=' + encodeURIComponent(String(ev.itemId || ev.id || evKey(ev))) + '&place=' + encodeURIComponent(placeName(ev.sentGeo) || '') : '') +
+    (ev && remixChain(ev).length ? '&chain=' + encodeURIComponent(JSON.stringify(remixChain(ev).map(c => ({ id: String(c.id), place: c.place })))) : ''), '_blank'); // (REMIX LINEAGE: which light, from where) // source: its page on Commons (the credit links there) // src: the original picture, so the tab can re-edit it
 }
 // a title for the photo's own tab, from what's known about it: "Toronto → Rome · Nov 30, 12:13 AM · photo: <credit>"
 function photoTitle(ev) {

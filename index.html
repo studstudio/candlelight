@@ -7053,7 +7053,7 @@ window.applySendPreset = (name) => {
 };
 
 // REMIX LINEAGE: opened from a light's photo tab ("try" / "send"): what's sent from here is that light's remix
-const remixParent = (() => { try { const id = tryParam('parent'); return id && /^[\w.:|-]{1,120}$/.test(id) ? { id, place: String(tryParam('parentPlace') || '').slice(0, 80) } : null; } catch (e) { return null; } })();
+const remixParent = (() => { try { const id = tryParam('parent'); return id && /^[\w.:|-]{1,120}$/.test(id) ? { id, place: String(tryParam('parentPlace') || '').slice(0, 80), lineage: String(tryParam('lineage') || '').slice(0, 1200) } : null; } catch (e) { return null; } })();
 sendBtn.onclick = async () => {
   if (sendBtn.disabled || sendBtn.classList.contains('qfull') ) return;
   const contacts = loadContacts();
@@ -7065,7 +7065,7 @@ sendBtn.onclick = async () => {
     const blob = await buildChunkedPNG();
     // Gallery toggle on: the worker keeps a public copy and links it to this delivery (one request does both)
     const q = new URLSearchParams({ sender: senderDeviceId() });
-    if (remixParent) { q.set('parent', remixParent.id); if (remixParent.place) q.set('parentPlace', remixParent.place); } // REMIX LINEAGE
+    if (remixParent) { q.set('parent', remixParent.id); if (remixParent.place) q.set('parentPlace', remixParent.place); if (remixParent.lineage) q.set('lineage', remixParent.lineage); } // REMIX LINEAGE
     if (shareToGallery) {
       q.set('share', GALLERY_UPLOAD_TAG);
       try { q.set('settings', JSON.stringify(window.currentEditorSettings())); } catch (e) { console.warn('editor settings not sent', e); }

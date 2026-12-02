@@ -953,6 +953,8 @@ export default {
       // that light was sent from (a short label), so the chain reads even after the parent has aged out.
       const parent = typeof url.searchParams.get('parent') === 'string' && /^[\w.:|-]{1,120}$/.test(url.searchParams.get('parent')) ? url.searchParams.get('parent') : null;
       if (parent) { extra.parent = parent; const pp = String(url.searchParams.get('parentPlace') || '').slice(0, 80); if (pp) extra.parentPlace = pp; }
+      // ?lineage= the whole line back (nearest first, up to 5 of {id, place}), so it reads even once older lights are gone
+      if (parent) { try { const L = JSON.parse(url.searchParams.get('lineage') || '[]'); if (Array.isArray(L)) { const clean = L.filter(x => x && typeof x.id === 'string' && /^[\w.:|-]{1,120}$/.test(x.id)).slice(0, 5).map(x => ({ id: x.id, place: String(x.place || '').slice(0, 80) })); if (clean.length) extra.lineage = clean; } } catch {} }
       let galleryShared = null;
       if (share && !GALLERY_RESERVED.includes(share)) {
         try {

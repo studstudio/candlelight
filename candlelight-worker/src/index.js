@@ -1,9 +1,28 @@
 // candlelight worker: deployed to Cloudflare automatically from GitHub on every change here (.github/workflows/deploy-worker.yml)
+import { handleCurate, curateCron } from './curate.js';
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Range, X-Admin-Key, X-Image-Meta',
 };
+
+// ============================================================
+// PROTECTION
+//   Admin key: the actions that wipe or rewrite shared things (clearing a gallery, the sample events, the
+//   place pool, a lamp's whole queue, the curation records) need X-Admin-Key = the ADMIN_KEY secret. Until
+//   that secret is set they stay open, as before, so nothing breaks before it's in place.
+//   Rate limits (per address, Cloudflare's rate limiting): sends and uploads 30 a minute, curation verdicts
+//   60 a minute — far above anyone testing by hand, low enough to stop a script flooding the queue or storage.
+//   The lamps' own calls (sync, ack, items) and the TEG monitor are never limited.
+// ============================================================
+const ADMIN_OK = (request, env) => !env.ADMIN_KEY || request.headers.get('X-Admin-Key') === env.ADMIN_KEY;
+async function overLimit(limiter, request) {
+  if (!limiter || typeof limiter.limit !== 'function') return false; // (no limiter bound: no limit)
+  try { const { success } = await limiter.limit({ key: request.headers.get('CF-Connecting-IP') || 'anon' }); return !success; } catch { return false; }
+}
+const tooMany = () => new Response(JSON.stringify({ error: 'too many requests — wait a minute' }), { status: 429, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json', 'Retry-After': '60' } });
+
 
 const MAX_QUEUE_DEPTH = 12;
 const MAX_TS = 99999999999999; // 14 nines — used to flip timestamp ordering for "most recent first" event listing
@@ -457,7 +476,9 @@ function stripForLamp(bytes) {
 export default {
   // daily cron (wrangler.jsonc "triggers"): push out old pictures and records
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(tidyStorage(env));
+    // every 20 minutes: top up one of the curation pools (curate.js); once a day: the tidy-up
+    if (controller.cron === '17 4 * * *') ctx.waitUntil(tidyStorage(env));
+    else ctx.waitUntil(curateCron(env, controller.scheduledTime).then(r => console.log('curate pool', JSON.stringify(r))).catch(e => console.log('curate pool failed', e)));
   },
 
   async fetch(request, env, ctx) {
@@ -467,6 +488,14 @@ export default {
 
     const url = new URL(request.url);
     const parts = url.pathname.split('/').filter(Boolean);
+    const isAdmin = ADMIN_OK(request, env);
+    const adminNeeded = () => new Response(JSON.stringify({ error: 'admin key required (X-Admin-Key)' }), { status: 401, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } });
+
+    // ---- curate/…: candidate pools, media pass-through, verdicts and the footprint (curate.js) ----
+    if (parts[0] === 'curate') {
+      if (request.method === 'POST' && parts[1] === 'verdict' && await overLimit(env.WRITE_LIMITER, request)) return tooMany();
+      return handleCurate(request, env, url, parts, { json, CORS_HEADERS, isAdmin });
+    }
 
     // ---- teg/{lampId}: live relay for teg_monitor.html. The page on the laptop
     // the lamp is plugged into posts its new readings about once a second; a
@@ -652,6 +681,7 @@ export default {
     // ---- gallery/events?seeded=1 DELETE: removes every event /gallery/seed
     // wrote (they carry seeded: true), leaving real deliveries alone ----
     if (parts[0] === 'gallery' && parts[1] === 'events' && request.method === 'DELETE') {
+      if (!isAdmin) return adminNeeded();
       if (url.searchParams.get('seeded') !== '1') return json({ error: 'only ?seeded=1 is supported' }, 400);
       const seeded = (await listAllEvents(env)).filter(e => e.record && e.record.seeded);
       for (let i = 0; i < seeded.length; i += 50) {
@@ -669,6 +699,7 @@ export default {
         });
       }
       if (request.method === 'PUT') {
+        if (!isAdmin) return adminNeeded();
         const pool = await request.json().catch(() => null);
         if (!Array.isArray(pool) || pool.length > 20000) return json({ error: 'expected a JSON array (max 20000 places)' }, 400);
         const clean = pool
@@ -716,6 +747,7 @@ export default {
     // seeded lights spread over time) and inFlight: true (sent, not yet landed).
     // Seeded records carry seeded: true; DELETE /gallery/events?seeded=1 clears them.
     if (parts[0] === 'gallery' && parts[1] === 'seed' && request.method === 'POST') {
+      if (!isAdmin) return adminNeeded();
       const raw = await request.json().catch(() => ({}));
       if (Array.isArray(raw.events)) {
         if (raw.events.length > 200) return json({ error: 'at most 200 events per call' }, 400);
@@ -751,6 +783,7 @@ export default {
       const action = parts[2];
 
       if (action === 'upload' && request.method === 'POST') {
+        if (await overLimit(env.UPLOAD_LIMITER, request)) return tooMany();
         const contentType = request.headers.get('Content-Type') || 'image/png';
         const ext = extFromContentType(contentType);
         const bytes = await request.arrayBuffer();
@@ -788,6 +821,7 @@ export default {
       }
 
       if (action === 'images' && parts.length === 3 && request.method === 'DELETE') {
+        if (!isAdmin) return adminNeeded();
         const items = await getGalleryImageItems(env, galleryId);
         await Promise.all(items.map(obj => env.LAMP_IMAGES.delete(obj.key)));
         return json({ ok: true, deleted: items.length });
@@ -816,6 +850,7 @@ export default {
         }
 
         if (request.method === 'DELETE') {
+          if (!isAdmin) return adminNeeded();
           await env.LAMP_IMAGES.delete(key);
           return json({ ok: true });
         }
@@ -886,6 +921,7 @@ export default {
     // ---- upload: enqueue a new item (still image or animation bundle — both
     // are just one PNG blob at this layer) ----
     if (action === 'upload' && request.method === 'POST') {
+      if (await overLimit(env.UPLOAD_LIMITER, request)) return tooMany();
       const items = await getQueueItems(env, lampId);
       if (items.length >= MAX_QUEUE_DEPTH) {
         return json({ error: 'queue_full', queueDepth: items.length }, 409);
@@ -912,6 +948,11 @@ export default {
       const share = safeId(url.searchParams.get('share'), 40);
       const senderId = safeId(url.searchParams.get('sender'));
       const extra = senderId ? { senderId } : {};
+      // ?parent= (REMIX LINEAGE): the light this one was made from — "try" / "send" from a light's photo tab
+      // carries it — so the Gallery can show "remix of …" and follow the chain back. ?parentPlace= is where
+      // that light was sent from (a short label), so the chain reads even after the parent has aged out.
+      const parent = typeof url.searchParams.get('parent') === 'string' && /^[\w.:|-]{1,120}$/.test(url.searchParams.get('parent')) ? url.searchParams.get('parent') : null;
+      if (parent) { extra.parent = parent; const pp = String(url.searchParams.get('parentPlace') || '').slice(0, 80); if (pp) extra.parentPlace = pp; }
       let galleryShared = null;
       if (share && !GALLERY_RESERVED.includes(share)) {
         try {
@@ -1144,6 +1185,7 @@ export default {
     }
 
     if (action === 'queue' && request.method === 'DELETE') {
+      if (!isAdmin) return adminNeeded();
       const items = await getQueueItems(env, lampId);
       await Promise.all(items.map(obj => env.LAMP_IMAGES.delete(obj.key)));
       return json({ ok: true, deleted: items.length, queueDepth: 0 });

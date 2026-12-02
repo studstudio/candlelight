@@ -31,6 +31,8 @@ const CACHE = path.join(DATA, 'cache');          // downloaded originals (gitign
 const OUTDIR = path.join(DATA, 'curated');       // finished lamp PNGs (gitignored)
 const MANIFEST = path.join(DATA, 'curated.json');
 const WORKER = process.env.WORKER_BASE_URL || 'https://candlelight.daniloinfinite.workers.dev';
+// admin actions (clearing, seeding, the place pool) need the worker's ADMIN_KEY once it's set: ADMIN_KEY=… node …
+const ADMIN_HEADERS = process.env.ADMIN_KEY ? { 'X-Admin-Key': process.env.ADMIN_KEY } : {};
 const GALLERY = 'curated';
 const UA = 'candlelight-gallery-curator/0.1 (dev tool; https://github.com)';
 
@@ -145,7 +147,7 @@ const manifest = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 
 if (flag('reupload')) {
   const missing = manifest.filter(m => !fs.existsSync(path.join(HERE, m.file)));
   if (!manifest.length || missing.length) { console.log(`${missing.length} of ${manifest.length} files missing: nothing changed`, missing.map(m => m.file)); process.exit(1); }
-  console.log('cleared curated gallery:', await (await fetch(`${WORKER}/gallery/${GALLERY}/images`, { method: 'DELETE' })).text());
+  console.log('cleared curated gallery:', await (await fetch(`${WORKER}/gallery/${GALLERY}/images`, { method: 'DELETE', headers: ADMIN_HEADERS })).text());
   const keep = [];
   for (const m of manifest) {
     const file = path.join(HERE, m.file);
@@ -177,7 +179,7 @@ if (flag('rerender')) {
   // never replace the worker's set unless every photo made it through (a half-done run keeps the old set)
   if (out.length !== manifest.length || !out.length) { console.log(`only ${out.length} of ${manifest.length} rendered: worker and curated.json left as they were`); process.exit(1); }
   if (!DRY) {
-    console.log('cleared curated gallery:', await (await fetch(`${WORKER}/gallery/${GALLERY}/images`, { method: 'DELETE' })).text());
+    console.log('cleared curated gallery:', await (await fetch(`${WORKER}/gallery/${GALLERY}/images`, { method: 'DELETE', headers: ADMIN_HEADERS })).text());
     for (const m of out) { const { source, category, file, itemId, png, ...meta } = m; m.itemId = await upload(png, meta); }
   }
   fs.writeFileSync(MANIFEST, JSON.stringify(out.map(({ png, ...m }) => m), null, 1));
@@ -185,7 +187,7 @@ if (flag('rerender')) {
   process.exit(0);
 }
 if (flag('clear') && !DRY) {
-  const res = await fetch(`${WORKER}/gallery/${GALLERY}/images`, { method: 'DELETE' });
+  const res = await fetch(`${WORKER}/gallery/${GALLERY}/images`, { method: 'DELETE', headers: ADMIN_HEADERS });
   console.log('cleared curated gallery:', await res.text());
   manifest.length = 0;
 }

@@ -1,0 +1,260 @@
+// ============================================================
+// CURATION — where the Gallery's sample lights get their pictures, and how it learns what's good.
+//
+//   POOLS: a cron job (wrangler.jsonc) keeps three candidate lists in R2 — photo, gif, video — found on
+//     Are.na (random channels, GIF / loop channels) and Wikimedia Commons (featured categories, motion
+//     searches). Only links and a little metadata are kept (no media), at most POOL_MAX per kind, newest
+//     first. Each cron run tops up one kind, so it stays well inside the per-run request limit.
+//   GET  /curate/pick?kind=photo|gif|video&n=6&skip=id,id   → n candidates, drawn from the pool weighted by
+//     the footprint (a channel / person / category that's been marked good comes up more, bad less).
+//   GET  /curate/media?u=<url>  → passes a picture / GIF / clip through (Are.na + Commons hosts only), with
+//     CORS and Range, for when the phone can't fetch it straight. Nothing is stored (the edge cache may keep
+//     a copy for a day).
+//   POST /curate/verdict  → one judgement: exceptional / underwhelming (from the photo tab), or right /
+//     wrong call (from the dull-rejects page), with what it was (source, channel, person), the look it was
+//     given (dither, tone, sliders, which moved), and a few numbers measured from the picture. Kept as a
+//     small record (curate/verdicts/…, ~1 KB), and folded into the footprint.
+//   GET  /curate/footprint → the running tally the Gallery uses to steer looks and sources.
+//   DELETE /curate/verdicts (admin) → wipes the records and the footprint (a fresh start).
+// ============================================================
+
+const POOL_MAX = 500;
+const POOL_KEY = (kind) => `curate/pool/${kind}.json`;
+const FOOTPRINT_KEY = 'curate/footprint.json';
+const KINDS = ['photo', 'gif', 'video'];
+const MEDIA_HOSTS = /(^|\.)(are\.na|cloudfront\.net|wikimedia\.org)$/i;
+const UA = { 'User-Agent': 'candlelight-gallery/1.0 (https://studstudio.github.io)' };
+
+const ARENA = 'https://api.are.na/v2/';
+const GIF_SEARCHES = ['gif', 'gifs', 'loops', 'animated', 'animation', 'motion', 'moving image', 'cinemagraph', 'pixel animation'];
+const COMMONS_PHOTO_CATS = [['Featured_pictures_of_landscapes', 4], ['Featured_pictures_of_architecture', 1.5], ['Featured_pictures_of_people', 1.2],
+  ['Featured_pictures_of_mammals', 1], ['Featured_pictures_of_birds', 1], ['Featured_pictures_of_plants', 1], ['Featured_pictures_of_objects', 0.8], ['Featured_pictures_of_astronomy', 0.5]];
+const COMMONS_VIDEO_CATS = [['Featured_videos', 3], ['Quality_videos', 2], ['Time-lapse_videos', 2], ['Slow_motion_videos', 1.5], ['Videos_of_animals', 1.5], ['Videos_of_birds', 1], ['Videos_of_water', 1]];
+const COMMONS_VIDEO_SEARCHES = ['timelapse', 'slow motion', 'waves ocean', 'city street night', 'clouds', 'train', 'fireworks'];
+const COMMONS_FREE = /^(public domain|pd\b|cc0|cc by(-sa)? ?\d|cc-by(-sa)?-\d)/i;
+const COMMONS_BLOCK = /x-?ray|radiograph|polydactyl|surgery|surgical|autopsy|corpse|cadaver|dead|wound|lesion|disease|tumou?r|skull|skeleton|execution|war\b|weapon|gun|rifle|nude|naked|slaughter|flood|disaster|stranded|carcass|injur|victim|refugee|funeral/i;
+
+const pickN = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
+const stripTags = (h) => String(h || '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, ' ').trim();
+const getJson = async (u) => { const r = await fetch(u, { headers: UA }); if (!r.ok) throw new Error(r.status + ' ' + u); return r.json(); };
+const commons = (params) => { const u = new URL('https://commons.wikimedia.org/w/api.php'); for (const [k, v] of Object.entries({ format: 'json', formatversion: '2', ...params })) u.searchParams.set(k, v); return getJson(u); };
+const randomSince = () => new Date(Date.UTC(2009, 0, 1) + Math.random() * (Date.now() - Date.UTC(2009, 0, 1) - 30 * 864e5)).toISOString().replace(/\.\d+Z$/, 'Z');
+
+async function readJson(env, key, fallback) { const o = await env.LAMP_IMAGES.get(key); if (!o) return fallback; try { return await o.json(); } catch { return fallback; } }
+const writeJson = (env, key, v) => env.LAMP_IMAGES.put(key, JSON.stringify(v), { httpMetadata: { contentType: 'application/json' } });
+
+// ---------- finding candidates ----------
+const arenaWho = (b) => String((b.user && (b.user.slug || b.user.username)) || b.connected_by_user_slug || '');
+const arenaIsGif = (b) => /gif/i.test((b.image && b.image.content_type) || '') || /\.gif(\?|$)/i.test((b.image && b.image.original && b.image.original.url) || '');
+function arenaItem(b, slug, kind) {
+  const im = b.image || {}, url = kind === 'gif' ? (im.original && im.original.url) : ((im.large && im.large.url) || (im.display && im.display.url) || (im.original && im.original.url));
+  if (!url) return null;
+  const who = (b.user && (b.user.full_name || b.user.username)) || b.connected_by_username || 'someone';
+  return { id: 'arena:' + b.id, kind, url, page: 'https://www.are.na/block/' + b.id, credit: (who + ' · Are.na').slice(0, 150), title: String(b.title || b.generated_title || (kind === 'gif' ? 'Are.na GIF' : 'Are.na image')).slice(0, 60),
+    host: 'arena', channel: slug, user: arenaWho(b), at: Date.now() };
+}
+async function arenaChannelItems(slug, kind, per = 12) {
+  const d = await getJson(ARENA + 'channels/' + encodeURIComponent(slug) + '/contents?per=100&page=1');
+  const blocks = (d.contents || []).filter(b => b && b.class === 'Image' && b.image && (kind === 'gif' ? arenaIsGif(b) : !arenaIsGif(b)));
+  return pickN(blocks, per).map(b => arenaItem(b, slug, kind)).filter(Boolean);
+}
+async function findArenaPhotos() {
+  const d = await getJson(ARENA + 'channels?per=50&page=' + (1 + Math.floor(Math.random() * 6)));
+  const slugs = (d.channels || []).filter(c => c && c.status !== 'private' && (c.length || 0) >= 20).map(c => c.slug);
+  const out = [];
+  for (const slug of pickN(slugs, 6)) { try { out.push(...await arenaChannelItems(slug, 'photo', 10)); } catch {} }
+  return out;
+}
+async function findArenaGifs() {
+  const slugs = new Set();
+  for (const q of pickN(GIF_SEARCHES, 2)) {
+    try { const d = await getJson(ARENA + 'search/channels?q=' + encodeURIComponent(q) + '&per=30'); for (const c of d.channels || []) if (c && c.status !== 'private' && (c.length || 0) >= 10) slugs.add(c.slug); } catch {}
+  }
+  const out = [];
+  for (const slug of pickN([...slugs], 8)) { try { out.push(...await arenaChannelItems(slug, 'gif', 12)); } catch {} }
+  return out;
+}
+async function categoryChunk(cat, filter) {
+  const ask = (extra) => commons({ action: 'query', list: 'categorymembers', cmtitle: 'Category:' + cat, cmtype: 'file', cmlimit: '100', ...extra });
+  const d = await ask({ cmsort: 'timestamp', cmdir: Math.random() < 0.5 ? 'newer' : 'older', cmstart: randomSince() });
+  return (d.query?.categorymembers || []).map(m => m.title).filter(filter);
+}
+async function findCommonsPhotos() {
+  const isPic = t => /\.(jpe?g|png)$/i.test(t) && !COMMONS_BLOCK.test(t);
+  const titles = [];
+  for (const [cat] of pickN(COMMONS_PHOTO_CATS, 4)) { try { for (const t of pickN(await categoryChunk(cat, isPic), 12)) titles.push([t, cat]); } catch {} }
+  const out = [];
+  for (let i = 0; i < titles.length; i += 25) {
+    const batch = titles.slice(i, i + 25);
+    try {
+      const d = await commons({ action: 'query', prop: 'imageinfo', titles: batch.map(b => b[0]).join('|'), iiprop: 'url|size|extmetadata', iiurlwidth: '800' });
+      for (const p of d.query?.pages || []) {
+        const ii = p.imageinfo && p.imageinfo[0]; if (!ii) continue;
+        const m = ii.extmetadata || {}, license = stripTags(m.LicenseShortName?.value), ratio = ii.width / ii.height;
+        if (!COMMONS_FREE.test(license) || ratio > 2.1 || ratio < 0.66) continue;
+        const name = stripTags(m.ObjectName?.value) || p.title.replace(/^File:|\.[a-z]+$/gi, '');
+        if (COMMONS_BLOCK.test(name)) continue;
+        const artist = (stripTags(m.Artist?.value) || 'unknown').slice(0, 80), cat = (batch.find(b => b[0] === p.title) || [])[1] || '';
+        out.push({ id: 'commons:' + p.title, kind: 'photo', url: ii.thumburl || ii.url, page: ii.descriptionurl, credit: `${artist} · ${license} · Wikimedia Commons`.slice(0, 150), title: name.slice(0, 60),
+          host: 'commons', channel: cat, user: artist.slice(0, 40), at: Date.now() });
+      }
+    } catch {}
+  }
+  return out;
+}
+async function findCommonsVideos() {
+  const isVid = t => /\.(webm|ogv|mpg|mpeg|mp4)$/i.test(t) && !COMMONS_BLOCK.test(t);
+  const titles = [];
+  for (const [cat] of pickN(COMMONS_VIDEO_CATS, 3)) { try { for (const t of pickN(await categoryChunk(cat, isVid), 10)) titles.push([t, cat]); } catch {} }
+  for (const q of pickN(COMMONS_VIDEO_SEARCHES, 2)) {
+    try { const d = await commons({ action: 'query', list: 'search', srnamespace: '6', srsearch: 'filetype:video ' + q, srlimit: '50', sroffset: String(Math.floor(Math.random() * 4) * 50) });
+      for (const t of pickN((d.query?.search || []).map(m => m.title).filter(isVid), 8)) titles.push([t, 'search:' + q]); } catch {}
+  }
+  const out = [];
+  for (let i = 0; i < titles.length; i += 20) {
+    const batch = titles.slice(i, i + 20);
+    try {
+      const d = await commons({ action: 'query', prop: 'videoinfo', titles: batch.map(b => b[0]).join('|'), viprop: 'url|size|extmetadata|derivatives' });
+      for (const p of d.query?.pages || []) {
+        const vi = p.videoinfo && p.videoinfo[0]; if (!vi) continue;
+        const m = vi.extmetadata || {}, license = stripTags(m.LicenseShortName?.value), dur = +vi.duration || 0;
+        if (!COMMONS_FREE.test(license) || (dur && (dur < 0.5 || dur > 180))) continue;
+        const name = stripTags(m.ObjectName?.value) || p.title.replace(/^File:|\.[a-z0-9]+$/gi, '');
+        if (COMMONS_BLOCK.test(name)) continue;
+        const ders = (vi.derivatives || []).filter(x => x.src && /webm|mp4|quicktime/i.test(x.type || x.src) && !/mjpeg|144p/i.test(x.src))
+          .map(x => ({ src: x.src, type: x.type || '', h: +x.height || 0, w: +x.width || 0 })).slice(0, 12);
+        if (!ders.length) continue;
+        const artist = (stripTags(m.Artist?.value) || 'unknown').slice(0, 80), cat = (batch.find(b => b[0] === p.title) || [])[1] || '';
+        out.push({ id: 'commons:' + p.title, kind: 'video', url: vi.url, derivatives: ders, duration: dur, page: vi.descriptionurl, credit: `${artist} · ${license} · Wikimedia Commons`.slice(0, 150), title: name.slice(0, 60),
+          host: 'commons', channel: cat, user: artist.slice(0, 40), at: Date.now() });
+      }
+    } catch {}
+  }
+  return out;
+}
+const FINDERS = { photo: async () => [...await findArenaPhotos().catch(() => []), ...await findCommonsPhotos().catch(() => [])], gif: findArenaGifs, video: findCommonsVideos };
+
+// tops up one kind's pool (the newest finds first; repeats dropped; the oldest fall off past POOL_MAX)
+export async function refreshPool(env, kind) {
+  const found = await FINDERS[kind]().catch(() => []);
+  const pool = await readJson(env, POOL_KEY(kind), []);
+  const have = new Set(pool.map(p => p.id)), fresh = found.filter(f => f && !have.has(f.id));
+  const next = [...fresh, ...pool].slice(0, POOL_MAX);
+  await writeJson(env, POOL_KEY(kind), next);
+  return { kind, found: found.length, added: fresh.length, size: next.length };
+}
+// the cron: each run tops up one kind, in turn
+export async function curateCron(env, when = Date.now()) {
+  const kind = KINDS[Math.floor(when / (20 * 60e3)) % KINDS.length];
+  return refreshPool(env, kind);
+}
+
+// ---------- the footprint ----------
+const blankFootprint = () => ({ v: 1, n: 0, updated: 0, hosts: {}, channels: {}, users: {}, kinds: {}, patterns: {}, tones: {}, sliders: {}, moving: {}, stats: {}, rejects: {} });
+const bump = (obj, key, g, b) => { if (!key) return; const k = String(key).slice(0, 80); const t = obj[k] || (obj[k] = { g: 0, b: 0 }); t.g = +(t.g + g).toFixed(2); t.b = +(t.b + b).toFixed(2); };
+// numbers measured from the picture, kept as coarse bins (0..9) of good / bad counts, so "what good ones look like" emerges
+const STAT_KEYS = ['ink', 'edges', 'change', 'srcBright', 'srcContrast', 'srcSat', 'srcEdges'];
+function fold(fp, rec) {
+  const good = rec.verdict === 'exceptional' ? 1 : rec.verdict === 'reject-wrong' ? 0.5 : 0;
+  const bad = rec.verdict === 'underwhelming' ? 1 : rec.verdict === 'reject-valid' ? 0.5 : 0;
+  fp.n++; fp.updated = Date.now();
+  const it = rec.item || {}, look = rec.look || {};
+  bump(fp.hosts, it.host, good, bad); bump(fp.channels, it.channel, good, bad); bump(fp.users, it.user, good, bad); bump(fp.kinds, rec.kind, good, bad);
+  bump(fp.patterns, look.pattern, good, bad);
+  if (Number.isFinite(look.tone)) bump(fp.tones, String(Math.min(9, Math.floor(look.tone / 4))), good, bad);
+  for (const [id, v] of Object.entries(look.sliders || {})) if (+v > 0) bump(fp.sliders, id, good, bad);
+  for (const id of look.moving || []) bump(fp.moving, id, good, bad);
+  for (const k of STAT_KEYS) { const v = rec.stats && rec.stats[k]; if (Number.isFinite(v)) { const bins = fp.stats[k] || (fp.stats[k] = Array.from({ length: 10 }, () => ({ g: 0, b: 0 }))); const t = bins[Math.max(0, Math.min(9, Math.floor(v * 10)))]; t.g += good; t.b += bad; } }
+  if (rec.why && (rec.verdict === 'reject-valid' || rec.verdict === 'reject-wrong')) { const t = fp.rejects[rec.why.slice(0, 60)] || (fp.rejects[rec.why.slice(0, 60)] = { valid: 0, wrong: 0 }); t[rec.verdict === 'reject-valid' ? 'valid' : 'wrong']++; }
+  return fp;
+}
+// how much to favour something given its good / bad tally: ¼× … 4×, 1× when unknown or even
+const favour = (t) => t ? Math.pow(2, (((t.g + 1) / (t.g + t.b + 2)) - 0.5) * 4) : 1;
+
+function cleanVerdict(body) {
+  const V = ['exceptional', 'underwhelming', 'reject-valid', 'reject-wrong'];
+  if (!body || !V.includes(body.verdict)) return null;
+  const s = (v, n = 80) => typeof v === 'string' ? v.slice(0, n) : '';
+  const it = body.item || {}, look = body.look || {}, stats = {};
+  for (const k of STAT_KEYS) { const v = body.stats && +body.stats[k]; if (Number.isFinite(v)) stats[k] = Math.max(0, Math.min(1, +v.toFixed(3))); }
+  const sliders = {}; for (const [k, v] of Object.entries(look.sliders || {}).slice(0, 40)) if (/^[\w-]{1,40}$/.test(k) && Number.isFinite(+v)) sliders[k] = Math.round(+v);
+  return {
+    at: Date.now(), verdict: body.verdict, kind: s(body.kind, 12), why: s(body.why, 120),
+    item: { id: s(it.id, 200), host: s(it.host, 20), channel: s(it.channel), user: s(it.user), page: /^https:\/\//.test(it.page || '') ? s(it.page, 300) : '' },
+    look: { pattern: s(look.pattern, 30), tone: Number.isFinite(+look.tone) ? +look.tone : null, invert: !!look.invert, sliders, moving: (Array.isArray(look.moving) ? look.moving : []).filter(x => /^[\w-]{1,40}$/.test(x)).slice(0, 40), boom: !!look.boom },
+    stats, light: s(body.light, 120),
+  };
+}
+
+// ---------- the routes ----------
+export async function handleCurate(request, env, url, parts, { json, CORS_HEADERS, isAdmin }) {
+  const action = parts[1];
+
+  if (action === 'pick' && request.method === 'GET') {
+    const kind = KINDS.includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : 'photo';
+    const n = Math.max(1, Math.min(12, +url.searchParams.get('n') || 6));
+    const skip = new Set(String(url.searchParams.get('skip') || '').split(',').filter(Boolean).slice(0, 400));
+    let pool = await readJson(env, POOL_KEY(kind), []);
+    if (pool.length < 10) { await refreshPool(env, kind); pool = await readJson(env, POOL_KEY(kind), []); } // (first use: fill it now)
+    const fp = await readJson(env, FOOTPRINT_KEY, blankFootprint());
+    const cand = pool.filter(p => !skip.has(p.id));
+    // weighted draw without replacement: the footprint's favour for the item's channel, person and host
+    const w = cand.map(p => favour(fp.channels[p.channel]) * Math.sqrt(favour(fp.users[p.user])) * Math.sqrt(favour(fp.hosts[p.host])));
+    const out = [];
+    for (let k = 0; k < n && cand.length; k++) {
+      let r = Math.random() * w.reduce((a, b) => a + b, 0), i = 0;
+      while (i < cand.length - 1 && (r -= w[i]) > 0) i++;
+      out.push(cand[i]); cand.splice(i, 1); w.splice(i, 1);
+    }
+    return new Response(JSON.stringify({ kind, items: out, pool: pool.length }), { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  }
+
+  if (action === 'media' && (request.method === 'GET' || request.method === 'HEAD')) {
+    let u; try { u = new URL(url.searchParams.get('u') || ''); } catch { return json({ error: 'bad url' }, 400); }
+    if (u.protocol !== 'https:' || !MEDIA_HOSTS.test(u.hostname)) return json({ error: 'host not allowed' }, 403);
+    const h = { ...UA }; const range = request.headers.get('Range'); if (range) h.Range = range;
+    const r = await fetch(u.toString(), { headers: h, cf: { cacheTtl: 86400, cacheEverything: true } });
+    const out = new Headers(CORS_HEADERS);
+    for (const k of ['Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges', 'ETag', 'Last-Modified']) { const v = r.headers.get(k); if (v) out.set(k, v); }
+    out.set('Cache-Control', 'public, max-age=86400');
+    out.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
+    return new Response(request.method === 'HEAD' ? null : r.body, { status: r.status, headers: out });
+  }
+
+  if (action === 'verdict' && request.method === 'POST') {
+    const rec = cleanVerdict(await request.json().catch(() => null));
+    if (!rec) return json({ error: 'expected {verdict: exceptional|underwhelming|reject-valid|reject-wrong, kind, item, look, stats}' }, 400);
+    const key = `curate/verdicts/${rec.at}-${crypto.randomUUID().slice(0, 8)}.json`;
+    const fp = fold(await readJson(env, FOOTPRINT_KEY, blankFootprint()), rec);
+    await Promise.all([writeJson(env, key, rec), writeJson(env, FOOTPRINT_KEY, fp)]);
+    return json({ ok: true, n: fp.n });
+  }
+
+  if (action === 'footprint' && request.method === 'GET') {
+    const fp = await readJson(env, FOOTPRINT_KEY, blankFootprint());
+    return new Response(JSON.stringify(fp), { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' } });
+  }
+
+  if (action === 'verdicts' && request.method === 'GET') { // the raw records, newest first (for looking at / tuning)
+    const limit = Math.min(500, +url.searchParams.get('limit') || 100), list = await env.LAMP_IMAGES.list({ prefix: 'curate/verdicts/', limit: 1000 });
+    const keys = list.objects.map(o => o.key).sort().reverse().slice(0, limit);
+    const recs = await Promise.all(keys.map(k => readJson(env, k, null)));
+    return json({ verdicts: recs.filter(Boolean) });
+  }
+
+  if (action === 'verdicts' && request.method === 'DELETE') {
+    if (!isAdmin) return json({ error: 'admin key required' }, 401);
+    let n = 0, cursor;
+    do { const page = await env.LAMP_IMAGES.list({ prefix: 'curate/verdicts/', cursor }); await Promise.all(page.objects.map(o => env.LAMP_IMAGES.delete(o.key))); n += page.objects.length; cursor = page.truncated ? page.cursor : null; } while (cursor);
+    await env.LAMP_IMAGES.delete(FOOTPRINT_KEY);
+    return json({ ok: true, deleted: n });
+  }
+
+  if (action === 'refresh' && request.method === 'POST') { // top a pool up now (admin)
+    if (!isAdmin) return json({ error: 'admin key required' }, 401);
+    const kind = KINDS.includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : 'photo';
+    return json(await refreshPool(env, kind));
+  }
+
+  return json({ error: 'not found' }, 404);
+}

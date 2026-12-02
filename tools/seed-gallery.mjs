@@ -15,6 +15,8 @@
 // Needs the geo pool (build-geo-pool.mjs --upload) and curated photos
 // (curate-images.mjs) on the worker already: it reads both from /gallery/mock-kit.
 const WORKER = process.env.WORKER_BASE_URL || 'https://candlelight.daniloinfinite.workers.dev';
+// admin actions (clearing, seeding, the place pool) need the worker's ADMIN_KEY once it's set: ADMIN_KEY=… node …
+const ADMIN_HEADERS = process.env.ADMIN_KEY ? { 'X-Admin-Key': process.env.ADMIN_KEY } : {};
 const args = process.argv.slice(2);
 const flag = (n) => args.includes('--' + n);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
@@ -22,7 +24,7 @@ const LIGHTS = Math.min(1000, parseInt(opt('lights', '120'), 10));
 const DAYS = parseFloat(opt('days', '2'));
 
 if (flag('clear') || flag('clear-only')) {
-  const res = await fetch(`${WORKER}/gallery/events?seeded=1`, { method: 'DELETE' });
+  const res = await fetch(`${WORKER}/gallery/events?seeded=1`, { method: 'DELETE', headers: ADMIN_HEADERS });
   console.log('cleared seeded lights:', await res.text());
   if (flag('clear-only')) process.exit(0);
 }
@@ -80,7 +82,7 @@ while (events.length < LIGHTS) {
 
 let written = 0;
 for (let i = 0; i < events.length; i += 200) {
-  const res = await fetch(`${WORKER}/gallery/seed`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events: events.slice(i, i + 200) }) });
+  const res = await fetch(`${WORKER}/gallery/seed`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...ADMIN_HEADERS }, body: JSON.stringify({ events: events.slice(i, i + 200) }) });
   const r = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error('seed failed: ' + res.status + ' ' + JSON.stringify(r));
   written += r.written;

@@ -25,6 +25,8 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, 'data', 'geo-pool.json');
 const WORKER = process.env.WORKER_BASE_URL || 'https://candlelight.daniloinfinite.workers.dev';
+// admin actions (clearing, seeding, the place pool) need the worker's ADMIN_KEY once it's set: ADMIN_KEY=… node …
+const ADMIN_HEADERS = process.env.ADMIN_KEY ? { 'X-Admin-Key': process.env.ADMIN_KEY } : {};
 const args = process.argv.slice(2);
 const flag = (n) => args.includes('--' + n);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
@@ -96,6 +98,6 @@ console.log('top countries:', Object.entries(byCountry).sort((a, b) => b[1] - a[
 console.log('busiest places:', pool.slice(0, 10).map(g => `${g.city} (${g.n})`).join(', '));
 
 if (flag('upload')) {
-  const res = await fetch(`${WORKER}/gallery/geo-pool`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pool) });
+  const res = await fetch(`${WORKER}/gallery/geo-pool`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...ADMIN_HEADERS }, body: JSON.stringify(pool) });
   console.log('upload:', res.status, await res.text());
 }

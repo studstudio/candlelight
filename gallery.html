@@ -1284,9 +1284,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktRow:active { background: rgba(181, 251, 0, 0.12); }
   #keyTicker .ktRow .tmark { border-color: var(--lightgreen); }
   #keyTicker .ktRow { flex-wrap: wrap; }
-  #keyTicker .ktSub { flex: 0 0 100%; padding: 2px 0 0 15px; }
-  #keyTicker .ktSubRow { padding: 3px 0; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #keyTicker .ktSubRow::before { content: '↳ '; opacity: 0.6; }
+  #keyTicker .ktSub { flex: 0 0 100%; padding-top: 1px; }
+  #keyTicker .ktSubRow { padding: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktSubRow:active { opacity: 1; }
   #keyTicker .ktRow .ktTxt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktEmpty { padding: 6px 11px; opacity: 0.7; }
@@ -7274,7 +7273,6 @@ const ktText = (x) => {
   const ev = x.ev;
   if (x.part === 'received') return ktCity(ev.downloadGeo) + ' ← ' + ktCity(ev.sentGeo);
   const to = ktDests(x);
-  if (to.length > 1) return ktCity(ev.sentGeo) + ' →'; // (its places are listed underneath)
   return to.length ? ktCity(ev.sentGeo) + ' → ' + ktCity(to[0].downloadGeo) : ktCity(ev.sentGeo) + ' → …';
 };
 // a send's arrived destinations, farthest first
@@ -7296,13 +7294,17 @@ function keyTickerRefresh() {
     have.delete(x.g);
     row.dataset.key = evKey(x.ev); row.dataset.part = x.part; row.classList.toggle('sel', !!x.sel);
     row.querySelector('.tmark').className = 'tmark ' + (x.ev.downloadedAt ? 'recv' : 'flight') + (isSelfSend(x.ev) ? ' self' : '');
-    const t = ktText(x), tx = row.querySelector('.ktTxt'); if (tx.textContent !== t) tx.textContent = t;
-    // a send to two or more places: each place on its own indented row underneath (tap one to go there)
-    const dests = x.part === 'received' ? [] : ktDests(x); let sub = row.querySelector('.ktSub');
+    // a send to two or more places: the first (farthest) on the row as usual, the others each on a row of their own
+    // directly under it — lined up with that first place, without the sent-from city and arrow (tap one to go there)
+    const dests = x.part === 'received' ? [] : ktDests(x), tx = row.querySelector('.ktTxt');
+    const th = dests.length > 1 ? '<span class="ktFrom">' + pvEscHtml(ktCity(x.ev.sentGeo)) + ' → </span><span class="ktTo">' + pvEscHtml(ktCity(dests[0].downloadGeo)) + '</span>' : pvEscHtml(ktText(x));
+    if (tx.dataset.h !== th) { tx.dataset.h = th; tx.innerHTML = th; }
+    let sub = row.querySelector('.ktSub');
     if (dests.length > 1) {
       if (!sub) { sub = document.createElement('div'); sub.className = 'ktSub'; row.appendChild(sub); }
-      const html = dests.map(e => '<div class="ktSubRow" data-key="' + evKey(e) + '">' + pvEscHtml(ktCity(e.downloadGeo)) + '</div>').join('');
+      const html = dests.slice(1).map(e => '<div class="ktSubRow" data-key="' + evKey(e) + '">' + pvEscHtml(ktCity(e.downloadGeo)) + '</div>').join('');
       if (sub.dataset.h !== html) { sub.dataset.h = html; sub.innerHTML = html; }
+      const to = tx.querySelector('.ktTo'); if (to) sub.style.paddingLeft = Math.max(0, to.getBoundingClientRect().left - row.getBoundingClientRect().left - (parseFloat(getComputedStyle(row).paddingLeft) || 0)) + 'px';
     } else if (sub) sub.remove();
     if (L.children[i] !== row) {
       L.insertBefore(row, L.children[i] || null); // (moves it into place; the scroll stays put)

@@ -223,7 +223,7 @@ async function makeCycleGif(sources, opts) {
     'body.pvPretty #pvStrip{display:none}body.pvPretty .pvStage{box-shadow:0 0 0 1px rgba(140,200,255,.35)}body.pvPretty .pvStage canvas,body.pvPretty .pvStage img,body.pvPretty .pvLiveCv,body.pvPretty .pvStage video{image-rendering:pixelated!important}body.pvPretty #pvStrip canvas.on{outline-color:rgba(156,207,255,.45)}' +
     '.pvStage .pvPrettyVid{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;background:#000;image-rendering:pixelated;pointer-events:none}.pvStage.pvHeld .pvPrettyVid{display:none}' +
     '#pvPrettyBanner{width:100%;max-width:420px;margin:0 0 12px;text-align:center}#pvPrettyBanner .pbOff{background:none;border:0;color:#cfc4ff;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.08em;padding:4px 0;border-bottom:1px solid rgba(156,207,255,.45);cursor:pointer}#pvPrettyBanner .pbInfo{background:none;border:1px solid rgba(240,230,210,.3);color:rgba(240,230,210,.45);font:300 9px "SF Mono",Menlo,monospace;width:15px;height:15px;border-radius:50%;padding:0;margin-left:6px;vertical-align:middle;line-height:13px;cursor:pointer}#pvPrettyBanner p{margin:8px auto 0!important;max-width:360px;text-align:left!important;font-size:10px;line-height:1.55;color:rgba(214,206,255,.75)}' +
-    '.pvLineage{margin-top:-4px!important;font-size:11px;color:rgba(240,230,210,.5)}.pvLineage a{color:inherit;text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}' +
+    '.pvLineage{margin-top:-4px!important;font-size:12px;color:rgba(240,230,210,.8)}.pvLineage .brLabel{color:rgba(240,230,210,.5);white-space:nowrap}.pvLineage .brIcon{width:1em;height:1em;vertical-align:-.15em;color:#b5fb00}.pvLineage a{color:inherit;text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}' +
     '.pvVerdictRow{margin-top:10px!important;display:flex;gap:16px;justify-content:center;align-items:baseline}.pvVerdictRow a{color:rgba(240,230,210,.5);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.25);font-size:11px}.pvVerdictRow a.on{color:#f0e6d2}.pvVerdictRow.sent a:not(.on){opacity:.3}.pvVerdictRow.sent #pvVerdictNote a{opacity:1;color:rgba(240,230,210,.8)}#pvVerdictNote,.pvBucketNote{font-size:10px;color:rgba(240,230,210,.5)}.pvBucketRow{margin-top:4px!important}.pvBucketNote a{font-size:10px!important}' +
     '.pvFoot2{margin-top:6px}#pvSend{-webkit-touch-callout:default}.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
   const blackBar = () => { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#000000')); }; // the address bar: black here, not the gallery's beige
@@ -245,7 +245,7 @@ async function makeCycleGif(sources, opts) {
     v.append(im, cap);
     // REMIX LINEAGE here too: underlined (opens that light's photo tab) only while the light is still on the gallery's map
     { const chain = pvChain(); if (chain.length) {
-        const ln = document.createElement('p'); ln.className = 'pvLineage'; ln.append('origin: ');
+        const ln = document.createElement('p'); ln.className = 'pvLineage'; ln.append(lineageLabel());
         let alive = () => false; try { if (window.opener && window.opener.__lightAlive) alive = (id) => window.opener.__lightAlive(id); } catch (e) {}
         chain.slice(0, 3).forEach((c, i) => { if (i) ln.append(' ← '); const sp = document.createElement(alive(c.id) ? 'a' : 'span'); sp.textContent = c.place || 'a light';
           if (sp.tagName === 'A') { sp.href = '#'; sp.addEventListener('click', (e) => { e.preventDefault(); let ok = false; try { ok = window.opener.__openLightPhotoTab(c.id); } catch (er) {} if (!ok) { const t = document.createElement('span'); t.textContent = sp.textContent; sp.replaceWith(t); } }); }
@@ -1358,7 +1358,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
      sliders (two columns). The arrow flips up while open. */
   #ecImgWrap { order: 1; } #ecThumbs { order: 3; } #ecCredit { order: 4; } #ecRemix { order: 5; }
   /* REMIX LINEAGE: "remix of Lisbon ← Oslo" under the credit; a tap goes to the light it came from (when it's on the map) */
-  #ecRemix { max-width: var(--card-w, 128px); font-size: 7px; line-height: 1.3; color: var(--cream-dim); text-align: right; background: var(--panel); border-radius: 2px; padding: 1px 4px; box-sizing: border-box; overflow-wrap: anywhere; }
+  #ecRemix { max-width: var(--card-w, 128px); font-size: 9.5px; line-height: 1.25; color: var(--cream); text-align: right; background: var(--panel); border-radius: 3px; padding: 2px 6px; box-sizing: border-box; overflow-wrap: anywhere; } /* like the place boxes */
+  .brLabel { color: var(--cream-dim); white-space: nowrap; } .brIcon { width: 1em; height: 1em; vertical-align: -0.15em; color: var(--lightgreen); }
   #ecRemix:empty { display: none; }
   #ecRemix span.on { text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   #ecLook { order: 2; width: var(--card-w, 128px); display: flex; flex-direction: column; align-items: flex-end; gap: 0; letter-spacing: 0.02em; position: relative; margin-top: -3px; } /* cancels #ecMedia's gap: tab / panel sit flush against the photo */
@@ -1603,6 +1604,9 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
      floating button. -->
 <script>
 // (shared by the gallery and its photo tabs, so a plain script rather than the module)
+// REWORK LINEAGE's label (cards and photo tabs): a branch symbol, then "rework of"
+var BRANCH_SVG = '<svg class="brIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.3"/><circle cx="6" cy="19" r="2.3"/><circle cx="18" cy="7" r="2.3"/><path d="M6 7.3v9.4M18 9.3c0 4.5-5.5 4-10.4 8"/></svg>';
+function lineageLabel() { const s = document.createElement('span'); s.className = 'brLabel'; s.innerHTML = BRANCH_SVG + ' rework of '; return s; }
 var CANDLE_WORKER = "https://candlelight.daniloinfinite.workers.dev"; // keep in sync with WORKER_BASE_URL
 // GATHERING ONLY, for now: verdicts are recorded in full (the whole look, how it moves, the source's and the
 // result's measured values), but nothing steers from them yet — what makes one good is the combination of all
@@ -6349,7 +6353,7 @@ function renderCard() {
     const rx = document.getElementById('ecRemix'), chain = remixChain(ev);
     rx.innerHTML = '';
     if (chain.length) {
-      rx.append(LINEAGE_WORD + ' ');
+      rx.append(lineageLabel());
       chain.forEach((c, i) => { if (i) rx.append(' ← '); const sp = document.createElement('span'); sp.textContent = c.place || 'a light'; if (c.ev) { sp.className = 'on'; sp.dataset.key = evKey(c.ev); } rx.append(sp); });
     }
     rx.classList.toggle('link', chain.some(c => c.ev));
@@ -6595,7 +6599,7 @@ imgWrap.addEventListener('click', (e) => {
 // REMIX LINEAGE: a light sent from another light's photo tab ("try" / "send") carries parent (that light's id)
 // and parentPlace (where it was sent from). remixChain follows parents through the lights on the map.
 const lightIdOf = (e) => String(e.itemId || e.id || evKey(e));
-const LINEAGE_WORD = 'origin:'; // (the word on cards and photo tabs)
+const LINEAGE_WORD = 'rework of'; // (the words on cards and photo tabs, after a branch symbol — see lineageLabel)
 function remixChain(ev) { // [{ id, place, ev (the light, if it's still on the map) }], nearest first, up to 3
   const find = (id) => events.find(e => lightIdOf(e) === String(id)) || null;
   let list = Array.isArray(ev.lineage) && ev.lineage.length ? ev.lineage.map(x => ({ id: x.id, place: x.place })) : ev.parent ? [{ id: ev.parent, place: ev.parentPlace || '' }] : [];

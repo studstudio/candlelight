@@ -1420,6 +1420,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   .ecGroup { background: var(--panel); border-radius: 3px; padding: 2px 6px; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; }
   .ecRoute { display: flex; align-items: flex-start; gap: 5px; font-size: 9.5px; line-height: 1.25; }
   /* PRESS AND HOLD on the open map: little thumbnails of the lights on screen, each above its light */
+  #ecImgWrap.softDither #ecShow, #ecImgWrap.softDither #ecImg { filter: blur(0.3px); }
   #peek { position: fixed; inset: 0; z-index: 30; pointer-events: none; transition: opacity 0.5s ease; }
   #peek.fading { opacity: 0; }
   #peek svg { display: none; } /* (no lines down to the lights) */
@@ -6482,6 +6483,9 @@ function renderCard() {
     img.style.display = 'block'; noImg.style.display = 'none';
     img.onerror = () => { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = 'image unavailable'; imgWrap.classList.remove('has-photo'); };
     imgWrap.classList.add('has-photo');
+    // an ORDERED dither is one fixed grid pattern, which at card size reads as a grid more than a picture: the card
+    // softens it a touch (the photo tab stays exact)
+    { const lk = evLook(ev); let d = ''; try { d = String((typeof lk === 'string' ? JSON.parse(lk) : lk || {}).dither || ''); } catch (e) {} imgWrap.classList.toggle('softDither', /ordered|bayer/i.test(d)); }
   } else { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = /^pending-/.test(ev.imageId || '') ? 'developing…' : 'no image'; img.dataset.src = ''; imgWrap.classList.remove('has-photo'); }
   const credEl = document.getElementById('ecCredit');
   credEl.textContent = url && ev.credit ? creditWord(ev) + ev.credit : '';

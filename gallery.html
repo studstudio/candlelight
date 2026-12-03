@@ -1610,7 +1610,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
 // (shared by the gallery and its photo tabs, so a plain script rather than the module)
 // REWORK LINEAGE's label (cards and photo tabs): a branch symbol, then "rework of"
 var BRANCH_SVG = '<svg class="brIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.3"/><circle cx="6" cy="19" r="2.3"/><circle cx="18" cy="7" r="2.3"/><path d="M6 7.3v9.4M18 9.3c0 4.5-5.5 4-10.4 8"/></svg>';
-function lineageLabel() { const s = document.createElement('span'); s.className = 'brLabel'; s.innerHTML = BRANCH_SVG + ' rework of '; return s; }
+function lineageLabel() { const s = document.createElement('span'); s.className = 'brLabel'; s.innerHTML = BRANCH_SVG + ' rework from '; return s; }
 var CANDLE_WORKER = "https://candlelight.daniloinfinite.workers.dev"; // keep in sync with WORKER_BASE_URL
 // GATHERING ONLY, for now: verdicts are recorded in full (the whole look, how it moves, the source's and the
 // result's measured values), but nothing steers from them yet — what makes one good is the combination of all
@@ -6603,7 +6603,7 @@ imgWrap.addEventListener('click', (e) => {
 // REMIX LINEAGE: a light sent from another light's photo tab ("try" / "send") carries parent (that light's id)
 // and parentPlace (where it was sent from). remixChain follows parents through the lights on the map.
 const lightIdOf = (e) => String(e.itemId || e.id || evKey(e));
-const LINEAGE_WORD = 'rework of'; // (the words on cards and photo tabs, after a branch symbol — see lineageLabel)
+const LINEAGE_WORD = 'rework from'; // (the words on cards and photo tabs, after a branch symbol — see lineageLabel)
 function remixChain(ev) { // [{ id, place, ev (the light, if it's still on the map) }], nearest first, up to 3
   const find = (id) => events.find(e => lightIdOf(e) === String(id)) || null;
   let list = Array.isArray(ev.lineage) && ev.lineage.length ? ev.lineage.map(x => ({ id: x.id, place: x.place })) : ev.parent ? [{ id: ev.parent, place: ev.parentPlace || '' }] : [];

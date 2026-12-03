@@ -758,6 +758,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       const inp = best.querySelector('input'), r = inp.getBoundingClientRect();
       drag = { id: e.pointerId, cell: best, inside: bd === 0, x0: e.clientX, y0: e.clientY, inp, r, onBar: e.clientX >= r.left - 6 && e.clientX <= r.right + 6 && Math.abs(e.clientY - (r.top + r.height / 2)) < 18, v0: +inp.value, on: false };
     });
+    pvHoldSideways(panel, () => !!(drag && drag.on));
     panel.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
@@ -968,6 +969,18 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
 // cycle's 10 frames from the original clip / GIF — "every" (how many of its frames apart they are) and
 // "start" (where they begin). Turning a dial re-picks the frames a moment after you let go, then they're
 // re-made in the current look. "reset" puts the motion back as it was cut.
+// HOLDING A SLIDE: the settings box scrolls up / down by itself, and once the phone decides a touch is a scroll it
+// takes the finger away from the slider (it stopped answering when you slid back the other way). So a touch that
+// starts sideways — or has become a slider drag — tells the phone not to scroll, for as long as the finger stays down.
+function pvHoldSideways(box, dragging) {
+  let t0 = null, side = false;
+  box.addEventListener('touchstart', (e) => { const t = e.touches[0]; t0 = t ? { x: t.clientX, y: t.clientY } : null; side = false; }, { passive: true });
+  box.addEventListener('touchmove', (e) => {
+    const t = e.touches[0]; if (!t || !t0 || e.touches.length > 1) return;
+    if (!side && (dragging() || (Math.abs(t.clientX - t0.x) > 3 && Math.abs(t.clientX - t0.x) > Math.abs(t.clientY - t0.y)))) side = true;
+    if (side && e.cancelable) e.preventDefault();
+  }, { passive: false });
+}
 function pvMotionDials(P, ed) {
   const V = P.video, isGif = /^gif/.test(V.span || '');
   const wrap = document.createElement('div'); wrap.id = 'pvMotion';
@@ -1079,6 +1092,7 @@ function pvMotionDials(P, ed) {
       const inp = best.querySelector('input'), r = inp.getBoundingClientRect();
       drag = { id: e.pointerId, inp, r, x0: e.clientX, y0: e.clientY, v0: +inp.value, on: false, onBar: e.clientX >= r.left - 6 && e.clientX <= r.right + 6 && Math.abs(e.clientY - (r.top + r.height / 2)) < 18 };
     });
+    pvHoldSideways(body, () => !!(drag && drag.on));
     body.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;

@@ -198,12 +198,31 @@ function cleanVerdict(body) {
   };
 }
 
+// the settings a bucket item was saved with (from the photo tab): each frame's settings in the editor's terms, how it
+// plays, and which frames / moments of the source — kept small and only in the expected shape
+function cleanSaved(sv) {
+  if (!sv || typeof sv !== 'object' || !['still', 'cycle', 'gif', 'video'].includes(sv.kind) || !Array.isArray(sv.frames) || !sv.frames.length) return null;
+  const s = (v, n = 30) => typeof v === 'string' ? v.slice(0, n) : '', num = (v) => Number.isFinite(+v) ? +(+v).toFixed(3) : null;
+  const frames = sv.frames.slice(0, 16).map(f => {
+    const sl = {}; for (const [k, v] of Object.entries((f && f.sliders) || {}).slice(0, 40)) if (/^[\w-]{1,40}$/.test(k) && Number.isFinite(+v)) sl[k] = Math.round(+v * 10) / 10;
+    return { tone: Math.max(0, Math.min(20, +f.tone | 0)), filter: s(f.filter), dither: s(f.dither), invert: !!f.invert, sliders: sl };
+  });
+  const o = { v: 1, kind: sv.kind, frames, boom: !!sv.boom, ms: num(sv.ms) };
+  if (Array.isArray(sv.gifIdx)) o.gifIdx = sv.gifIdx.slice(0, 16).map(i => Math.max(0, +i | 0));
+  if (sv.gifStart != null) o.gifStart = Math.max(0, +sv.gifStart | 0);
+  if (sv.gifStep != null) o.gifStep = sv.gifStep === 'loop' ? 'loop' : Math.max(1, +sv.gifStep | 0);
+  if (sv.start != null) o.start = num(sv.start);
+  if (sv.dt != null) o.dt = num(sv.dt);
+  if (sv.video && typeof sv.video === 'object') o.video = Object.fromEntries(Object.entries(sv.video).slice(0, 12).filter(([k, v]) => /^\w{1,20}$/.test(k) && (typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 40) || v === null)));
+  return o;
+}
 function cleanBucketItem(it) {
   if (!it || typeof it !== 'object' || !KINDS.includes(it.kind)) return null;
   const s = (v, n = 80) => typeof v === 'string' ? v.slice(0, n) : '', https = (v) => /^https:\/\//.test(v || '') ? s(v, 600) : '';
   const derivatives = (Array.isArray(it.derivatives) ? it.derivatives : []).slice(0, 4).map(d => ({ src: https(d && d.src), type: s(d && d.type, 80), h: +(d && d.h) || 0 })).filter(d => d.src);
   const out = { id: s(it.id, 200), kind: it.kind, url: https(it.url), title: s(it.title, 120), credit: s(it.credit, 150), page: https(it.page), host: s(it.host, 20), channel: s(it.channel), user: s(it.user), duration: +it.duration || 0, addedAt: Date.now() };
   if (derivatives.length) out.derivatives = derivatives;
+  const saved = cleanSaved(it.saved); if (saved) out.saved = saved;
   return out.id && (out.url || derivatives.length) ? out : null;
 }
 

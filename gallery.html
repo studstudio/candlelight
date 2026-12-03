@@ -286,11 +286,15 @@ async function makeCycleGif(sources, opts) {
         const br = document.createElement('p'); br.className = 'pvVerdictRow pvBucketRow';
         br.innerHTML = '<a href="#" class="pvBucket">add to bucket</a><span class="pvBucketNote"></span>'; v.append(br);
         const bn = br.querySelector('.pvBucketNote'), ba = br.querySelector('.pvBucket');
-        const add = async () => { bn.textContent = '…'; try { const r = await curBucketAdd(bItem); ba.classList.add('on'); bn.innerHTML = (r.added ? 'in the bucket' : 'already in the bucket') + ' (' + r.n + ') · <a href="#" class="pvBucketUndo">undo</a>'; } catch (er) { bn.textContent = 'couldn’t add (' + (er.message || er) + ')'; } };
+        let addedId = bItem.id;
+        const add = async () => { bn.textContent = '…'; try {
+          // with the settings it has now (any edits included), so the collection shows it just like this
+          const saved = window.__pvSaved ? window.__pvSaved() : null, item = saved ? { ...bItem, saved, id: bItem.id + '#' + curHash(JSON.stringify(saved)) } : bItem; addedId = item.id;
+          const r = await curBucketAdd(item); ba.classList.add('on'); bn.innerHTML = (r.added ? 'in the bucket' : 'already in the bucket') + ' (' + r.n + ') · <a href="#" class="pvBucketUndo">undo</a>'; } catch (er) { bn.textContent = 'couldn’t add (' + (er.message || er) + ')'; } };
         br.addEventListener('click', async (e) => {
           const a = e.target.closest('a'); if (!a) return; e.preventDefault();
           if (a.classList.contains('pvBucket')) { if (!ba.classList.contains('on')) add(); return; }
-          if (a.classList.contains('pvBucketUndo')) { bn.textContent = '…'; try { await curBucketRemove(bItem.id); ba.classList.remove('on'); bn.textContent = 'taken out'; } catch (er) { bn.textContent = 'couldn’t undo (' + (er.message || er) + ')'; } }
+          if (a.classList.contains('pvBucketUndo')) { bn.textContent = '…'; try { await curBucketRemove(addedId); ba.classList.remove('on'); bn.textContent = 'taken out'; } catch (er) { bn.textContent = 'couldn’t undo (' + (er.message || er) + ')'; } }
         });
       }
       const note = vr.querySelector('#pvVerdictNote');
@@ -468,6 +472,19 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
   const original = toEditor(look), st = JSON.parse(JSON.stringify(original));
   window.__pvSliderId = (k) => byLabel[k] || null; // (CURATION: verdicts use the editor's slider ids)
   window.__pvLookNow = () => ({ look: fromEditor(), moving: P ? Object.keys(P.anim).filter(k => !animOff.has(byLabel[k])).map(k => (byLabel[k] && byLabel[k].id) || byLabel[k] || k).filter(x => typeof x === 'string') : [], boom: P ? !!P.boom : false }); // (CURATION)
+  // THE BUCKET: everything needed to make it again exactly as it is now — each frame's settings in the editor's own
+  // terms (curatorSet), how it plays, and for a GIF / video cycle which frames of the source (as the motion dials have them)
+  window.__pvSaved = () => {
+    const kind = !P ? 'still' : P.video ? (/^gif/.test(P.video.span || '') ? 'gif' : 'video') : 'cycle';
+    const frames = P ? Array.from({ length: P.n }, (_, i) => P.frameSt(i)) : [JSON.parse(JSON.stringify(st))];
+    const o = { v: 1, kind, frames, boom: P ? !!P.boom : false, ms: P ? P.ms : null };
+    if (P && P.video) {
+      const sp = window.__pvSpanNow ? window.__pvSpanNow() : null; o.video = { ...P.video };
+      if (kind === 'gif') { if (sp && sp.idx) o.gifIdx = sp.idx; else { o.gifStart = P.video.gifStart || 0; o.gifStep = P.video.gifStep ?? 'loop'; } }
+      else { o.start = sp ? sp.start : +P.video.start || 0; o.dt = sp ? sp.dt : (+P.video.seconds || 1) / Math.max(1, P.n - 1); }
+    }
+    return o;
+  };
   const fromEditor = () => { // back to the shape the Gallery / editor's "try" link use
     const sl = {}; for (const d of C.sliders) { const val = st.sliders[d.id]; if (val != null && val !== d.rest && !animOff.has(d.id)) sl[d.label] = val; }
     return { tone: C.tones[st.tone], toneLevel: +(st.tone / Math.max(1, N - 1) * 3).toFixed(2), filter: st.filter, dither: st.dither, invert: st.invert, sliders: sl };
@@ -812,6 +829,8 @@ function pvMotionDials(P, ed) {
       cur = { step: best, start: Math.round((V.start || 0) * fps) };
     }
     const maxStart = () => cur.step === 'loop' ? 0 : Math.max(0, total - 1 - (P.n - 1) * cur.step);
+    // (THE BUCKET: which frames of the source the cycle is cut from right now)
+    window.__pvSpanNow = () => isGif ? { idx: Array.from({ length: P.n }, (_, i) => cur.step === 'loop' ? Math.floor(i * total / P.n) : cur.start + i * cur.step) } : { start: cur.start / fps, dt: (cur.step === 'loop' ? 1 : cur.step) / fps };
     body.innerHTML =
       '<label class="pvCell pvEdit moved pvDial"><span class="pvL">every</span><input type="range" id="pvEvery" min="0" max="' + (steps.length - 1) + '" step="1"><span class="pvV" id="pvEveryV"></span></label>' +
       '<label class="pvCell pvEdit moved pvDial"><span class="pvL">start</span><input type="range" id="pvStart" min="0" step="1"><span class="pvV" id="pvStartV"></span></label>' +
@@ -1009,8 +1028,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #legend .row { display: flex; align-items: center; gap: 7px; }
   /* NEARBY TICKER (from the key): a little rounded drop-down, top left — sage-olive with lime text, closest lights first */
   #keyTicker { position: fixed; left: 6px; top: calc(env(safe-area-inset-top, 0px) + 52px); z-index: 40; width: 230px; max-width: calc(100vw - 12px);
-               max-height: 196px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
-               background: #6c7a4a; color: var(--lightgreen); border-radius: 11px; padding: 4px 0; box-shadow: 0 6px 18px rgba(30, 24, 10, 0.28);
+               background: #6c7a4a; color: var(--lightgreen); border-radius: 11px; padding: 4px 0 0; overflow: hidden; box-shadow: 0 6px 18px rgba(30, 24, 10, 0.28);
                font: 10.5px 'SF Mono', Menlo, monospace; letter-spacing: 0.03em; transform-origin: top left; transform: translateY(-6px) scaleY(0.7);
                opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.22s ease; }
   #keyTicker.open { opacity: 1; transform: none; pointer-events: auto; }
@@ -1020,6 +1038,14 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktRow .ktTxt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktRow .ktD { flex: 0 0 auto; opacity: 0.65; font-size: 9.5px; }
   #keyTicker .ktEmpty { padding: 6px 11px; opacity: 0.7; }
+  #keyTicker .ktList { max-height: 178px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  /* the arrow: folds the list up into a small tab (the arrow alone); tap the tab to open it again. The key closes it completely */
+  #keyTicker .ktFold { display: block; width: 100%; height: 18px; padding: 0; border: 0; background: none; color: var(--lightgreen); cursor: pointer; -webkit-tap-highlight-color: transparent; opacity: 0.8; }
+  #keyTicker .ktFold svg { display: block; margin: 0 auto; transition: transform 0.22s ease; }
+  #keyTicker.folded { width: 34px; padding: 0; border-radius: 9px; }
+  #keyTicker.folded .ktList { display: none; }
+  #keyTicker.folded .ktFold { height: 22px; }
+  #keyTicker.folded .ktFold svg { transform: rotate(180deg); }
   #legend .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
   #legend, #zoomReadout { flex: 1 1 0; min-width: 0; } /* equal side columns keep the location centred */
   #location { text-align: center; font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; color: #4a3a22; }
@@ -6706,16 +6732,25 @@ document.getElementById('tickerList').addEventListener('click', (e) => {
 // ---- NEARBY TICKER (tap the key): every light on the map, the closest to where you're looking at the top —
 // it re-sorts itself as the map moves. Tap one to go there (its nearer end: where it was sent, or where it landed),
 // with its card. Tap the key again to fold it away.
-const keyTickerEl = document.createElement('div'); keyTickerEl.id = 'keyTicker'; document.body.appendChild(keyTickerEl);
+const keyTickerEl = document.createElement('div'); keyTickerEl.id = 'keyTicker';
+keyTickerEl.innerHTML = '<div class="ktList"></div><button type="button" class="ktFold" aria-label="fold the list"><svg width="12" height="8" viewBox="0 0 12 8"><path d="M1.5 6.5 6 2l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+document.body.appendChild(keyTickerEl);
+const keyTickerList = keyTickerEl.querySelector('.ktList');
 let keyTickerTimer = null;
 function viewCenterLonLat() {
   if (in3D && terrainMapInstance) { const c = terrainMapInstance.getCenter(); return [c.lng, c.lat]; }
   if (!docked) { const rect = canvas.getBoundingClientRect(); const ll = lonLatAtScreenPoint(rect.width / 2, rect.height / 2); if (ll) return ll; }
   const r = projection.rotate(); return [-r[0], -r[1]];
 }
-const fmtMiles = (mi) => mi < 10 ? mi.toFixed(1) + ' mi' : mi < 1000 ? Math.round(mi) + ' mi' : (mi / 1000).toFixed(1) + 'k mi';
+const fmtMiles = (mi) => mi < 0.05 ? 'here' : mi < 10 ? mi.toFixed(1) + ' mi' : mi < 1000 ? Math.round(mi) + ' mi' : (mi / 1000).toFixed(1) + 'k mi';
+function keyTickerHere() { // "here": the light whose card is open (it sits off to one side of the screen), else the middle of the screen
+  if (selectedKey && cardEl.classList.contains('open') && cardAnchor && cardAnchor.part !== 'route') {
+    const ev = events.find(x => evKey(x) === selectedKey), ll = ev && lightLonLat(ev, cardAnchor.part === 'received' ? 'received' : 'sent'); if (ll) return ll;
+  }
+  return viewCenterLonLat();
+}
 function keyTickerRows() {
-  const c = viewCenterLonLat(), out = [];
+  const c = keyTickerHere(), out = [];
   for (const ev of events) {
     let best = null;
     for (const part of ev.downloadedAt && !isSelfSend(ev) ? ['sent', 'received'] : ['sent']) {
@@ -6730,9 +6765,11 @@ function keyTickerRefresh() {
   if (!keyTickerEl.classList.contains('open')) return;
   if (docked) { toggleKeyTicker(false); return; } // (only on the open map — 2D or 3D; docking folds it away)
   const rows = keyTickerRows();
-  if (!rows.length) { keyTickerEl.innerHTML = '<div class="ktEmpty">no lights yet</div>'; return; }
-  keyTickerEl.querySelector('.ktEmpty')?.remove();
-  const have = new Map([...keyTickerEl.children].map(r => [r.dataset.key, r]));
+  if (keyTickerEl.classList.contains('folded')) return; // (folded to its tab: nothing to sort)
+  const L = keyTickerList;
+  if (!rows.length) { L.innerHTML = '<div class="ktEmpty">no lights yet</div>'; return; }
+  L.querySelector('.ktEmpty')?.remove();
+  const have = new Map([...L.querySelectorAll('.ktRow')].map(r => [r.dataset.key, r]));
   rows.forEach((x, i) => {
     const key = evKey(x.ev); let row = have.get(key);
     if (!row) { row = document.createElement('div'); row.className = 'ktRow'; row.dataset.key = key; row.innerHTML = '<span class="tmark"></span><span class="ktTxt"></span><span class="ktD"></span>'; }
@@ -6742,19 +6779,20 @@ function keyTickerRefresh() {
     const t = (x.part === 'received' ? placeName(x.ev.downloadGeo) + ' ← ' + placeName(x.ev.sentGeo) : tickerText(x.ev));
     const tx = row.querySelector('.ktTxt'); if (tx.textContent !== t) tx.textContent = t;
     const dd = fmtMiles(x.d), de = row.querySelector('.ktD'); if (de.textContent !== dd) de.textContent = dd;
-    if (keyTickerEl.children[i] !== row) keyTickerEl.insertBefore(row, keyTickerEl.children[i] || null); // (moves it into place; the scroll stays put)
+    if (L.children[i] !== row) L.insertBefore(row, L.children[i] || null); // (moves it into place; the scroll stays put)
   });
   for (const r of have.values()) r.remove();
 }
 function toggleKeyTicker(force) {
   const open = (force ?? !keyTickerEl.classList.contains('open')) && !docked; // (not on the docked globe)
-  keyTickerEl.classList.toggle('open', open);
+  keyTickerEl.classList.toggle('open', open); keyTickerEl.classList.remove('folded'); // (the key: opens it full, or closes it completely)
   clearInterval(keyTickerTimer); keyTickerTimer = null;
-  if (open) { keyTickerEl.scrollTop = 0; keyTickerRefresh(); keyTickerTimer = setInterval(() => { if (!document.hidden) keyTickerRefresh(); }, 600); }
+  if (open) { keyTickerList.scrollTop = 0; keyTickerRefresh(); keyTickerTimer = setInterval(() => { if (!document.hidden) keyTickerRefresh(); }, 600); }
 }
 document.getElementById('legend').addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); toggleKeyTicker(); });
 keyTickerEl.addEventListener('click', (e) => {
   e.stopPropagation();
+  if (e.target.closest('.ktFold')) { const f = keyTickerEl.classList.toggle('folded'); if (!f) { keyTickerRefresh(); } return; }
   const row = e.target.closest('.ktRow'); if (!row) return;
   const ev = events.find(x => evKey(x) === row.dataset.key); if (!ev) return;
   const part = row.dataset.part || 'sent', ll = lightLonLat(ev, part); if (!ll) return;
@@ -7350,7 +7388,7 @@ async function randomArenaGif() { // { frameBlobs, meta, boomerang, credit, titl
   }
   throw new Error('no usable Are.na GIF after 8 tries');
 }
-async function gifPicFromBlock(b) { // one Are.na GIF block → { blob, frameBlobs, boomerang, meta, credit, title, source } (or null)
+async function gifPicFromBlock(b, pickGiven) { // one Are.na GIF block → { blob, frameBlobs, boomerang, meta, credit, title, source } (or null); pickGiven: exactly these frames (the bucket's)
     try {
       const res = await fetchMedia(b.image.original.url);
       const buf = await res.arrayBuffer(); if (buf.byteLength > VIDEO_MAX_BYTES) return null;
@@ -7359,7 +7397,8 @@ async function gifPicFromBlock(b) { // one Are.na GIF block → { blob, frameBlo
       const n = g0.frames.length, N = 10, whole = n <= N || Math.random() < 0.6;
       let pick, boomerang = false, span;
       let gStart = 0, gStep = 'loop';
-      if (n <= N) { pick = [...Array(n).keys()]; span = 'gif · every frame'; gStep = 1; }
+      if (pickGiven && pickGiven.length) { pick = pickGiven.map(i => Math.max(0, Math.min(n - 1, i | 0))); span = 'gif · as saved'; }
+      else if (n <= N) { pick = [...Array(n).keys()]; span = 'gif · every frame'; gStep = 1; }
       else if (whole) { pick = Array.from({ length: N }, (_, i) => Math.floor(i * n / N)); span = 'gif · whole loop'; }
       else { const step = 1 + Math.floor(Math.random() * Math.min(3, Math.floor((n - 1) / (N - 1)))), start = Math.floor(Math.random() * (n - (N - 1) * step)); pick = Array.from({ length: N }, (_, i) => start + i * step); span = 'gif · run of frames'; gStart = start; gStep = step; }
       await waitCalm();
@@ -7375,7 +7414,7 @@ async function gifPicFromBlock(b) { // one Are.na GIF block → { blob, frameBlo
         og.fillStyle = '#fff'; og.fillRect(0, 0, fw, fh); og.drawImage(src, (g.w - cw) >> 1, (g.h - ch) >> 1, cw, ch, 0, 0, fw, fh);
         frameBlobs.push(await new Promise(r => out.toBlob(r, 'image/jpeg', 0.92)));
       }
-      if (!whole && n > N) { // does the run come back to where it started? loop if so, else boomerang
+      if (!whole && n > N && !pickGiven) { // does the run come back to where it started? loop if so, else boomerang
         const a = g.frames[pick[0]].data, z = g.frames[pick[pick.length - 1]].data; let d = 0; for (let k = 0; k < a.length; k += 4 * 13) d += Math.abs(a[k] - z[k]); boomerang = d / (a.length / (4 * 13)) > 12;
       }
       const secs = pick.reduce((t, i, j) => t + (j ? g.frames.slice(pick[j - 1], i).reduce((u, f) => u + f.delay, 0) : 0), 0) / 1000;
@@ -7418,8 +7457,15 @@ async function photoFromItem(it) {
   try { const blob = await (await fetchMedia(it.url)).blob(); if (blob.size < 15000 && !it.addedAt) return null; return { blob, credit: it.credit, title: it.title, source: it.page, origin: originOf(it), item: it }; } catch (e) { return null; }
 }
 async function gifFromItem(it) {
+  const S = it.saved, pickGiven = S ? (S.gifIdx || null) : null;
   const b = { id: String(it.id).replace(/^arena:/, ''), title: it.title, image: { original: { url: it.url } }, user: { full_name: String(it.credit || '').replace(/ · Are\.na$/, '') }, __slug: it.channel };
-  const pic = await gifPicFromBlock(b); if (pic) { pic.origin = originOf(it); pic.item = it; } return pic;
+  let pic;
+  if (S && !pickGiven) { // saved as start + step (or the whole loop): work out the frames once the GIF's length is known
+    const buf = await (await fetchMedia(it.url)).arrayBuffer(), g0 = gifDecode(buf, { keep: new Set() }), tot = g0 ? g0.frames.length : 0, n = S.frames.length;
+    const idx = S.gifStep === 'loop' || S.gifStep == null ? Array.from({ length: n }, (_, i) => Math.floor(i * tot / n)) : Array.from({ length: n }, (_, i) => (S.gifStart || 0) + i * S.gifStep);
+    pic = await gifPicFromBlock(b, idx);
+  } else pic = await gifPicFromBlock(b, pickGiven);
+  if (pic) { pic.origin = originOf(it); pic.item = it; } return pic;
 }
 async function videoFromItem(it) {
   const probe = document.createElement('video');
@@ -7446,12 +7492,31 @@ async function collectionPic() {
     const it = pool[Math.random() * pool.length | 0]; bucketRound.add(it.id);
     const pic = it.kind === 'gif' ? await gifFromItem(it) : it.kind === 'video' ? await videoFromItem(it) : await photoFromItem(it);
     if (!pic) continue;
-    pic.__sub = it.kind === 'photo' ? (Math.random() < 0.5 ? 'cycle' : 'still') : it.kind;
-    pic.__k = it.kind === 'photo' ? (pic.__sub === 'still' ? 'still' : 'cycle') : 'video';
+    pic.__sub = it.saved ? it.saved.kind : it.kind === 'photo' ? (Math.random() < 0.5 ? 'cycle' : 'still') : it.kind;
+    pic.__k = pic.__sub === 'still' ? 'still' : pic.__sub === 'cycle' ? 'cycle' : 'video';
     bucketTrouble = ''; return pic;
   }
   bucketTrouble = 'bucket items won’t load'; window.__mockKindLabel && window.__mockKindLabel();
   throw new Error('no usable bucket item after 6 tries');
+}
+// a bucket item saved from the photo tab, made again from its saved settings: each frame set exactly (curatorSet /
+// curatorSetFrame), on the same picture / the same GIF frames / the same moments of the clip
+async function renderSaved(ed, pic) {
+  const S = pic.item.saved, n = S.frames.length, png = (cv) => new Promise(r => cv.toBlob(r, 'image/png'));
+  let srcBlobs = null;
+  if (S.kind === 'gif') srcBlobs = pic.frameBlobs;
+  else if (S.kind === 'video') { const info = await ed.curatorClipInfo(pic.blob); srcBlobs = await ed.curatorClipFrames(pic.blob, +S.start || 0, Math.max(0.01, (+S.dt || 0.1) * (info.fps || 30)), n); }
+  if (srcBlobs) await ed.curatorPrepFrames(srcBlobs); else await ed.curatorLoad(pic.blob);
+  const blobs = [];
+  for (let i = 0; i < n; i++) { blobs.push(await png(srcBlobs ? ed.curatorSetFrame(i, S.frames[i]) : ed.curatorSet(S.frames[i]))); await new Promise(r => setTimeout(r, 0)); await waitCalm(); }
+  if (srcBlobs) ed.curatorSetFrame(0, S.frames[0]); else ed.curatorSet(S.frames[0]);
+  const settings = ed.currentEditorSettings ? ed.currentEditorSettings() : null;
+  // the moving sliders, by label (what the card's readout shows)
+  const anim = {}; try { const labels = Object.fromEntries(ed.curatorControls().sliders.map(x => [x.id, x.label])); const ids = new Set(S.frames.flatMap(f => Object.keys(f.sliders || {})));
+    for (const id of ids) { const vals = S.frames.map(f => +(f.sliders || {})[id] || 0); if (new Set(vals).size > 1) anim[labels[id] || id] = vals; } } catch (e) {}
+  if (S.kind === 'still') return { blob: blobs[0], look: settings, settings };
+  return { blobs, blob: blobs[0], srcBlobs, look: settings, settings, anim, boomerang: !!S.boom, frameMs: S.ms || 500,
+    video: S.kind === 'cycle' ? null : { ...(S.video || {}), ...(S.kind === 'video' ? { start: +S.start || 0, seconds: +((S.dt || 0) * (n - 1)).toFixed(2) } : {}) } };
 }
 async function photoFromPool() {
   for (let t = 0; t < 4; t++) { const it = await poolTake('photo'); if (!it) return null; const pic = await photoFromItem({ ...it, kind: 'photo' }); if (pic) return pic; }
@@ -7588,7 +7653,10 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       await waitCalm();
       try { ed.__noGate = fromBucket; } catch (e) {} // (hand-picked: the dull gate doesn't second-guess the bucket)
       let made1;
-      if (kind === 'video') {
+      if (fromBucket && pic.item && pic.item.saved) { // saved with its settings: made exactly as it was saved
+        try { made1 = await renderSaved(ed, pic); } catch (e) { console.warn('gallery: saved bucket item failed —', e.message); continue; }
+      }
+      if (kind === 'video' && !made1) {
         try { made1 = pic.frameBlobs ? await ed.curatorRenderFrames(pic.frameBlobs, null, { boomerang: pic.boomerang, video: pic.meta }) : await ed.curatorRenderVideo(pic.blob); vidFails = 0; videoOk++; videoSourceResult(pic.from, true); window.__mockKindLabel && window.__mockKindLabel(); }
         catch (e) { if (e && e.quality) { qualitySkips++; noteDull(pic, e); window.__mockKindLabel && window.__mockKindLabel(); console.log('gallery: video ' + e.message); continue; } vidFails++; videoBad++; videoSourceResult(pic.from, false); videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: video cycle failed —', e.message); ed = null; made = 0; continue; }
       }

@@ -1294,18 +1294,10 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   /* LIVELY: a faint white line sweeps down the list now and then, a row that moves up flashes white for a moment,
      and a small white dot breathes beside the arrow */
   #keyTicker { isolation: isolate; }
-  #keyTicker::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; z-index: 2; pointer-events: none;
-                      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.55) 30%, rgba(255,255,255,0.55) 70%, transparent);
-                      animation: ktSweep 3.6s linear infinite; opacity: 0; }
-  #keyTicker.open:not(.folded)::after { opacity: 1; }
-  @keyframes ktSweep { 0% { transform: translateY(0); opacity: 0; } 8% { opacity: 0.8; } 70% { transform: translateY(196px); opacity: 0; } 100% { transform: translateY(196px); opacity: 0; } }
-  #keyTicker .ktRow.moved { animation: ktFlash 0.7s ease-out; }
-  @keyframes ktFlash { from { background: rgba(255, 255, 255, 0.28); } to { background: transparent; } }
+  #keyTicker .ktRow.moved { animation: ktFlash 1.4s ease-out; }
+  @keyframes ktFlash { from { background: rgba(255, 255, 255, 0.1); } to { background: transparent; } }
   #keyTicker .ktRow.sel.moved { animation: none; }
   #keyTicker .ktFold { position: relative; }
-  #keyTicker .ktFold::before { content: ''; position: absolute; left: 11px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: #fff; animation: ktBreathe 2.2s ease-in-out infinite; }
-  #keyTicker.folded .ktFold::before { display: none; }
-  @keyframes ktBreathe { 0%, 100% { opacity: 0.15; transform: scale(0.8); } 50% { opacity: 0.9; transform: scale(1.15); } }
   /* the arrow: folds the list up into a small tab (the arrow alone); tap the tab to open it again. The key closes it completely */
   #keyTicker .ktFold { display: block; width: 100%; height: 20px; padding: 0; border: 0; background: none; color: var(--lightgreen); cursor: pointer; -webkit-tap-highlight-color: transparent; opacity: 0.8; }
   #keyTicker .ktFold svg { display: block; margin: 0 auto; transition: transform 0.22s ease; }
@@ -7271,10 +7263,14 @@ function keyTickerRows() {
   }
   return out.slice(0, 60);
 }
+// (cities only; a picture sent to several places names the farthest of them)
+const ktCity = (g) => String(placeName(g) || '').split(',')[0].trim();
 const ktText = (x) => {
-  const ev = x.ev, n = x.evs.size;
-  if (n > 1) { const to = new Set([...x.evs].filter(e => e.downloadGeo).map(e => placeName(e.downloadGeo))); return placeName(ev.sentGeo) + ' → ' + (to.size ? to.size + (to.size === 1 ? ' place' : ' places') : n + ' places'); }
-  return x.part === 'received' ? placeName(ev.downloadGeo) + ' ← ' + placeName(ev.sentGeo) : tickerText(ev);
+  const ev = x.ev;
+  if (x.part === 'received') return ktCity(ev.downloadGeo) + ' ← ' + ktCity(ev.sentGeo);
+  let far = null, fd = -1;
+  for (const e of x.evs) { if (!e.downloadGeo) continue; const a = lightLonLat(e, 'sent'), b = lightLonLat(e, 'received'); const d = a && b ? d3.geoDistance(a, b) : 0; if (d > fd) { fd = d; far = e; } }
+  return far ? ktCity(ev.sentGeo) + ' → ' + ktCity(far.downloadGeo) : ktCity(ev.sentGeo) + ' → …';
 };
 function keyTickerRefresh() {
   if (!keyTickerEl.classList.contains('open')) return;

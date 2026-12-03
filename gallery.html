@@ -170,8 +170,8 @@ async function makeCycleGif(sources, opts) {
     '.pvStage canvas.pvCycCv{width:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}#photoView .pvStage img.pvSave{position:absolute;inset:0;width:100%;height:100%;opacity:.001;z-index:2}' +
     '#pvStrip{display:flex;gap:4px;width:100%;max-width:420px;margin-top:4px}#pvStrip canvas{flex:1 1 0;min-width:0;width:100%;height:auto;image-rendering:pixelated;opacity:.45;outline:1px solid transparent;outline-offset:1px;cursor:pointer;transition:opacity .15s}#pvStrip canvas.on{opacity:.8;outline-color:rgba(245,238,220,.32)}#pvStrip.paused canvas.on{outline-style:dashed}' +
     '.pvCell.pvAnim{cursor:pointer;-webkit-tap-highlight-color:transparent}.pvCell.pvAnim input{pointer-events:none;opacity:1}.pvCell.pvAnim .pvL::after{content:" ∿";color:rgba(240,230,210,.45)}.pvCell.pvAnim .pvV{color:#f5eedc!important}' +
-    '#pvPanel{touch-action:pan-y}#pvPanel .pvCell[data-id] input{pointer-events:none}#pvMotionBody{touch-action:pan-y}#pvMotionBody .pvDial input{pointer-events:none}' +
-    '.pvCell[data-id].off .pvL,.pvCell[data-id].off .pvV,.pvCell.pvAnim.off .pvL,.pvCell.pvAnim.off .pvV{text-decoration:line-through;text-decoration-color:#e5483b;text-decoration-thickness:1px}' + /* switched off: a thin red line through it */
+    '#pvMotionBody .pvDial.dis .pvL,#pvMotionBody .pvDial.dis .pvV{opacity:.35}#pvPanel{touch-action:pan-y}#pvPanel .pvCell[data-id] input{pointer-events:none}#pvMotionBody{touch-action:pan-y}#pvMotionBody .pvDial input{pointer-events:none}' +
+    '.pvCell[data-id].off .pvL,.pvCell.pvAnim.off .pvL{text-decoration:line-through;text-decoration-color:#e5483b;text-decoration-thickness:1px}' + /* switched off: a thin red line through it */
     '.pvVidInfo{font-size:10px!important;color:rgba(240,230,210,.45)!important}.pvClip{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;margin-top:10px}.pvClip video{width:100%;display:block;border-radius:4px;background:#000}.pvClip p{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
     '#pvMotion{width:100%;max-width:420px;margin-top:2px}#pvMotionBtn{color:rgba(240,230,210,.6);font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;padding:10px 0 8px}#pvMotionBtn svg{transition:transform .2s}#pvMotion.open #pvMotionBtn svg{transform:rotate(180deg)}#pvMotionBody{display:none;flex-direction:column;gap:10px;padding:12px 14px;border-radius:10px;background:#1e1712}#pvMotion.open #pvMotionBody{display:flex}.pvDial input[disabled]{opacity:.3}' +
     '#pvMotionBody,#pvMotionBody *{font:300 11px "SF Mono",Menlo,monospace!important;letter-spacing:.04em}#pvMotionBody .pvCell{display:flex;align-items:center;gap:12px}#pvMotionBody .pvL{flex:none;width:44px;color:rgba(240,230,210,.6)}#pvMotionBody .pvV{flex:none;min-width:120px;text-align:right;color:#f5eedc}#pvMotionBody .pvNote{color:rgba(240,230,210,.45)}' +
@@ -735,7 +735,8 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       row.hidden = false;
       let gen = 0, timer = 0, vid = null, vidUrl = null, vidBlob = null;
       const say = (html) => { note.innerHTML = html || ''; };
-      const dropVid = () => { if (vid) { vid.remove(); vid = null; } if (P) P.prettyHold = false; if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; } vidBlob = null; };
+      let vidWatch = 0;
+      const dropVid = () => { clearInterval(vidWatch); vidWatch = 0; if (vid) { vid.remove(); vid = null; } if (P) P.prettyHold = false; if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; } vidBlob = null; };
       const lerpSt = (a, b, f) => { const o = JSON.parse(JSON.stringify(a)); for (const id of new Set([...Object.keys(a.sliders || {}), ...Object.keys(b.sliders || {})])) { const v = (+(a.sliders[id] || 0)) + ((+(b.sliders[id] || 0)) - (+(a.sliders[id] || 0))) * f; if (v > 0.05) o.sliders[id] = Math.round(v * 10) / 10; else delete o.sliders[id]; } return o; };
       const build = async () => {
         const my = ++gen, live = () => my === gen && prettyOn;
@@ -775,8 +776,21 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         const blob = await ed.curatorEncodeMp4(count, order, fps, drawFrame, (j, m) => { if (live()) say('making the smooth version… ' + Math.round(j / m * 100) + '%'); }, () => !live());
         if (!blob || !live()) return;
         dropVid(); vidBlob = blob; vidUrl = URL.createObjectURL(blob);
-        vid = document.createElement('video'); vid.className = 'pvPrettyVid'; vid.muted = true; vid.loop = true; vid.autoplay = true; vid.playsInline = true; vid.setAttribute('playsinline', ''); vid.src = vidUrl;
-        P.stage.appendChild(vid); vid.play().catch(() => {}); P.prettyHold = true; // (the video covers the cycle now — no need to keep drawing under it)
+        vid = document.createElement('video'); vid.className = 'pvPrettyVid'; vid.muted = true; vid.loop = true; vid.autoplay = true; vid.playsInline = true; vid.setAttribute('playsinline', ''); vid.setAttribute('muted', ''); // (iPhone autoplay wants the muted attribute itself) vid.src = vidUrl;
+        // the video only takes over once it's really PLAYING (an iPhone can refuse to autoplay — Low Power Mode does —
+        // and a stopped video over the cycle looked like the cycle stalling). Until then, and whenever it stops
+        // moving, it steps aside and the cycle plays underneath; it's still there to save either way.
+        vid.style.visibility = 'hidden'; P.stage.appendChild(vid);
+        const showVid = (on) => { if (!vid) return; vid.style.visibility = on ? '' : 'hidden'; P.prettyHold = on; };
+        vid.addEventListener('playing', () => showVid(true));
+        vid.play().catch(() => showVid(false));
+        let lastT = -1, still = 0;
+        clearInterval(vidWatch); vidWatch = setInterval(() => {
+          if (!vid || document.hidden) return;
+          if (vid.paused || vid.currentTime === lastT) { still++; if (still === 1) vid.play().catch(() => {}); if (still >= 2) showVid(false); }
+          else { still = 0; if (vid.style.visibility === 'hidden') showVid(true); }
+          lastT = vid.currentTime;
+        }, 800);
         say('<a href="#" id="pvPrettySave">save video</a> · ' + (blob.size / 1048576).toFixed(1) + ' MB');
         note.querySelector('#pvPrettySave').onclick = async (e) => {
           e.preventDefault(); const file = new File([vidBlob], 'pretty-' + Date.now() + '.mp4', { type: 'video/mp4' });
@@ -860,7 +874,7 @@ function pvMotionDials(P, ed) {
     const ev = body.querySelector('#pvEvery'), sv = body.querySelector('#pvStart'), evV = body.querySelector('#pvEveryV'), svV = body.querySelector('#pvStartV'), note = body.querySelector('#pvMotionNote');
     const fillR = (el) => el.style.setProperty('--p', ((el.value - el.min) / Math.max(1, el.max - el.min) * 100) + '%');
     const show = () => {
-      ev.value = steps.indexOf(cur.step); sv.max = maxStart(); cur.start = Math.min(cur.start, maxStart()); sv.value = cur.start; sv.disabled = cur.step === 'loop';
+      ev.value = steps.indexOf(cur.step); sv.max = maxStart(); cur.start = Math.min(cur.start, maxStart()); sv.value = cur.start; sv.disabled = cur.step === 'loop'; sv.closest('.pvDial').classList.toggle('dis', sv.disabled); // (start can't move on the whole loop: its words grey out too)
       evV.textContent = cur.step === 'loop' ? 'whole loop' : cur.step + (cur.step === 1 ? ' frame' : ' frames') + ' · ' + fmtS(secOf(cur.step) - secOf(0));
       svV.textContent = cur.step === 'loop' ? '—' : fmtS(secOf(cur.start));
       const spanS = cur.step === 'loop' ? dur : secOf(cur.start + (P.n - 1) * cur.step) - secOf(cur.start);

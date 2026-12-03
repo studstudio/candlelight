@@ -7716,7 +7716,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
   // sample photos cycle too even though its hidden editor gets reloaded now and then.
   const SLIDER_ON_BY_PHASE = [0.1, 0.18, 0.35];      // each common slider's chance of turning on, per phase
   const SLIDER_CURVE = 2.8, SLIDER_CURVE_JUICED = 0.6; // value shaping: 2.8 = mostly subtle (half at 19 or less); 0.6 = mostly strong (half at 67 or more)
-  const SLIDER_ON_RARE = { sliceSlider: 0.045, kuwaharaSlider: 0.045, outlineSlider: 0.07, dotgridSlider: 0.06, glimmerSlider: 0.1, shimmerSlider: 0.05, datamoshSlider: 0.06 }; // the rare ones (fixed whatever the phase) — the dot grid changes everything, so it's kept scarce
+  const SLIDER_ON_RARE = { sliceSlider: 0.045, kuwaharaSlider: 0.045, contourSlider: 0.025, outlineSlider: 0.07, dotgridSlider: 0.06, glimmerSlider: 0.1, shimmerSlider: 0.05, datamoshSlider: 0.06 }; // the rare ones (fixed whatever the phase) — the dot grid changes everything, so it's kept scarce
   // TONE: steps 80%–104% (0–20) all equally likely (~89% together); the stronger ones are rarer and rarer —
   // the tone symbol's top bars fill from step 23 up, so those are kept scarce: 110%–118% (21–22) 2.5% each,
   // 125%–165% (23–30) 5% together, tapering; 172%–190% (31–34) 1.5% together. (weights in percent)

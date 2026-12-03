@@ -1140,7 +1140,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #ecShow { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; display: none; }
   #ecImgWrap.revealing { background: transparent; }
   /* a photo on the card can be tapped to open it full size in a new tab */
-  #ecImgWrap.has-photo { pointer-events: auto; cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
+  #ecImgWrap.has-photo { pointer-events: auto; cursor: zoom-in; -webkit-tap-highlight-color: transparent; touch-action: none; }
+  #ecImgWrap img, #ecImgWrap canvas { -webkit-user-drag: none; user-select: none; }
   #ecImgWrap.revealing #ecShow { display: block; }
   /* the canvas stays up as the final picture, so the real <img> lies invisibly on top of it: press and hold
      lands on the image itself (the phone's Save / Share menu) instead of on a canvas, which offers nothing */
@@ -6312,6 +6313,46 @@ imgEl.addEventListener('load', fitImgBox); fitImgBox();
 // pixels (image-rendering: pixelated). Opened bare, the browser would smooth the 400x300 dither while
 // fitting it to the screen, and the dots would melt back into what looks like the original photo.
 imgWrap.addEventListener('pointerdown', (e) => { if (imgWrap.classList.contains('has-photo')) e.stopPropagation(); });
+// PANNING OVER THE PHOTO: the photo keeps its own touches (a tap opens the photo tab, press-and-hold is the phone's Save
+// menu), but a drag that starts on it moves the map, and two fingers pinch-zoom it — the same as on the map itself.
+// A touch that moves more than a few pixels is a pan, not a tap (so it doesn't open the photo tab).
+{
+  const pts = new Map(); let panning = false, last = null;
+  const mid = () => { const a = [...pts.values()]; const x = a.reduce((t, p) => t + p.x, 0) / a.length, y = a.reduce((t, p) => t + p.y, 0) / a.length; const d = a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0; return { x, y, d, n: a.length }; };
+  const moveMap = (dx, dy, f, cx, cy) => {
+    if (in3D && terrainMapInstance) {
+      const M = terrainMapInstance;
+      if (dx || dy) M.panBy([-dx, -dy], { duration: 0, animate: false });
+      if (f && f !== 1) { const r = M.getContainer().getBoundingClientRect(); M.zoomTo(M.getZoom() + Math.log2(f), { around: M.unproject([cx - r.left, cy - r.top]), duration: 0, animate: false }); }
+      return;
+    }
+    if (docked) return;
+    const sel = d3.select(canvas), r = canvas.getBoundingClientRect();
+    if (dx || dy) sel.call(zoomBehavior.translateBy, dx / transform.k, dy / transform.k);
+    if (f && f !== 1) sel.call(zoomBehavior.scaleBy, f, [cx - r.left, cy - r.top]);
+  };
+  imgWrap.addEventListener('pointerdown', (e) => {
+    if (!imgWrap.classList.contains('has-photo')) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+    try { imgWrap.setPointerCapture(e.pointerId); } catch (er) {}
+    last = mid(); if (pts.size > 1) panning = true;
+  });
+  imgWrap.addEventListener('pointermove', (e) => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    if (!panning && Math.hypot(p.x - p.x0, p.y - p.y0) > 8) { panning = true; last = mid(); }
+    if (!panning) return;
+    const m = mid(); if (!last || m.n !== last.n) { last = m; return; }
+    moveMap(m.x - last.x, m.y - last.y, m.n > 1 && last.d > 0 ? m.d / last.d : 1, m.x, m.y);
+    last = m; wake();
+  });
+  const end = (e) => {
+    if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId);
+    if (panning) { cardTapAt = performance.now(); last = pts.size ? mid() : null; } // (no photo tab for the end of a pan)
+    if (!pts.size) panning = false;
+  };
+  imgWrap.addEventListener('pointerup', end); imgWrap.addEventListener('pointercancel', end);
+}
 { // tap the credit: the picture's own page on Wikimedia Commons, in a new tab
   const credEl = document.getElementById('ecCredit');
   credEl.addEventListener('pointerdown', (e) => { if (credEl.classList.contains('link')) e.stopPropagation(); });

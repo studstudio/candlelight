@@ -224,7 +224,7 @@ async function makeCycleGif(sources, opts) {
     'body.pvPretty #pvStrip{display:none}body.pvPretty .pvStage{box-shadow:0 0 0 1px rgba(140,200,255,.35)}body.pvPretty .pvStage canvas,body.pvPretty .pvStage img,body.pvPretty .pvLiveCv,body.pvPretty .pvStage video{image-rendering:pixelated!important}body.pvPretty #pvStrip canvas.on{outline-color:rgba(156,207,255,.45)}' +
     '.pvStage .pvPrettyVid{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;background:#000;image-rendering:pixelated;pointer-events:none}.pvStage.pvHeld .pvPrettyVid{display:none}' +
     '#pvPrettyBanner{width:100%;max-width:420px;margin:0 0 12px;text-align:center}#pvPrettyBanner .pbOff{background:none;border:0;color:#cfc4ff;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.08em;padding:4px 0;border-bottom:1px solid rgba(156,207,255,.45);cursor:pointer}#pvPrettyBanner .pbInfo{background:none;border:1px solid rgba(240,230,210,.3);color:rgba(240,230,210,.45);font:300 9px "SF Mono",Menlo,monospace;width:15px;height:15px;border-radius:50%;padding:0;margin-left:6px;vertical-align:middle;line-height:13px;cursor:pointer}#pvPrettyBanner .pbVs{display:block;margin-top:6px;opacity:.6}#pvPrettyBanner .pbVs s{text-decoration-thickness:1px;opacity:.8}#pvPrettyBanner .pbFaint{opacity:.45}#pvPrettyBanner p{margin:8px auto 0!important;max-width:360px;text-align:left!important;font-size:10px;line-height:1.55;color:rgba(214,206,255,.75)}' +
-    '.pvLineage{margin-top:-4px!important;font-size:11px;color:rgba(240,230,210,.8)}.pvLineage .brLabel{color:rgba(240,230,210,.5);white-space:nowrap}.pvLineage .brIcon{width:1.05em;height:1.05em;vertical-align:-.18em;margin-right:.15em;color:#b5fb00}.pvLineage a{color:#b5fb00;text-decoration:none}' +
+    '.pvLineage{margin-top:-4px!important;font-size:11px;color:rgba(240,230,210,.8)}.pvLineage .brLabel{color:rgba(240,230,210,.5);white-space:nowrap}.pvLineage .brIcon{width:1.05em;height:1.05em;vertical-align:-.18em;margin-right:.15em;color:#b5fb00}.pvLineage a{color:#b5fb00;text-decoration:none;padding:8px 2px;margin:-8px -2px}.pvLineage a:active,.pvLineage a.tapped{text-decoration:underline;text-underline-offset:3px}' +
     '.pvVerdictRow{margin-top:10px!important;display:flex;gap:16px;justify-content:center;align-items:baseline}.pvVerdictRow a{color:rgba(240,230,210,.5);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.25);font-size:11px}.pvVerdictRow a.on{color:#f0e6d2}.pvVerdictRow.sent a:not(.on){opacity:.3}.pvVerdictRow.sent #pvVerdictNote a{opacity:1;color:rgba(240,230,210,.8)}#pvVerdictNote,.pvBucketNote{font-size:10px;color:rgba(240,230,210,.5)}.pvBucketRow{margin-top:4px!important}.pvBucketNote a{font-size:10px!important}' +
     '.pvFoot2{margin-top:6px}#pvSend{-webkit-touch-callout:default}.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
   const blackBar = () => { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#000000')); }; // the address bar: black here, not the gallery's beige
@@ -249,7 +249,7 @@ async function makeCycleGif(sources, opts) {
         const ln = document.createElement('p'); ln.className = 'pvLineage'; ln.append(lineageLabel(chain.length));
         let alive = () => false; try { if (window.opener && window.opener.__lightAlive) alive = (id) => window.opener.__lightAlive(id); } catch (e) {}
         chain.slice(0, 3).forEach((c, i) => { if (i) ln.append(' ← '); const sp = document.createElement(alive(c.id) ? 'a' : 'span'); sp.textContent = c.place || 'a light';
-          if (sp.tagName === 'A') { sp.href = '#'; sp.addEventListener('click', (e) => { e.preventDefault(); let ok = false; try { ok = window.opener.__openLightPhotoTab(c.id); } catch (er) {} if (!ok) { const t = document.createElement('span'); t.textContent = sp.textContent; sp.replaceWith(t); } }); }
+          if (sp.tagName === 'A') { sp.href = '#'; sp.addEventListener('click', (e) => { e.preventDefault(); sp.classList.add('tapped'); let ok = false; try { ok = window.opener.__openLightPhotoTab(c.id); } catch (er) {} if (!ok) { const t = document.createElement('span'); t.textContent = sp.textContent; sp.replaceWith(t); } }); }
           ln.append(sp); });
         v.append(ln);
     } }
@@ -273,6 +273,15 @@ async function makeCycleGif(sources, opts) {
       box.addEventListener('click', (e) => { e.preventDefault(); window.open(source, '_blank', 'noopener'); });
       const lab = box.querySelector('p'); if (lab) lab.textContent += ' · tap to open the source';
     };
+    // a PHOTO (a still, or a drift through settings): the original picture below, as a GIF cycle shows its GIF
+    if (srcUrl && !(cyc && cyc.video)) {
+      const box = document.createElement('div'); box.className = 'pvClip';
+      const g = document.createElement('img'); g.src = srcUrl; g.alt = 'original photo'; g.style.cssText = 'width:100%;display:block;border-radius:4px;background:#000;image-rendering:auto';
+      const lab = document.createElement('p'); lab.textContent = 'original photo';
+      g.onload = () => { if (g.naturalWidth) lab.textContent = 'original photo — ' + g.naturalWidth + '×' + g.naturalHeight + (box.style.cursor ? ' · tap to open the source' : ''); };
+      g.onerror = () => { lab.textContent = 'original photo no longer available — reopen it from the gallery'; };
+      box.append(g, lab); v.append(box); linkToSource(box);
+    }
     if (P && cyc.video) { // (testing) how this video cycle was cut, and the original clip playing below
       const V = cyc.video, f = (x) => (+x).toFixed(x < 10 ? 2 : 1).replace(/\.?0+$/, '') + ' s';
       const info = document.createElement('p'); info.className = 'pvVidInfo';
@@ -1383,6 +1392,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   .brLabel { color: var(--cream-dim); white-space: nowrap; } .brIcon { width: 1.1em; height: 1.1em; vertical-align: -0.2em; margin-right: 0.15em; color: var(--lightgreen); }
   #ecRemix:empty { display: none; }
   #ecRemix span.on { color: var(--lightgreen); cursor: pointer; } /* still on the map: lime, and taps to it */
+  #ecRemix span.on.tapped { text-decoration: underline; text-underline-offset: 2px; }
   #ecLook { order: 2; width: var(--card-w, 128px); display: flex; flex-direction: column; align-items: flex-end; gap: 0; letter-spacing: 0.02em; position: relative; margin-top: -3px; } /* cancels #ecMedia's gap: tab / panel sit flush against the photo */
   #ecLook:empty { display: none; }
   #ecLookBtn { width: 26px; height: 13px; padding: 0; margin-top: 0; border: 0; border-radius: 0 0 3px 3px; background: var(--panel); color: var(--cream-dim);
@@ -1445,6 +1455,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #pickModeBtn { bottom: 160px; }
   /* sample photos: little cycles or stills (dev aid) */
   #mockKindBtn { bottom: 192px; }
+  #consoleBtn { position: absolute; left: 12px; bottom: 256px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
   #bucketBtn { position: absolute; left: 12px; bottom: 224px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
   #dullBtn { position: absolute; left: 104px; bottom: 224px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
   #spotsPanel {
@@ -1533,7 +1544,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     border: 0; border-radius: 50%; background: rgba(29,22,16,0.55); color: var(--cream); font-size: 12px; line-height: 26px;
     text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   #app.toggles-hidden #togglesBtn { background: rgba(29,22,16,0.12); color: rgba(74,58,34,0.45); }
-  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #dullBtn, #app.toggles-hidden #bucketBtn,
+  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #dullBtn, #app.toggles-hidden #bucketBtn, #app.toggles-hidden #consoleBtn,
   #app.toggles-hidden #spotsPanel, #app.toggles-hidden #layerToggles { display: none !important; }
 
   /* CARD TAPS: the card's text boxes, credit, settings tab and thumbnails don't catch touches themselves — touches
@@ -1707,7 +1718,20 @@ async function curTasteSkip(pic) { // pass over a picture whose numbers sit wher
 }
 </script>
 <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
-<script>if (!window.__PHOTO_VIEW) eruda.init();</script>
+<script>
+// the CONSOLE (eruda): no floating gear on the map — it opens from "console ▸" among the hideable toggles
+if (!window.__PHOTO_VIEW && window.eruda) {
+  eruda.init();
+  const hideGear = () => { try { if (eruda._entryBtn && eruda._entryBtn.hide) eruda._entryBtn.hide(); const r = document.getElementById('eruda'), eb = r && (r.shadowRoot || r).querySelector('.eruda-entry-btn'); if (eb) eb.style.display = 'none'; } catch (e) {} };
+  hideGear(); setTimeout(hideGear, 500); setTimeout(hideGear, 2000);
+  window.addEventListener('DOMContentLoaded', () => {
+    const b = document.createElement('button'); b.id = 'consoleBtn'; b.type = 'button'; b.textContent = 'console ▸';
+    let open = false;
+    b.addEventListener('click', (e) => { e.stopPropagation(); open = !open; try { open ? eruda.show() : eruda.hide(); } catch (er) {} b.textContent = open ? 'console ▾' : 'console ▸'; hideGear(); });
+    (document.querySelector('main') || document.body).appendChild(b);
+  });
+}
+</script>
 <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 <script type="module">
@@ -6590,6 +6614,12 @@ const cardTapJustNow = () => performance.now() - cardTapAt < 450;
     const lb = document.getElementById('ecLookBtn');
     if (lb && lb.offsetParent) { const r = lb.getBoundingClientRect(), PX = 18, PY = 14;
       if (e.clientX >= r.left - PX && e.clientX <= r.right + PX && e.clientY >= r.top - PY && e.clientY <= r.bottom + PY) { cardTapAt = performance.now(); lb.click(); return; } }
+    // the rework line is small too: a tap anywhere on it — or just around it — takes the nearest place still on the map
+    const rw = document.getElementById('ecRemix');
+    if (rw && rw.classList.contains('link') && rw.offsetParent) { const r = rw.getBoundingClientRect(), PX = 14, PY = 14;
+      if (e.clientX >= r.left - PX && e.clientX <= r.right + PX && e.clientY >= r.top - PY && e.clientY <= r.bottom + PY) {
+        let best = null, bd = Infinity; for (const sp of rw.querySelectorAll('span.on')) { const q = sp.getBoundingClientRect(), d = Math.max(q.left - e.clientX, 0, e.clientX - q.right); if (d < bd) { bd = d; best = sp; } }
+        if (best) { cardTapAt = performance.now(); reworkGo(best); return; } } }
     if (cardEl.contains(e.target)) return; // landed on a part that takes touches itself (the photo)
     cardEl.classList.add('hitTest'); const el = document.elementFromPoint(e.clientX, e.clientY); cardEl.classList.remove('hitTest');
     const part = el && cardEl.contains(el) && el.closest('.ecGroup, #ecCredit.link, #ecRemix.link, #ecLookBtn, #ecLookList, #ecThumbs .th');
@@ -6637,9 +6667,15 @@ function remixChain(ev) { // [{ id, place, ev (the light, if it's still on the m
 // for photo tabs (opened from here): is a light still on the map, and open its photo tab
 window.__lightAlive = (id) => !!events.find(e => lightIdOf(e) === String(id));
 window.__openLightPhotoTab = (id) => { const e = events.find(x => lightIdOf(x) === String(id)); if (e) openPhotoTab(e); return !!e; };
+// a tapped rework place underlines (like a link being followed) for a moment, then the map goes to it
+function reworkGo(sp) {
+  const k = sp && sp.dataset.key; if (!k) return;
+  sp.classList.add('tapped');
+  setTimeout(() => { const p = events.find(x => evKey(x) === k); if (p) { openCardFramedAt(p, 'sent'); wake(); } }, 180);
+}
 document.getElementById('ecRemix').addEventListener('click', (e) => {
-  e.stopPropagation(); const sp = e.target.closest && e.target.closest('span.on'), k = sp && sp.dataset.key; if (!k) return;
-  const p = events.find(x => evKey(x) === k); if (p) { openCardFramedAt(p, 'sent'); wake(); }
+  e.stopPropagation(); const sp = e.target.closest && e.target.closest('span.on');
+  reworkGo(sp || document.querySelector('#ecRemix span.on'));
 });
 function openPhotoTab(forEv) { // (forEv: a light other than the card's — from another photo tab's lineage)
   if (!forEv && !imgWrap.classList.contains('has-photo')) return;

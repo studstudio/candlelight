@@ -8981,6 +8981,7 @@ const REACH_VISIBLE = 7;                   // reach: trips shown across one scre
 const REACH_N = 21;                         // reach: how many of the most recent arrivals it shows
 const REACH_INTRO_MS = 1300;               // reach: first open spreads out from the centre over this long (swifter than the other bars)
 const REACH_FILL_MS = 1000;                // reach: a new segment's colour opens from its centre over this long, once its space is made
+const REACH_NOTCH_MS = 450; // a burst's notches drawing down, after the middle line
 const REACH_LINE_MS = 2600;                // reach: how long the lime line takes to draw across a segment once it's in
 const SAGE = [182, 197, 155], LIME = [181, 251, 0], FAINT = [239, 199, 136]; // FAINT: the bars' track, a step deeper than the beige
 const rgbC = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -9438,9 +9439,10 @@ function drawBars(now) {
   const outlines = [];
   const isSelSt = (st) => st.members ? st.members.some(k => selSet.has(k)) : selSet.has(st.key); // a burst is highlighted when any of its lights is
   // notches: lime cuts, 1.5 px wide, the full height of the segment (lime segments get none)
-  const notch = (x, y, w, fracs, a) => { if (!fracs || !fracs.length || w < 4) return; const nw = 1.5;
+  // (nw: its width; hf: how much of it is drawn, from the top down)
+  const notch = (x, y, w, fracs, a, nw = 1.5, hf = 1) => { if (!fracs || !fracs.length || w < 4 || hf <= 0) return;
     c.fillStyle = `rgba(${LIME[0]},${LIME[1]},${LIME[2]},${a})`;
-    for (const f of fracs) c.fillRect(Math.round((x + w * f) * 2) / 2 - nw / 2, y, nw, BARS_H); };
+    for (const f of fracs) c.fillRect(Math.round((x + w * f) * 2) / 2 - nw / 2, y, nw, BARS_H * hf); };
   barsHitRects = [];
   let selReach = null, selLine = null; // where the highlighted light sits on the scrolling bars (content coords)
   const reachLabels = []; // distance labels for the reach segments (where, how wide, how far, selected?)
@@ -9534,7 +9536,12 @@ function drawBars(now) {
         c.fillStyle = rgbC(LIME, 0.95); c.fillRect(cxm - ll / 2, BARS_H / 2 - lh / 2, ll, lh);
       } else moving = true;
       if (st.w > 0) barsHitRects.push([Math.max(REACH_END_MARGIN, x), Math.min(W, x + w), 0, st.key]);
-      if (fe > 0.9) notch(cxm - wd / 2, 0, wd, st.notches, Math.min(1, (fe - 0.9) * 10)); // the burst's other destinations
+      // the burst's other destinations: as thin as the middle line, drawn in top to bottom once that line has finished
+      if (fe > 0.9 && st.notches && st.notches.length) {
+        const nu = (now - st.lineAt - REACH_LINE_MS) / REACH_NOTCH_MS, ne = nu <= 0 ? 0 : nu >= 1 ? 1 : 1 - Math.pow(1 - nu, 3);
+        if (nu < 1) moving = true;
+        notch(cxm - wd / 2, 0, wd, st.notches, Math.min(1, (fe - 0.9) * 10), 2 / dpr, ne);
+      }
       const isSel = isSelSt(st);
       if (isSel) outlines.push([x, 0, w, st.w > 0 ? fe : Math.min(1, st.v / (st.v0 || st.v || 1))]); // fades as it vanishes
       if (fe > 0.6 && st.w > 0 && cxm > REACH_END_MARGIN && cxm < W) reachLabels.push({ cx: cxm, w, mi: st.mi != null ? st.mi : st.w, sel: isSel });

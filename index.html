@@ -1297,6 +1297,8 @@ html, body { background-color: #fdd48d; background-image: none; }
 <div class="moire-row"><span class="moire-label">soften</span><input type="range" id="softenSlider" min="0" max="100" value="0"></div>
 <div class="moire-row"><span class="moire-label">emboss</span><input type="range" id="embossSlider" min="0" max="100" value="0"></div>
 <div class="moire-row"><span class="moire-label">deboss</span><input type="range" id="debossSlider" min="0" max="100" value="0"></div>
+<div class="moire-row"><span class="moire-label">dot grid</span><input type="range" id="dotgridSlider" min="0" max="100" value="0"></div>
+<div class="moire-row"><span class="moire-label">glimmer</span><input type="range" id="glimmerSlider" min="0" max="100" value="0"></div>
 </div>
 </div>
 <div class="reset-row"><div id="randomLookBtn" role="button" tabindex="0" style="margin:0; font-size:10px; opacity:.55; color:var(--neutral-grey); text-decoration:underline; text-underline-offset:3px; cursor:pointer; user-select:none; -webkit-user-select:none;">random</div><div id="autoCycleBtn" role="button" tabindex="0" style="display:none; margin:0 auto 0 14px; font-size:10px; opacity:.55; color:var(--neutral-grey); text-decoration:underline; text-underline-offset:3px; cursor:pointer; user-select:none; -webkit-user-select:none;">auto</div><button class="link-btn" id="applyAllBtn" type="button" style="display:none;">apply to all</button><div id="resetSlidersBtn" role="button" tabindex="0" style="margin:0 0 0 auto; text-align:right; font-size:10px; opacity:.55; color:var(--neutral-grey); text-decoration:underline; text-underline-offset:3px; cursor:pointer; user-select:none; -webkit-user-select:none;">reset sliders</div></div>
@@ -1590,7 +1592,7 @@ function baseLayerParams() {
     gridAmount: 0, hatchAmount: 0, scanAmount: 0, grainAmount: 0, chromaAmount: 0, reliefAmount: 0,
     outlineAmount: 0,
     dotStippleAmount: 0,
-    halationAmount: 0, echoAmount: 0, engraveAmount: 0, tiltshiftAmount: 0, wovenAmount: 0, solarizeAmount: 0, kuwaharaAmount: 0, sliceAmount: 0, pixelsortAmount: 0, contourAmount: 0, rimAmount: 0, radialAmount: 0, misregAmount: 0, paperAmount: 0, raysAmount: 0, fogAmount: 0, glossAmount: 0, softenAmount: 0, embossAmount: 0, debossAmount: 0,
+    halationAmount: 0, echoAmount: 0, engraveAmount: 0, tiltshiftAmount: 0, wovenAmount: 0, solarizeAmount: 0, kuwaharaAmount: 0, sliceAmount: 0, pixelsortAmount: 0, contourAmount: 0, rimAmount: 0, radialAmount: 0, misregAmount: 0, paperAmount: 0, raysAmount: 0, fogAmount: 0, glossAmount: 0, softenAmount: 0, embossAmount: 0, debossAmount: 0, dotgridAmount: 0, glimmerAmount: 0,
     opacityAmount: 1 // 0..1 — only meaningful for overlay layers (1 and 2); base is always fully opaque
   };
 }
@@ -1673,7 +1675,7 @@ function snapshotActiveLayerState() {
   layer.fogAmount = fogAmount;
   layer.glossAmount = glossAmount;
   layer.softenAmount = softenAmount;
-  layer.embossAmount = embossAmount; layer.debossAmount = debossAmount;
+  layer.embossAmount = embossAmount; layer.debossAmount = debossAmount; layer.dotgridAmount = dotgridAmount; layer.glimmerAmount = glimmerAmount;
   layer.opacityAmount = opacityAmount;
 }
 
@@ -1720,7 +1722,7 @@ function loadLayerStateToGlobals(idx) {
   fogAmount = layer.fogAmount || 0;
   glossAmount = layer.glossAmount || 0;
   softenAmount = layer.softenAmount || 0;
-  embossAmount = layer.embossAmount || 0; debossAmount = layer.debossAmount || 0;
+  embossAmount = layer.embossAmount || 0; debossAmount = layer.debossAmount || 0; dotgridAmount = layer.dotgridAmount || 0; glimmerAmount = layer.glimmerAmount || 0;
   opacityAmount = layer.opacityAmount;
 
   applyBoxStyle();
@@ -1754,7 +1756,7 @@ function loadLayerStateToGlobals(idx) {
   document.getElementById('fogSlider').value = Math.round(fogAmount * 100);
   document.getElementById('glossSlider').value = Math.round(glossAmount * 100);
   document.getElementById('softenSlider').value = Math.round(softenAmount * 100);
-  document.getElementById('embossSlider').value = Math.round(embossAmount * 100); document.getElementById('debossSlider').value = Math.round(debossAmount * 100);
+  document.getElementById('embossSlider').value = Math.round(embossAmount * 100); document.getElementById('debossSlider').value = Math.round(debossAmount * 100); document.getElementById('dotgridSlider').value = Math.round(dotgridAmount * 100); document.getElementById('glimmerSlider').value = Math.round(glimmerAmount * 100);
   invertBtn.classList.toggle('active', invert);
   patternBtn.textContent = PATTERN_LABELS[ditherPattern];
   filterButtons.forEach(b => b.classList.toggle('active', b.dataset.filter === FILTER_STEPS[filterStepIndex].label));
@@ -4843,7 +4845,7 @@ shaderBakeBtn.onclick = () => bakeShaderFrames();
 // ---------- cycle mode: multi-photo import + settings inheritance ----------
 const SETTING_KEYS = ['stepIndex', 'ditherPattern', 'invert', 'filterStepIndex',
   'gridAmount', 'hatchAmount', 'scanAmount', 'grainAmount', 'chromaAmount', 'reliefAmount',
-  'outlineAmount', 'dotStippleAmount', 'halationAmount', 'echoAmount', 'engraveAmount', 'tiltshiftAmount', 'wovenAmount', 'solarizeAmount', 'kuwaharaAmount', 'sliceAmount', 'pixelsortAmount', 'contourAmount', 'rimAmount', 'radialAmount', 'misregAmount', 'paperAmount', 'raysAmount', 'fogAmount', 'glossAmount', 'softenAmount', 'embossAmount', 'debossAmount', 'opacityAmount'];
+  'outlineAmount', 'dotStippleAmount', 'halationAmount', 'echoAmount', 'engraveAmount', 'tiltshiftAmount', 'wovenAmount', 'solarizeAmount', 'kuwaharaAmount', 'sliceAmount', 'pixelsortAmount', 'contourAmount', 'rimAmount', 'radialAmount', 'misregAmount', 'paperAmount', 'raysAmount', 'fogAmount', 'glossAmount', 'softenAmount', 'embossAmount', 'debossAmount', 'dotgridAmount', 'glimmerAmount', 'opacityAmount'];
 function copyLayerSettings(src, dst) { SETTING_KEYS.forEach(k => { dst[k] = src[k]; }); }
 
 // crop-area size, measured even while the section is collapsed to its strip
@@ -5065,7 +5067,7 @@ function resetActiveSliders() {
   const layer = currentStack()[activeLayerIdx];
   if (!layer) return;
   snapshotActiveLayerState();
-  ['gridAmount','hatchAmount','scanAmount','grainAmount','chromaAmount','reliefAmount','outlineAmount','dotStippleAmount','halationAmount','echoAmount','engraveAmount','tiltshiftAmount','wovenAmount','solarizeAmount','kuwaharaAmount','sliceAmount','pixelsortAmount','contourAmount','rimAmount','radialAmount','misregAmount','paperAmount','raysAmount','fogAmount','glossAmount','softenAmount','embossAmount','debossAmount'].forEach(k => { layer[k] = 0; });
+  ['gridAmount','hatchAmount','scanAmount','grainAmount','chromaAmount','reliefAmount','outlineAmount','dotStippleAmount','halationAmount','echoAmount','engraveAmount','tiltshiftAmount','wovenAmount','solarizeAmount','kuwaharaAmount','sliceAmount','pixelsortAmount','contourAmount','rimAmount','radialAmount','misregAmount','paperAmount','raysAmount','fogAmount','glossAmount','softenAmount','embossAmount','debossAmount','dotgridAmount','glimmerAmount'].forEach(k => { layer[k] = 0; });
   layer.opacityAmount = 1;
   if (layer.shader) {
     const preset = shaderPreset(layer.shader.id);
@@ -5080,7 +5082,7 @@ function resetActiveSliders() {
 document.getElementById('resetSlidersBtn').onclick = resetActiveSliders;
 
 // reset all: the same sliders as above, on every layer of every frame, and any shader is taken off (each frame gets its photo back)
-const SLIDER_KEYS = ['gridAmount','hatchAmount','scanAmount','grainAmount','chromaAmount','reliefAmount','outlineAmount','dotStippleAmount','halationAmount','echoAmount','engraveAmount','tiltshiftAmount','wovenAmount','solarizeAmount','kuwaharaAmount','sliceAmount','pixelsortAmount','contourAmount','rimAmount','radialAmount','misregAmount','paperAmount','raysAmount','fogAmount','glossAmount','softenAmount','embossAmount','debossAmount'];
+const SLIDER_KEYS = ['gridAmount','hatchAmount','scanAmount','grainAmount','chromaAmount','reliefAmount','outlineAmount','dotStippleAmount','halationAmount','echoAmount','engraveAmount','tiltshiftAmount','wovenAmount','solarizeAmount','kuwaharaAmount','sliceAmount','pixelsortAmount','contourAmount','rimAmount','radialAmount','misregAmount','paperAmount','raysAmount','fogAmount','glossAmount','softenAmount','embossAmount','debossAmount','dotgridAmount','glimmerAmount'];
 function resetAllFrameSliders() {
   if (animPlaying) stopAnimPreview(true);
   stopShaderPlay();
@@ -5679,6 +5681,56 @@ window.addEventListener('resize', () => {
 // SCALE: every effect was tuned at the lamp's 400x300. At a bigger size (pretty mode) its pixel distances
 // grow with it — fxS(W) is how many real pixels stand for one lamp pixel — so a look keeps its character at any size.
 function fxS(W) { return Math.max(1, W / PANEL_W); }
+// DOT GRID: the picture as a grid of round, glowing dots on dark — like a dot-matrix screen, after
+// @dwcminh.ascii's "lakeside". Each cell's dot carries the cell's average light (lifted a little, since the dark
+// gaps take some away), and a soft haze — a blurred copy laid over at low strength — fills the gaps the way
+// light spills between real dots. The slider sets the cell size (about 3 lamp pixels at its lightest up to ~10)
+// and how far the dots take over from the picture underneath.
+function fxDotGrid(gray, layer, W, H) {
+  const a = layer.dotgridAmount, S = fxS(W), c = Math.max(3, Math.round((3 + a * 7) * S));
+  const gw = Math.ceil(W / c), gh = Math.ceil(H / c), G = new Float32Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    let sum = 0, n = 0;
+    for (let y = gy * c; y < Math.min(H, gy * c + c); y++) for (let x = gx * c; x < Math.min(W, gx * c + c); x++) { sum += gray[y * W + x]; n++; }
+    G[gy * gw + gx] = Math.min(255, (sum / n) * 1.12 + 6);
+  }
+  const haze = fxBlur(gray, W, H, c * 0.9), HAZE = 0.18 + 0.12 * (1 - a);
+  const r = c * 0.43, edge = Math.max(0.6, S * 0.6); // the dot's radius, and how soft its rim is
+  const mix = Math.min(1, 0.55 + a * 0.6);
+  for (let y = 0; y < H; y++) {
+    const gy = Math.floor(y / c), cy = gy * c + c / 2;
+    for (let x = 0; x < W; x++) {
+      const gx = Math.floor(x / c), cx = gx * c + c / 2, d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+      const dot = Math.max(0, Math.min(1, (r - d) / edge + 0.5)), i = y * W + x;
+      const v = G[gy * gw + gx] * dot + haze[i] * HAZE * (1 - dot * 0.6);
+      gray[i] = gray[i] * (1 - mix) + v * mix;
+    }
+  }
+}
+// GLIMMER: light that blooms and twinkles. The brightest parts glow outward (a bloom of three softnesses over
+// everything, filling the dark), and small four-point sparkles catch on the brightest spots — water, sky, lit
+// leaves. They stay where they are but twinkle from frame to frame in a cycle, each on its own beat.
+function fxGlimmer(gray, layer, W, H) {
+  const a = layer.glimmerAmount, S = fxS(W), n = W * H;
+  const shine = new Float32Array(n);
+  for (let i = 0; i < n; i++) shine[i] = Math.max(0, gray[i] / 255 - 0.66) * 2.2;
+  const b1 = fxBlur(shine, W, H, 1.2 * S), b2 = fxBlur(shine, W, H, 4 * S), b3 = fxBlur(shine, W, H, 11 * S);
+  const k = 255 * (0.35 + a * 0.9);
+  for (let i = 0; i < n; i++) gray[i] = Math.min(255, gray[i] + (b1[i] * 0.45 + b2[i] * 0.4 + b3[i] * 0.3) * k);
+  // sparkles: spots from a fixed seed (they don't jump about), each twinkling on its own beat through the frames
+  const at = fxFrameOf(layer), fi = at && at.fi >= 0 ? at.fi : 0, rnd = fxRng(7919 + (at ? at.li : 0) * 131);
+  const lit = fxBlur(gray, W, H, 2 * S), tries = Math.round((60 + a * 340) * (n / (PANEL_W * PANEL_H)));
+  for (let t = 0; t < tries; t++) {
+    const x = Math.floor(rnd() * W), y = Math.floor(rnd() * H), phase = rnd() * Math.PI * 2, speed = 0.9 + rnd() * 1.6, size = rnd();
+    if (lit[y * W + x] < 175 + (1 - a) * 40) continue; // only where it's already bright
+    const tw = Math.sin(phase + fi * speed); if (tw < 0.15) continue; // off on this frame
+    const L = Math.max(1, Math.round((1.5 + size * 3.5 * a) * S)), peak = 255 * Math.min(1, tw * 1.25);
+    const put = (px, py, f) => { if (px < 0 || py < 0 || px >= W || py >= H) return; const j = py * W + px; gray[j] = Math.max(gray[j], peak * f + gray[j] * (1 - f)); };
+    put(x, y, 1);
+    for (let d = 1; d <= L; d++) { const f = Math.pow(1 - d / (L + 1), 1.6); put(x + d, y, f); put(x - d, y, f); put(x, y + d, f); put(x, y - d, f); }
+    if (S >= 2) for (let d = 1; d <= Math.round(L * 0.45); d++) { const f = 0.5 * Math.pow(1 - d / (L * 0.45 + 1), 2); put(x + d, y + d, f); put(x - d, y - d, f); put(x + d, y - d, f); put(x - d, y + d, f); }
+  }
+}
 function fxBlur(src, W, H, r) { // separable box blur, edge-clamped
   r = Math.max(1, Math.round(r)); const out = new Float32Array(W * H), tmp = new Float32Array(W * H), n = 2 * r + 1;
   for (let y = 0; y < H; y++) {
@@ -6115,6 +6167,11 @@ function computeLayerGray(layer, W, H) {
     gray[i] = t * 255;
   }
 
+  // the glowing dot grid and the glimmer come after the tone curve, so the dark gaps between dots and the bloom's
+  // soft light aren't pushed about by it — they're laid on the finished tones, just before the dither
+  if (layer.dotgridAmount > 0) fxDotGrid(gray, layer, W, H);
+  if (layer.glimmerAmount > 0) fxGlimmer(gray, layer, W, H);
+
   const levelCount = pretty ? 4 : 2; // the lamp: pure black & white; pretty mode: 4 grays
   const step = 255/(levelCount-1);
   function quantize(v){ v=Math.max(0,Math.min(255,v)); return Math.round(Math.round(v/step)*step); }
@@ -6410,6 +6467,7 @@ let grainAmount = 0;   // 0..1 — random noise, breaks up flat gradients organi
 let chromaAmount = 0;  // 0..1 — R/G/B channel offset before grayscale, ghostly fringing
 let reliefAmount = 0;  // 0..1 — bump-map style emboss, simulates a raking light for a "3D" carved look
 let embossAmount = 0, debossAmount = 0; // 0..1 — raised / pressed-in metal plate (see fxPlate)
+let dotgridAmount = 0, glimmerAmount = 0; // 0..1 — glowing dot grid, highlights that bloom and twinkle (see fxDotGrid / fxGlimmer)
 let outlineAmount = 0; // 0..1 — edge-detected contour extraction; suppresses interior tone, keeps only the line work
 let halationAmount = 0, echoAmount = 0, engraveAmount = 0, tiltshiftAmount = 0, wovenAmount = 0, solarizeAmount = 0, kuwaharaAmount = 0, sliceAmount = 0, pixelsortAmount = 0, contourAmount = 0, rimAmount = 0, radialAmount = 0, misregAmount = 0, paperAmount = 0, raysAmount = 0, fogAmount = 0, glossAmount = 0, softenAmount = 0; // 0..1 — the eight extra look sliders (halation, echo, engrave, tilt shift, facets, solarize, kuwahara, slice)
 let dotStippleAmount = 0;    // 0..1 — dot-screen halftone: cells become circular dots sized by darkness
@@ -6783,7 +6841,9 @@ const EFFECT_SLIDERS = [
   { id: 'glossSlider', setter: v => glossAmount = v },
   { id: 'softenSlider', setter: v => softenAmount = v },
   { id: 'embossSlider', setter: v => embossAmount = v },
-  { id: 'debossSlider', setter: v => debossAmount = v }
+  { id: 'debossSlider', setter: v => debossAmount = v },
+  { id: 'dotgridSlider', setter: v => dotgridAmount = v },
+  { id: 'glimmerSlider', setter: v => glimmerAmount = v }
 ];
 EFFECT_SLIDERS.forEach(({ id, setter }) => {
   const el = document.getElementById(id);
@@ -7578,14 +7638,14 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
 { // (not curator-only any more: the "random" link uses the same picker)
   const LOOK_SLIDERS = ['gridSlider', 'hatchSlider', 'scanSlider', 'grainSlider', 'chromaSlider', 'reliefSlider', 'outlineSlider', 'dotStippleSlider',
     'halationSlider', 'engraveSlider', 'tiltshiftSlider', 'wovenSlider', 'solarizeSlider', 'kuwaharaSlider', 'sliceSlider', 'pixelsortSlider',
-    'contourSlider', 'rimSlider', 'radialSlider', 'misregSlider', 'paperSlider', 'raysSlider', 'fogSlider', 'glossSlider', 'softenSlider', 'embossSlider', 'debossSlider'];
+    'contourSlider', 'rimSlider', 'radialSlider', 'misregSlider', 'paperSlider', 'raysSlider', 'fogSlider', 'glossSlider', 'softenSlider', 'embossSlider', 'debossSlider', 'dotgridSlider', 'glimmerSlider'];
   // HOW MANY SLIDERS: successive random looks cycle through three busyness levels — about 2 on (usually
   // 1–3), then about 4 (usually 3–7), then about 8 — and round again. Every 4th look also juices the slider
   // values right up (strong rather than subtle). The count is kept for the browser tab, so the Gallery's
   // sample photos cycle too even though its hidden editor gets reloaded now and then.
   const SLIDER_ON_BY_PHASE = [0.1, 0.18, 0.35];      // each common slider's chance of turning on, per phase
   const SLIDER_CURVE = 2.8, SLIDER_CURVE_JUICED = 0.6; // value shaping: 2.8 = mostly subtle (half at 19 or less); 0.6 = mostly strong (half at 67 or more)
-  const SLIDER_ON_RARE = { sliceSlider: 0.045, kuwaharaSlider: 0.045, outlineSlider: 0.07 }; // the rare ones (fixed whatever the phase)
+  const SLIDER_ON_RARE = { sliceSlider: 0.045, kuwaharaSlider: 0.045, outlineSlider: 0.07, dotgridSlider: 0.06, glimmerSlider: 0.1 }; // the rare ones (fixed whatever the phase) — the dot grid changes everything, so it's kept scarce
   // TONE: steps 80%–104% (0–20) all equally likely (~89% together); the stronger ones are rarer and rarer —
   // the tone symbol's top bars fill from step 23 up, so those are kept scarce: 110%–118% (21–22) 2.5% each,
   // 125%–165% (23–30) 5% together, tapering; 172%–190% (31–34) 1.5% together. (weights in percent)

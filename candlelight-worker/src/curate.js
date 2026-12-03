@@ -222,6 +222,16 @@ function cleanSaved(sv) {
   if (sv.video && typeof sv.video === 'object') o.video = Object.fromEntries(Object.entries(sv.video).slice(0, 12).filter(([k, v]) => /^\w{1,20}$/.test(k) && (typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 40) || v === null)));
   return o;
 }
+// copies a bucket item's source (its picture / GIF, or the clip it was cut from) into R2 — up to 30 MB
+async function copyBucketMedia(env, it) {
+  const u = it.kind === 'video' ? ((it.derivatives && it.derivatives[0] && it.derivatives[0].src) || it.url) : it.url;
+  if (!u || !/^https:\/\//.test(u)) return false;
+  const r = await fetch(u, { headers: UA }); if (!r.ok) return false;
+  const len = +r.headers.get('Content-Length') || 0; if (len > 30e6) return false;
+  const buf = await r.arrayBuffer(); if (buf.byteLength > 30e6 || buf.byteLength < 200) return false;
+  await env.LAMP_IMAGES.put(`curate/bucket-files/${hashId(it.id)}/src`, buf, { httpMetadata: { contentType: r.headers.get('Content-Type') || (it.kind === 'gif' ? 'image/gif' : it.kind === 'video' ? 'video/mp4' : 'image/jpeg') } });
+  return true;
+}
 function cleanBucketItem(it) {
   if (!it || typeof it !== 'object' || !KINDS.includes(it.kind)) return null;
   const s = (v, n = 80) => typeof v === 'string' ? v.slice(0, n) : '', https = (v) => /^https:\/\//.test(v || '') ? s(v, 600) : '';
@@ -233,7 +243,7 @@ function cleanBucketItem(it) {
 }
 
 // ---------- the routes ----------
-export async function handleCurate(request, env, url, parts, { json, CORS_HEADERS, isAdmin }) {
+export async function handleCurate(request, env, url, parts, { json, CORS_HEADERS, isAdmin, ctx }) {
   const action = parts[1];
 
   if (action === 'pick' && request.method === 'GET') {
@@ -291,6 +301,43 @@ export async function handleCurate(request, env, url, parts, { json, CORS_HEADER
   }
 
   // ---- THE BUCKET ----
+  // FILES KEPT FOR IT (so a collection sample doesn't wait on the source, or vanish with it): every item's source
+  // picture / GIF / clip is copied here when it's added (curate/bucket-files/<id hash>/src — or on first ask, for
+  // older items), and an item saved with settings also keeps the finished frames the first phone made from it
+  // (f0.png…, s0.jpg… its source frames, made.json) — the next phone just downloads them, nothing to make.
+  //   GET  /curate/bucket/file/<hash>/<src | made.json | fN.png | sN.jpg>
+  //   POST /curate/bucket/made?id=…  {frames: [base64 png], srcs: [base64 jpg] | null, meta}  (first one wins)
+  const waitUntil = (p) => { try { ctx && ctx.waitUntil ? ctx.waitUntil(p) : null; } catch { } return p; };
+  if (action === 'bucket' && parts[2] === 'file' && (request.method === 'GET' || request.method === 'HEAD')) {
+    const h = parts[3] || '', name = parts[4] || '';
+    if (!/^[0-9a-f]{8}$/.test(h) || !/^(src|made\.json|f\d{1,3}\.png|s\d{1,3}\.jpg)$/.test(name)) return json({ error: 'not found' }, 404);
+    let o = await env.LAMP_IMAGES.get(`curate/bucket-files/${h}/${name}`);
+    if (!o && name === 'src') { // not copied yet: find the item and copy it now
+      const it = (await readJson(env, BUCKET_KEY, [])).find(x => hashId(x.id) === h);
+      if (it && await copyBucketMedia(env, it)) o = await env.LAMP_IMAGES.get(`curate/bucket-files/${h}/src`);
+    }
+    if (!o) return json({ error: 'not found' }, 404);
+    const out = new Headers(CORS_HEADERS);
+    out.set('Content-Type', (o.httpMetadata && o.httpMetadata.contentType) || 'application/octet-stream'); out.set('Content-Length', String(o.size));
+    out.set('Cache-Control', name === 'made.json' ? 'public, max-age=60' : 'public, max-age=604800, immutable');
+    return new Response(request.method === 'HEAD' ? null : o.body, { headers: out });
+  }
+  if (action === 'bucket' && parts[2] === 'made' && request.method === 'POST') {
+    const id = url.searchParams.get('id') || '', h = hashId(id);
+    const it = (await readJson(env, BUCKET_KEY, [])).find(x => x.id === id);
+    if (!it || !it.saved) return json({ error: 'not a bucket item saved with settings' }, 400);
+    if (await env.LAMP_IMAGES.head(`curate/bucket-files/${h}/made.json`)) return json({ ok: true, had: true });
+    const len = +request.headers.get('Content-Length') || 0; if (len > 12e6) return json({ error: 'too big' }, 413);
+    const body = await request.json().catch(() => null);
+    const b64 = (x) => { const bin = atob(String(x || '').replace(/^data:[^,]*,/, '')); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+    const frames = Array.isArray(body && body.frames) ? body.frames.slice(0, 16) : [], srcs = Array.isArray(body && body.srcs) ? body.srcs.slice(0, 16) : [];
+    if (!frames.length) return json({ error: 'expected frames' }, 400);
+    await Promise.all([...frames.map((f, i) => env.LAMP_IMAGES.put(`curate/bucket-files/${h}/f${i}.png`, b64(f), { httpMetadata: { contentType: 'image/png' } })),
+      ...srcs.map((f, i) => env.LAMP_IMAGES.put(`curate/bucket-files/${h}/s${i}.jpg`, b64(f), { httpMetadata: { contentType: 'image/jpeg' } }))]);
+    const meta = body.meta && typeof body.meta === 'object' ? JSON.parse(JSON.stringify(body.meta).slice(0, 20000)) : {};
+    await writeJson(env, `curate/bucket-files/${h}/made.json`, { n: frames.length, srcs: srcs.length, meta, at: Date.now() });
+    return json({ ok: true, n: frames.length });
+  }
   if (action === 'bucket' && request.method === 'GET') return json({ items: await readJson(env, BUCKET_KEY, []) });
   if (action === 'bucket' && request.method === 'POST') {
     const it = cleanBucketItem((await request.json().catch(() => null) || {}).item);
@@ -299,12 +346,14 @@ export async function handleCurate(request, env, url, parts, { json, CORS_HEADER
     if (had >= 0) return json({ ok: true, n: list.length, added: false });
     list.unshift(it); if (list.length > BUCKET_MAX) list.length = BUCKET_MAX;
     await writeJson(env, BUCKET_KEY, list);
+    waitUntil(copyBucketMedia(env, it).catch(() => false)); // (its source, copied here — after answering)
     return json({ ok: true, n: list.length, added: true });
   }
   if (action === 'bucket' && request.method === 'DELETE') {
     const id = url.searchParams.get('id') || ''; if (!id) return json({ error: 'expected ?id=' }, 400);
     const list = await readJson(env, BUCKET_KEY, []), out = list.filter(x => x.id !== id);
     if (out.length !== list.length) await writeJson(env, BUCKET_KEY, out);
+    if (out.length !== list.length) waitUntil((async () => { const pre = `curate/bucket-files/${hashId(id)}/`, ls = await env.LAMP_IMAGES.list({ prefix: pre }); await Promise.all(ls.objects.map(o => env.LAMP_IMAGES.delete(o.key))); })().catch(() => {})); // (its kept files go too)
     return json({ ok: true, n: out.length, removed: list.length - out.length });
   }
 

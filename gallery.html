@@ -7704,19 +7704,51 @@ async function fetchMedia(u) { // straight from the source, else through the wor
   try { const r = await fetch(u); if (r.ok) return r; } catch (e) {}
   const r2 = await fetch(`${WORKER_BASE_URL}/curate/media?u=${encodeURIComponent(u)}`); if (!r2.ok) throw new Error('media ' + r2.status); return r2;
 }
+// THE BUCKET'S KEPT FILES (on the worker): a bucket item's source is copied there when it's added, so it comes from
+// there (quick, and still there if the source goes) — else from the source as before
+const bucketFile = (it, name) => `${WORKER_BASE_URL}/curate/bucket/file/${curHash(it.id)}/${name}`;
+async function fetchItemMedia(it, u) {
+  if (it && it.addedAt) { try { const r = await fetch(bucketFile(it, 'src')); if (r.ok) return r; } catch (e) {} }
+  return fetchMedia(u);
+}
+// a saved bucket item made before (by any phone): its finished frames are kept — download them, nothing to make
+async function bucketMadePic(it) {
+  try {
+    const r = await fetch(bucketFile(it, 'made.json')); if (!r.ok) return null;
+    const m = await r.json(); if (!m || !m.n) return null;
+    const blobs = await Promise.all(Array.from({ length: m.n }, (_, i) => fetch(bucketFile(it, 'f' + i + '.png')).then(x => { if (!x.ok) throw new Error('frame ' + i); return x.blob(); })));
+    const M = m.meta || {}, S = it.saved;
+    const srcUrls = m.srcs ? Array.from({ length: m.srcs }, (_, i) => bucketFile(it, 's' + i + '.jpg')) : null;
+    const made = { blobs, blob: blobs[0], settings: M.settings || null, look: M.settings || null, anim: M.anim || {}, boomerang: !!M.boomerang, frameMs: M.frameMs || 500, video: M.video || null,
+      srcUrls, origUrl: srcUrls ? srcUrls[0] : bucketFile(it, 'src'), clipUrl: S.kind === 'gif' || S.kind === 'video' ? bucketFile(it, 'src') : null };
+    if (S.kind === 'still') { made.blobs = null; made.anim = null; }
+    return { blob: null, credit: it.credit, title: it.title, source: it.page, origin: originOf(it), item: it, __made: made };
+  } catch (e) { return null; }
+}
+// after a phone makes a saved bucket item, its frames (and source frames) are handed to the worker to keep
+async function bucketKeepMade(it, made) {
+  try {
+    const b64 = async (b) => { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+    const frames = await Promise.all((made.blobs || [made.blob]).map(b64)), srcs = made.srcBlobs ? await Promise.all(made.srcBlobs.map(b64)) : null;
+    await fetch(`${WORKER_BASE_URL}/curate/bucket/made?id=${encodeURIComponent(it.id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ frames, srcs, meta: { settings: made.settings || null, anim: made.anim || null, boomerang: !!made.boomerang, frameMs: made.frameMs || 500, video: made.video || null } }) });
+  } catch (e) { console.warn('gallery: couldn’t keep the made frames —', e.message); }
+}
 // one candidate (a pool's, or the bucket's — same shape) → a picture ready to be made, or null if it won't do
 async function photoFromItem(it) {
-  try { const blob = await (await fetchMedia(it.url)).blob(); if (blob.size < 15000 && !it.addedAt) return null; return { blob, credit: it.credit, title: it.title, source: it.page, origin: originOf(it), item: it }; } catch (e) { return null; }
+  try { const blob = await (await fetchItemMedia(it, it.url)).blob(); if (blob.size < 15000 && !it.addedAt) return null; return { blob, credit: it.credit, title: it.title, source: it.page, origin: originOf(it), item: it }; } catch (e) { return null; }
 }
 async function gifFromItem(it) {
   const S = it.saved, pickGiven = S ? (S.gifIdx || null) : null;
   const b = { id: String(it.id).replace(/^arena:/, ''), title: it.title, image: { original: { url: it.url } }, user: { full_name: String(it.credit || '').replace(/ · Are\.na$/, '') }, __slug: it.channel };
-  let pic;
+  let pic, local = null;
+  if (it.addedAt) { try { local = URL.createObjectURL(await (await fetchItemMedia(it, it.url)).blob()); b.image.original.url = local; } catch (e) {} } // (the worker's kept copy)
   if (S && !pickGiven) { // saved as start + step (or the whole loop): work out the frames once the GIF's length is known
-    const buf = await (await fetchMedia(it.url)).arrayBuffer(), g0 = gifDecode(buf, { keep: new Set() }), tot = g0 ? g0.frames.length : 0, n = S.frames.length;
+    const buf = await (await fetchMedia(b.image.original.url)).arrayBuffer(), g0 = gifDecode(buf, { keep: new Set() }), tot = g0 ? g0.frames.length : 0, n = S.frames.length;
     const idx = S.gifStep === 'loop' || S.gifStep == null ? Array.from({ length: n }, (_, i) => Math.floor(i * tot / n)) : Array.from({ length: n }, (_, i) => (S.gifStart || 0) + i * S.gifStep);
     pic = await gifPicFromBlock(b, idx);
   } else pic = await gifPicFromBlock(b, pickGiven);
+  if (local) URL.revokeObjectURL(local);
   if (pic) { pic.origin = originOf(it); pic.item = it; } return pic;
 }
 async function videoFromItem(it) {
@@ -7727,7 +7759,7 @@ async function videoFromItem(it) {
   playable.sort((a, b) => (/vp9|av01|avc|hvc/i.test(b.type) ? 1 : 0) - (/vp9|av01|avc|hvc/i.test(a.type) ? 1 : 0));
   const pick = playable.filter(x => x.h >= 340).sort((a, b) => a.h - b.h)[0] || playable.sort((a, b) => b.h - a.h)[0];
   if (!pick) { videoWhy = 'no playable copy'; return null; }
-  try { const blob = await (await fetchMedia(pick.src)).blob(); if (blob.size > VIDEO_MAX_BYTES) return null;
+  try { const blob = await (await fetchItemMedia(it, pick.src)).blob(); if (blob.size > VIDEO_MAX_BYTES) return null;
     return { blob, credit: it.credit, title: it.title, source: it.page, duration: it.duration || 0, origin: originOf(it), item: { ...it, derivatives: [pick] } }; } catch (e) { videoWhy = 'download'; return null; }
 }
 // THE COLLECTION: samples drawn from the bucket (hand-picked sources kept on the worker), each item once before
@@ -7742,6 +7774,7 @@ async function collectionPic() {
   for (let t = 0; t < 6; t++) {
     let pool = bucketCache.filter(it => !bucketRound.has(it.id)); if (!pool.length) { bucketRound.clear(); pool = bucketCache; }
     const it = pool[Math.random() * pool.length | 0]; bucketRound.add(it.id);
+    if (it.saved) { const ready = await bucketMadePic(it); if (ready) { ready.__sub = it.saved.kind; ready.__k = it.saved.kind === 'still' ? 'still' : it.saved.kind === 'cycle' ? 'cycle' : 'video'; bucketTrouble = ''; return ready; } }
     const pic = it.kind === 'gif' ? await gifFromItem(it) : it.kind === 'video' ? await videoFromItem(it) : await photoFromItem(it);
     if (!pic) continue;
     pic.__sub = it.saved ? it.saved.kind : it.kind === 'photo' ? (Math.random() < 0.5 ? 'cycle' : 'still') : it.kind;
@@ -7991,19 +8024,21 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       const fromBucket = next.sub === 'collection';
       advance(); // fetch ahead
       if (await curTasteSkip(pic).catch(() => false)) { tasteSkips++; console.log('gallery: passed over (taste)'); continue; } // (CURATION)
-      if (!ed || made % LIVE_EDITOR_REUSE === 0) { ed = !ed ? await edReady : await freshEditor(); try { const fp = await curGetFootprint(); if (ed.curatorSetBias) ed.curatorSetBias(curBias(fp)); } catch (e) {} }
+      if (!pic.__made && (!ed || made % LIVE_EDITOR_REUSE === 0)) { ed = !ed ? await edReady : await freshEditor(); try { const fp = await curGetFootprint(); if (ed.curatorSetBias) ed.curatorSetBias(curBias(fp)); } catch (e) {} }
       made++;
       await waitCalm();
       try { ed.__noGate = fromBucket; } catch (e) {} // (hand-picked: the dull gate doesn't second-guess the bucket)
       let made1;
-      if (fromBucket && pic.item && pic.item.saved) { // saved with its settings: made exactly as it was saved
+      if (pic.__made) made1 = pic.__made; // (made before, by some phone, and kept: just downloaded)
+      else if (fromBucket && pic.item && pic.item.saved) { // saved with its settings: made exactly as it was saved
         try { made1 = await renderSaved(ed, pic); } catch (e) { console.warn('gallery: saved bucket item failed —', e.message); continue; }
+        bucketKeepMade(pic.item, made1); // (kept on the worker, so next time nothing needs making)
       }
       if (kind === 'video' && !made1) {
         try { made1 = pic.frameBlobs ? await ed.curatorRenderFrames(pic.frameBlobs, null, { boomerang: pic.boomerang, video: pic.meta }) : await ed.curatorRenderVideo(pic.blob); vidFails = 0; videoOk++; videoSourceResult(pic.from, true); window.__mockKindLabel && window.__mockKindLabel(); }
         catch (e) { if (e && e.quality) { qualitySkips++; noteDull(pic, e); window.__mockKindLabel && window.__mockKindLabel(); console.log('gallery: video ' + e.message); continue; } vidFails++; videoBad++; videoSourceResult(pic.from, false); videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: video cycle failed —', e.message); ed = null; made = 0; continue; }
       }
-      const asCycle = kind === 'video' || (kind === 'cycle' && typeof ed.curatorRenderCycle === 'function');
+      const asCycle = made1 ? !!(made1.blobs && made1.blobs.length > 1) : kind === 'video' || (kind === 'cycle' && typeof ed.curatorRenderCycle === 'function');
       // (only video / GIF cycles go through the editor's washed-out / flat gate; photos never do)
       if (!made1) {
         try { made1 = asCycle ? await ed.curatorRenderCycle(pic.blob) : await ed.curatorRender(pic.blob); }
@@ -8015,14 +8050,14 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       const url = frames ? frames[0] : URL.createObjectURL(blob); liveUrls.add(url);
       // the original picture(s), kept while its lights are around, so the photo tab can re-edit: a video cycle
       // keeps each frame's own picture (srcs), and its first stands in as the original
-      const srcs = made1.srcBlobs ? made1.srcBlobs.map(b => { const u = URL.createObjectURL(b); liveUrls.add(u); return u; }) : null;
-      const origUrl = srcs ? srcs[0] : URL.createObjectURL(pic.blob); liveUrls.add(origUrl);
+      const srcs = made1.srcUrls || (made1.srcBlobs ? made1.srcBlobs.map(b => { const u = URL.createObjectURL(b); liveUrls.add(u); return u; }) : null);
+      const origUrl = made1.origUrl || (srcs ? srcs[0] : URL.createObjectURL(pic.blob)); liveUrls.add(origUrl);
       livePhotos.push({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, origUrl, credit: pic.credit, source: pic.source, look, origin: pic.origin || (pic.item ? originOf(pic.item) : null), bucketItem: pic.item || null, // (origin: where it's from — from the pool's record, else from the source itself)
         frames, boomerang: frames ? !!made1.boomerang : null, frameMs: frames ? made1.frameMs || 500 : null, anim: frames ? made1.anim || null : null,
         srcs, video: made1.video ? { ...made1.video, loop: !made1.boomerang } : null,
         // every video / GIF cycle keeps its downloaded clip / GIF while its lights are around: the photo tab's motion
         // dials re-pick frames from it (and it's shown below there for moment / stretch / GIF cycles)
-        clipUrl: made1.video && pic.blob ? (() => { const u = URL.createObjectURL(pic.blob); liveUrls.add(u); return u; })() : null });
+        clipUrl: made1.clipUrl ? made1.clipUrl : made1.video && pic.blob ? (() => { const u = URL.createObjectURL(pic.blob); liveUrls.add(u); return u; })() : null });
       if (made1.video) console.log('gallery: video cycle —', pic.title, JSON.stringify(made1.video), made1.boomerang ? 'boomerang' : 'loop');
       liveFails = 0; liveBeat = Date.now();
       fillPendingPhotos(); // lights waiting on a photo get it first

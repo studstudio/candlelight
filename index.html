@@ -7895,6 +7895,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     const why = sourceProblem(avg, motion); if (why) throw qualityError(why + ' · spread ' + Math.round(avg.spread * 100) + '% · motion ' + motion.toFixed(1), qCanvas);
   };
   // inside the gallery's hidden frame: between frames, wait while the gallery's map is being touched (it shares our thread)
+  const tellProgress = (done, total) => { try { if (parent !== window && parent.__curatorProgress) parent.__curatorProgress(window.frameElement, done, total); } catch (e) {} }; // (the Gallery shows it on lights still developing)
   const calmParent = () => { try { return parent !== window && parent.__waitCalm ? parent.__waitCalm() : null; } catch (e) { return null; } };
   window.curatorRender = async (file, look, gate) => {
     const lookGiven = !!look;
@@ -7974,7 +7975,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
         for (const [l, id] of Object.entries(labels)) { const b = look.sliders[id] || 0, v = Math.round(b + ((perFrame[i][id] || 0) - b) / 2); anim[l][i] = v; if (v > 0) perFrame[i][id] = v; else delete perFrame[i][id]; }
         window.curatorApplyLook({ ...look, sliders: perFrame[i] });
       }
-      blobs.push(await new Promise(r => liveCanvas.toBlob(r, 'image/png')));
+      blobs.push(await new Promise(r => liveCanvas.toBlob(r, 'image/png'))); tellProgress(blobs.length, N);
       await new Promise(r => setTimeout(r, 0)); await calmParent(); // let the page breathe between frames (and wait out a touch on the gallery)
     }
     window.curatorApplyLook({ ...look, sliders: perFrame[0] }); // back on frame 1, so the settings readout matches what's on screen first
@@ -8060,7 +8061,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     for (let i = 0; i < srcBlobs.length; i++) {
       let out = await window.curatorRender(srcBlobs[i], look);
       if (!i && !inkOk()) { look = leanVideoDither(window.curatorPickLook()); out = await window.curatorRender(srcBlobs[0], look); if (!inkOk()) throw qualityError('comes out washed out / blacked out'); }
-      blobs.push(out.blob); if (!i) settings = out.settings;
+      blobs.push(out.blob); if (!i) settings = out.settings; tellProgress(i + 1, srcBlobs.length);
       await new Promise(r2 => setTimeout(r2, 0)); await calmParent();
     }
     return { blobs, blob: blobs[0], srcBlobs, look, settings, anim: {}, frameMs: Math.round(animIntervalSec * 1000), ...(extra || {}) };

@@ -6536,7 +6536,7 @@ function renderCard() {
     img.style.display = 'block'; noImg.style.display = 'none';
     img.onerror = () => { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = 'image unavailable'; imgWrap.classList.remove('has-photo'); };
     imgWrap.classList.add('has-photo');
-  } else { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = /^pending-/.test(ev.imageId || '') ? 'developing…' : 'no image'; img.dataset.src = ''; imgWrap.classList.remove('has-photo'); }
+  } else { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = /^pending-/.test(ev.imageId || '') ? devProgressText(devProgressOf(ev.imageId)) : 'no image'; img.dataset.src = ''; imgWrap.classList.remove('has-photo'); }
   const credEl = document.getElementById('ecCredit');
   credEl.textContent = url && ev.credit ? creditWord(ev) + ev.credit : '';
   const src = url && (ev.source || ev.sourceUrl || ev.creditUrl); // where it came from — its Commons page, Are.na block or Bluesky post — when known
@@ -7649,12 +7649,16 @@ function mockNextPhoto() {
   fillLivePhotos();
   return ph;
 }
+function sortPending() {
+  if (pendingPhotos.length < 2) return;
+  const sentOf = (ph) => { let m = Infinity; for (const e of events) if (e.imageId === ph.imageId) m = Math.min(m, evSentMs(e) || Infinity); return m; };
+  const k = new Map(pendingPhotos.map(ph => [ph, sentOf(ph)])); pendingPhotos.sort((a, b) => k.get(a) - k.get(b));
+}
 // hand finished live photos to lights still waiting on one (oldest wait first)
 function fillPendingPhotos(usePainted) {
   let changed = false;
   // the light sent longest ago first (the earlier sends join the map later, but they're further back in time)
-  const sentOf = (ph) => { let m = Infinity; for (const e of events) if (e.imageId === ph.imageId) m = Math.min(m, evSentMs(e) || Infinity); return m; };
-  if (pendingPhotos.length > 1) { const k = new Map(pendingPhotos.map(ph => [ph, sentOf(ph)])); pendingPhotos.sort((a, b) => k.get(a) - k.get(b)); }
+  sortPending();
   while (pendingPhotos.length && (livePhotos.length || usePainted)) {
     const ph = pendingPhotos.shift();
     if (!events.some(e => e.imageId === ph.imageId)) continue; // its lights have gone already
@@ -7701,7 +7705,22 @@ const photoFields = (p) => Object.fromEntries(PHOTO_FIELDS.map(k => [k, p[k] ?? 
 let liveRun = 0, liveBeat = 0; // (unused now: each lane below keeps its own)
 // TWO LANES: two hidden editors make sample pictures side by side (one at a time held the map to 7–10 lights)
 const LIVE_LANES = 2;
-const liveLanes = Array.from({ length: LIVE_LANES }, () => ({ run: 0, beat: 0, filling: false, frame: null }));
+const liveLanes = Array.from({ length: LIVE_LANES }, () => ({ run: 0, beat: 0, filling: false, frame: null, prog: 0 }));
+// PROGRESS on lights still developing: each lane says how far along its picture is (downloaded ≈ 10%, then frame by
+// frame); the lights waiting longest are matched to the lanes furthest along, and the rest read 0% until a lane is free
+window.__curatorProgress = (frameEl, done, total) => { const l = liveLanes.find(x => x.frame === frameEl); if (l && total) { l.prog = 0.1 + 0.88 * Math.min(1, done / total); devProgressShow(); } };
+function devProgressOf(imageId) {
+  sortPending(); const i = pendingPhotos.findIndex(ph => ph.imageId === imageId); if (i < 0) return null;
+  const busy = liveLanes.filter(l => l.filling).map(l => l.prog).sort((a, b) => b - a);
+  return i < busy.length ? busy[i] : -(i - busy.length + 1); // (negative: not started yet — how many are ahead of it)
+}
+const devProgressText = (f) => f == null ? 'developing…' : f < 0 ? 'developing… ' + (-f) + ' ahead' : 'developing… ' + Math.round(f * 100) + '%';
+function devProgressShow() {
+  if (!cardEl.classList.contains('open') || !selectedKey) return;
+  const ev = events.find(e => evKey(e) === selectedKey); if (!ev || !/^pending-/.test(ev.imageId || '')) return;
+  const el = document.getElementById('ecNoImg'); const f = devProgressOf(ev.imageId);
+  if (el && f != null) el.textContent = devProgressText(f);
+}
 // (watchdog: a run that hangs — a fetch or the editor stuck after the phone slept — is abandoned and a fresh one starts)
 let liveBroken = !LIVE_CURATION, liveFails = 0, commonsLists = null;
 const commonsApi = async (params) => {
@@ -8485,12 +8504,13 @@ async function fillLane(lane) {
         made++;
         if (await makeMockRemix(ed).catch(e => { console.warn('gallery: sample remix failed —', e.message); return false; })) { fillPendingPhotos(); continue; }
       }
-      let pic;
+      let pic; L.prog = 0; devProgressShow();
       try { pic = await next.pr; } catch (e) { if (kind === 'video') { vidFails++; videoBad++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: no video —', e.message); advance(); continue; } throw e; }
       if (pic.__k) kind = pic.__k; // (collection: what this bucket item is made as)
       pic.sub = pic.__sub || next.sub || mockKind; mockOriginalsSinceRemix++;
       const fromBucket = next.sub === 'collection';
       advance(); // fetch ahead
+      L.prog = 0.1; devProgressShow(); // (downloaded)
       if (await curTasteSkip(pic).catch(() => false)) { tasteSkips++; console.log('gallery: passed over (taste)'); continue; } // (CURATION)
       if (!pic.__made && (!ed || made % LIVE_EDITOR_REUSE === 0)) { ed = !ed ? await edReady : await freshEditor(lane); try { const fp = await curGetFootprint(); if (ed.curatorSetBias) ed.curatorSetBias(curBias(fp)); } catch (e) {} }
       made++;
@@ -8527,7 +8547,7 @@ async function fillLane(lane) {
         // dials re-pick frames from it (and it's shown below there for moment / stretch / GIF cycles)
         clipUrl: made1.clipUrl ? made1.clipUrl : made1.video && pic.blob ? (() => { const u = URL.createObjectURL(pic.blob); liveUrls.add(u); return u; })() : null });
       if (made1.video) console.log('gallery: video cycle —', pic.title, JSON.stringify(made1.video), made1.boomerang ? 'boomerang' : 'loop');
-      liveFails = 0; L.beat = Date.now();
+      liveFails = 0; L.beat = Date.now(); L.prog = 0;
       fillPendingPhotos(); // lights waiting on a photo get it first
     }
   } catch (e) {

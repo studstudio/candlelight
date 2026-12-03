@@ -6919,13 +6919,14 @@ function photoTitle(ev) {
 let videoWhy = '', videoTrouble = '', videoOk = 0, videoBad = 0, qualitySkips = 0, tasteSkips = 0; // (testing) how videos are faring, shown on the samples button
 // four kinds of sample: STILL (one picture), DRIFT (a photo cycle — the sliders drift over one photo),
 // GIF (a GIF cycle — from Are.na GIFs) and VIDEO (a video cycle — cut from a video clip)
-const MOCK_KIND_NAMES = { still: ['still', 'still'], cycle: ['drift', 'drift (photo cycle)'], gif: ['gif', 'gif cycle'], video: ['video', 'video cycle'], all: ['all', 'all kinds'], collection: ['collection', 'collection (the bucket)'] }; // [short name, button label]
+const MOCK_KIND_NAMES = { still: ['still', 'still'], cycle: ['drift', 'drift (photo cycle)'], gif: ['gif', 'gif cycle'], video: ['video', 'video cycle'], all: ['all', 'all kinds'], collection: ['collection', 'collection (the bucket)'], lamp1: ['test-lamp-1', 'sent to test-lamp-1'] }; // [short name, button label]
 // ALL: each new sample is one of the four, at random — still 20% · drift 25% · gif 35% · video 20%
 const MOCK_ALL_MIX = [['still', 0.2], ['cycle', 0.25], ['gif', 0.35], ['video', 0.2]];
 const mockAllPick = () => { let r = Math.random(); for (const [k, w] of MOCK_ALL_MIX) { if ((r -= w) < 0) return k; } return 'gif'; };
 const dullRejects = []; // (see DULL REJECTS)
 let bucketCache = null, bucketAt = 0, bucketTrouble = ''; // (see THE COLLECTION)
-const mockMotion = () => mockKind === 'gif' || mockKind === 'video' || mockKind === 'all' || mockKind === 'collection'; // made from a GIF or a clip (or might be)
+let lamp1Trouble = ''; // (see SENT TO TEST-LAMP-1)
+const mockMotion = () => mockKind === 'gif' || mockKind === 'video' || mockKind === 'all' || mockKind === 'collection' || mockKind === 'lamp1'; // made from a GIF or a clip (or might be)
 let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v3'); } catch (e) {} return MOCK_KIND_NAMES[v] ? v : 'gif'; })();
 // toggle (testing): sample photos made as cycles (default) or stills — applies to photos made from now on;
 // an open card starts / stops playing straight away
@@ -6934,11 +6935,11 @@ let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v
   btn.id = 'mockKindBtn';
   // (testing) in video mode, if videos keep failing the reason shows on the button (they fall back to photo cycles)
   // (a tally: videos made / videos that failed, and the last failure's reason — one bad clip among good ones is normal)
-  const label = () => { btn.textContent = 'samples: ' + MOCK_KIND_NAMES[mockKind][1] + (mockKind === 'collection' && bucketTrouble ? ' — ' + bucketTrouble : '') + (mockMotion() && (videoOk || videoBad) ? ' — ' + videoOk + ' ok · ' + videoBad + ' failed' + (videoTrouble ? ' (last: ' + videoTrouble.slice(0, 40) + ')' : '') : '') + (qualitySkips ? ' · ' + qualitySkips + ' dull skipped' : '') + ' ▸'; };
+  const label = () => { btn.textContent = 'samples: ' + MOCK_KIND_NAMES[mockKind][1] + (mockKind === 'collection' && bucketTrouble ? ' — ' + bucketTrouble : '') + (mockKind === 'lamp1' && lamp1Trouble ? ' — ' + lamp1Trouble : '') + (mockMotion() && (videoOk || videoBad) ? ' — ' + videoOk + ' ok · ' + videoBad + ' failed' + (videoTrouble ? ' (last: ' + videoTrouble.slice(0, 40) + ')' : '') : '') + (qualitySkips ? ' · ' + qualitySkips + ' dull skipped' : '') + ' ▸'; };
   window.__mockKindLabel = label;
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    mockKind = { gif: 'video', video: 'cycle', cycle: 'still', still: 'all', all: 'collection', collection: 'gif' }[mockKind]; // gif → video → drift → still → all → collection → gif
+    mockKind = { gif: 'video', video: 'cycle', cycle: 'still', still: 'all', all: 'collection', collection: 'lamp1', lamp1: 'gif' }[mockKind]; // gif → video → drift → still → all → collection → test-lamp-1 → gif
     bucketAt = 0; // (collection: re-read the bucket — something may have just been added)
     try { localStorage.setItem('mockKind.v3', mockKind); } catch (err) {}
     livePhotos.length = 0; // the ready-made ones were the other kind: make fresh ones of this kind
@@ -8089,6 +8090,52 @@ async function renderSaved(ed, pic) {
   return { blobs, blob: blobs[0], srcBlobs, look: settings, settings, anim, boomerang: !!S.boom, frameMs: S.ms || 500,
     video: S.kind === 'cycle' ? null : { ...(S.video || {}), ...(S.kind === 'video' ? { start: +S.start || 0, seconds: +((S.dt || 0) * (n - 1)).toFixed(2) } : {}) } };
 }
+// SENT TO TEST-LAMP-1: samples made from what was actually sent to test-lamp-1 with the Gallery toggle on — the
+// worker keeps a copy of each such send (the very file the lamp gets) for 20 days (newest 500). The file is a PNG
+// carrying the lamp's own frames: an 'epRa' header (width, height, frame count, interval), 'epBm' (boomerang) and one
+// 'epRb' chunk of 1-bit pixels per frame (a still: one 'epRb' with a 5-byte size header). Those frames are shown as
+// they are — nothing to make. Each send comes up once before any comes round again.
+const LAMP1_ID = 'test-lamp-1';
+let lamp1Cache = null, lamp1At = 0; const lamp1Round = new Set();
+function lampFileFrames(buf) {
+  const u = new Uint8Array(buf), dv = new DataView(buf); let off = 8, W = 400, H = 300, n = 0, ms = 500, boom = false; const raw = [];
+  while (off + 8 <= u.length) {
+    const len = dv.getUint32(off), type = String.fromCharCode(u[off + 4], u[off + 5], u[off + 6], u[off + 7]), d = u.subarray(off + 8, off + 8 + len);
+    if (type === 'epRa') { W = (d[0] << 8) | d[1]; H = (d[2] << 8) | d[3]; n = d[5]; ms = (d[6] << 8) | d[7]; }
+    else if (type === 'epBm') boom = d[0] === 1;
+    else if (type === 'epRb') raw.push(d);
+    else if (type === 'IEND') break;
+    off += 12 + len;
+  }
+  if (!raw.length) return null;
+  if (!n && raw[0].length >= 5) { W = (raw[0][0] << 8) | raw[0][1]; H = (raw[0][2] << 8) | raw[0][3]; raw[0] = raw[0].subarray(5); } // (a still)
+  const row = Math.ceil(W / 8);
+  return { W, H, ms, boom, frames: raw.map(d => { const g = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) g[y * W + x] = (d[y * row + (x >> 3)] >> (7 - (x & 7))) & 1 ? 255 : 0; return g; }) };
+}
+async function lamp1Pic() {
+  if (!lamp1Cache || Date.now() - lamp1At > 120e3) {
+    const r = await fetch(WORKER_BASE_URL + '/gallery/events?limit=200'); if (!r.ok) throw new Error('events ' + r.status);
+    lamp1Cache = ((await r.json()).events || []).filter(e => e.lampId === LAMP1_ID && e.imageUrl && !e.seeded); lamp1At = Date.now();
+  }
+  if (!lamp1Cache.length) { lamp1Trouble = 'nothing sent to ' + LAMP1_ID + ' with the Gallery toggle on (kept 20 days)'; window.__mockKindLabel && window.__mockKindLabel(); throw new Error(lamp1Trouble); }
+  for (let t = 0; t < 6; t++) {
+    let pool = lamp1Cache.filter(e => !lamp1Round.has(e.itemId)); if (!pool.length) { lamp1Round.clear(); pool = lamp1Cache; }
+    const e = pool[Math.random() * pool.length | 0]; lamp1Round.add(e.itemId);
+    try {
+      const buf = await (await fetch(e.imageUrl)).arrayBuffer(), L = lampFileFrames(buf); if (!L) continue;
+      const cv = document.createElement('canvas'); cv.width = L.W; cv.height = L.H; const cx = cv.getContext('2d'), img = cx.createImageData(L.W, L.H);
+      const blobs = [];
+      for (const g of L.frames) { for (let i = 0, j = 0; i < g.length; i++, j += 4) { img.data[j] = img.data[j + 1] = img.data[j + 2] = g[i]; img.data[j + 3] = 255; } cx.putImageData(img, 0, 0); blobs.push(await new Promise(res => cv.toBlob(res, 'image/png'))); }
+      const cyc = blobs.length > 1, when = new Date(e.sentAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      lamp1Trouble = '';
+      return { blob: null, credit: 'sent to ' + LAMP1_ID + ' · ' + when, title: 'sent to ' + LAMP1_ID, source: null, origin: { id: 'lamp:' + e.itemId, host: 'lamp' },
+        __sub: cyc ? 'cycle' : 'still', __k: cyc ? 'cycle' : 'still',
+        __made: { blobs: cyc ? blobs : null, blob: blobs[0], settings: e.settings || null, look: e.settings || null, anim: cyc ? {} : null, boomerang: L.boom, frameMs: Math.max(100, L.ms || 500), video: null, origUrl: e.imageUrl } };
+    } catch (er) { console.warn('gallery: a test-lamp-1 send failed —', er.message); }
+  }
+  lamp1Trouble = 'its sends won’t load'; window.__mockKindLabel && window.__mockKindLabel();
+  throw new Error('no usable test-lamp-1 send after 6 tries');
+}
 async function photoFromPool() {
   for (let t = 0; t < 4; t++) { const it = await poolTake('photo'); if (!it) return null; const pic = await photoFromItem({ ...it, kind: 'photo' }); if (pic) return pic; }
   return null;
@@ -8283,7 +8330,7 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     // (collection: the picture comes from the bucket, and its own kind decides what it's made as — see collectionPic)
     const kindOf = (sub) => (sub === 'gif' || sub === 'video') && vidFails < 3 ? 'video' : sub === 'still' ? 'still' : 'cycle';
     const kindNow = () => kindOf(mockKind === 'all' ? 'gif' : mockKind);
-    const fetchFor = (k0) => { const sub = k0 ? null : subNow(), k = k0 || (sub === 'collection' ? null : kindOf(sub)); const pr = waitCalm().then(() => sub === 'collection' && !k0 ? collectionPic() : k === 'video' ? randomVideo(sub === 'gif' || sub === 'video' ? sub : null) : randomPhoto()); pr.catch(() => {}); return { k, pr, sub }; }; // (downloads wait out a pan too, leaving the map tiles the bandwidth)
+    const fetchFor = (k0) => { const sub = k0 ? null : subNow(), k = k0 || (sub === 'collection' || sub === 'lamp1' ? null : kindOf(sub)); const pr = waitCalm().then(() => sub === 'collection' && !k0 ? collectionPic() : sub === 'lamp1' && !k0 ? lamp1Pic() : k === 'video' ? randomVideo(sub === 'gif' || sub === 'video' ? sub : null) : randomPhoto()); pr.catch(() => {}); return { k, pr, sub }; }; // (downloads wait out a pan too, leaving the map tiles the bandwidth)
     // TWO pictures download ahead (one at a time left the maker idle, waiting on the network), and the editor frame
     // loads at the same time as the first download instead of after it
     let next = fetchFor(), next2 = fetchFor();
@@ -8291,7 +8338,7 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     let edReady = freshEditor(); edReady.catch(() => {});
     while (run === liveRun && (livePhotos.length < LIVE_READY || pendingPhotos.length) && bgOk() && mockRate().label !== 'off') {
       liveBeat = Date.now();
-      const fits = mockKind === 'all' ? next.sub && next.sub !== 'collection' : mockKind === 'collection' ? next.sub === 'collection' : next.sub !== 'collection' && next.k === kindNow();
+      const fits = mockKind === 'all' ? next.sub && next.sub !== 'collection' && next.sub !== 'lamp1' : mockKind === 'collection' || mockKind === 'lamp1' ? next.sub === mockKind : next.sub !== 'collection' && next.sub !== 'lamp1' && next.k === kindNow();
       if (!fits) { next = fetchFor(); next2 = fetchFor(); } // the toggle changed (or videos gave out)
       let kind = next.k;
       if (mockMotion() && kind !== 'video') vidFails = 0; // (videos kept failing: one photo cycle as a breather, then straight back to trying videos)

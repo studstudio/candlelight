@@ -170,7 +170,7 @@ async function makeCycleGif(sources, opts) {
     '.pvStage canvas.pvCycCv{width:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}#photoView .pvStage img.pvSave{position:absolute;inset:0;width:100%;height:100%;opacity:.001;z-index:2}' +
     '#pvStrip{display:flex;gap:4px;width:100%;max-width:420px;margin-top:4px}#pvStrip canvas{flex:1 1 0;min-width:0;width:100%;height:auto;image-rendering:pixelated;opacity:.45;outline:1px solid transparent;outline-offset:1px;cursor:pointer;transition:opacity .15s}#pvStrip canvas.on{opacity:.8;outline-color:rgba(245,238,220,.32)}#pvStrip.paused canvas.on{outline-style:dashed}' +
     '.pvCell.pvAnim{cursor:pointer;-webkit-tap-highlight-color:transparent}.pvCell.pvAnim input{pointer-events:none;opacity:1}.pvCell.pvAnim .pvL::after{content:" ∿";color:rgba(240,230,210,.45)}.pvCell.pvAnim .pvV{color:#f5eedc!important}' +
-    '#pvPanel{touch-action:pan-y}#pvPanel .pvCell[data-id] input{pointer-events:none}' +
+    '#pvPanel{touch-action:pan-y}#pvPanel .pvCell[data-id] input{pointer-events:none}#pvMotionBody{touch-action:pan-y}#pvMotionBody .pvDial input{pointer-events:none}' +
     '.pvCell[data-id].off .pvL,.pvCell[data-id].off .pvV,.pvCell.pvAnim.off .pvL,.pvCell.pvAnim.off .pvV{text-decoration:line-through;text-decoration-color:#e5483b;text-decoration-thickness:1px}' + /* switched off: a thin red line through it */
     '.pvVidInfo{font-size:10px!important;color:rgba(240,230,210,.45)!important}.pvClip{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;margin-top:10px}.pvClip video{width:100%;display:block;border-radius:4px;background:#000}.pvClip p{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
     '#pvMotion{width:100%;max-width:420px;margin-top:2px}#pvMotionBtn{color:rgba(240,230,210,.6);font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;padding:10px 0 8px}#pvMotionBtn svg{transition:transform .2s}#pvMotion.open #pvMotionBtn svg{transform:rotate(180deg)}#pvMotionBody{display:none;flex-direction:column;gap:10px;padding:12px 14px;border-radius:10px;background:#1e1712}#pvMotion.open #pvMotionBody{display:flex}.pvDial input[disabled]{opacity:.3}' +
@@ -736,9 +736,10 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           const g0 = gifDecode(buf, { keep: new Set() }); if (!g0) throw new Error('GIF unreadable');
           const total = g0.frames.length, V = P.video, gs = window.__pvGifSpan;
           let from = 0, to = total - 1;
-          if (gs) { from = gs.from; to = gs.to; } else if (V.gifStep && V.gifStep !== 'loop') { from = V.gifStart || 0; to = Math.min(total - 1, from + (n - 1) * V.gifStep); }
+          // (no 10-frame limit here: the whole GIF, every frame — unless the motion dials were moved since pretty went on, then that part)
+          if (window.__pvDialsInPretty && gs) { from = gs.from; to = gs.to; }
           let idx = []; for (let i = from; i <= to; i++) idx.push(i);
-          const stride = Math.ceil(idx.length / 120); if (stride > 1) idx = idx.filter((_, i) => i % stride === 0);
+          const stride = Math.ceil(idx.length / 240); if (stride > 1) idx = idx.filter((_, i) => i % stride === 0);
           const avg = idx.reduce((s, i) => s + (g0.frames[i].delay || 100), 0) / idx.length * stride;
           fps = Math.max(4, Math.min(30, Math.round(1000 / Math.max(20, avg))));
           const g = gifDecode(buf, { keep: new Set(idx) }), blobs = await pvGifFrames(g, idx); if (!live()) return;
@@ -776,6 +777,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       window.__pvPrettyToggle = () => {
         prettyOn = !prettyOn;
         document.body.classList.toggle('pvPretty', prettyOn);
+        window.__pvDialsInPretty = false; if (window.__pvMotionShow) window.__pvMotionShow(); // (each switch to pretty starts from the whole GIF)
         // "pretty mode engaged" across the very top of the page; a tap shows / hides what it means
         let ban = document.getElementById('pvPrettyBanner');
         if (prettyOn && !ban) {
@@ -842,7 +844,7 @@ function pvMotionDials(P, ed) {
       evV.textContent = cur.step === 'loop' ? 'whole loop' : cur.step + (cur.step === 1 ? ' frame' : ' frames') + ' · ' + fmtS(secOf(cur.step) - secOf(0));
       svV.textContent = cur.step === 'loop' ? '—' : fmtS(secOf(cur.start));
       const spanS = cur.step === 'loop' ? dur : secOf(cur.start + (P.n - 1) * cur.step) - secOf(cur.start);
-      note.textContent = 'the 10 frames cover ' + fmtS(spanS) + ' of ' + fmtS(dur);
+      note.textContent = 'the 10 frames cover ' + fmtS(spanS) + ' of ' + fmtS(dur) + (isGif && document.body.classList.contains('pvPretty') && !window.__pvDialsInPretty ? ' · pretty: the whole GIF, every frame (move a dial to pick a part)' : '');
       if (window.__pvSetCovers) window.__pvSetCovers(spanS, cur.step === 'loop' ? 0 : secOf(cur.start));
       fillR(ev); fillR(sv);
     };
@@ -871,8 +873,32 @@ function pvMotionDials(P, ed) {
       const keep = new Set(); for (let i = from; i <= to; i++) keep.add(i);
       window.__pvGifRange(gifDecode(gif.buf, { keep }), from, to);
     };
-    const onInput = () => { cur.step = steps[+ev.value]; cur.start = +sv.value; show(); clearTimeout(timer); timer = setTimeout(repick, 350); };
+    const onInput = () => { cur.step = steps[+ev.value]; cur.start = +sv.value; if (document.body.classList.contains('pvPretty')) window.__pvDialsInPretty = true; show(); clearTimeout(timer); timer = setTimeout(repick, 350); };
     ev.addEventListener('input', onInput); sv.addEventListener('input', onInput);
+    window.__pvMotionShow = show;
+    // GENEROUS TARGETS (as in the settings above): a sideways drag anywhere in the box — the gaps included — grabs the
+    // nearer dial. Starting on its bar it jumps to the finger; anywhere else it moves from where it was. Up / down scrolls.
+    let drag = null;
+    body.addEventListener('pointerdown', (e) => {
+      const dials = [...body.querySelectorAll('.pvDial')].filter(c => !c.querySelector('input').disabled);
+      let best = null, bd = Infinity; for (const c of dials) { const r = c.getBoundingClientRect(), d = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom)); if (d < bd) { bd = d; best = c; } }
+      if (!best || bd > 28) return;
+      const inp = best.querySelector('input'), r = inp.getBoundingClientRect();
+      drag = { id: e.pointerId, inp, r, x0: e.clientX, y0: e.clientY, v0: +inp.value, on: false, onBar: e.clientX >= r.left - 6 && e.clientX <= r.right + 6 && Math.abs(e.clientY - (r.top + r.height / 2)) < 18 };
+    });
+    body.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+      if (!drag.on) { if (Math.abs(dx) > 5 && Math.abs(dx) > Math.abs(dy)) { drag.on = true; try { body.setPointerCapture(e.pointerId); } catch (er) {} } else if (Math.abs(dy) > 8) { drag = null; return; } else return; }
+      const { inp, r } = drag, min = +inp.min, max = +inp.max, span = Math.max(1, max - min);
+      const v = drag.onBar ? min + (e.clientX - r.left) / r.width * span : drag.v0 + dx / Math.max(r.width, 160) * span;
+      const nv = Math.round(Math.max(min, Math.min(max, v)));
+      if (+inp.value !== nv) { inp.value = nv; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+      e.preventDefault();
+    });
+    const endDrag = (e) => { if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null;
+      if (!d.on && d.onBar && e.type === 'pointerup') { const { inp, r } = d, min = +inp.min, max = +inp.max, nv = Math.round(Math.max(min, Math.min(max, min + (e.clientX - r.left) / r.width * (max - min)))); if (+inp.value !== nv) { inp.value = nv; inp.dispatchEvent(new Event('input', { bubbles: true })); } } }; // (a tap on a bar: jumps there)
+    body.addEventListener('pointerup', endDrag); body.addEventListener('pointercancel', endDrag);
   }
 }
 async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on white, like the Gallery makes them

@@ -1736,8 +1736,9 @@ async function curTasteSkip(pic) { // pass over a picture whose numbers sit wher
 <script>
 // the CONSOLE (eruda): no floating gear on the map — it opens from "console ▸" among the hideable toggles
 if (!window.__PHOTO_VIEW && window.eruda) {
-  eruda.init();
-  const hideGear = () => { try { if (eruda._entryBtn && eruda._entryBtn.hide) eruda._entryBtn.hide(); const r = document.getElementById('eruda'), eb = r && (r.shadowRoot || r).querySelector('.eruda-entry-btn'); if (eb) eb.style.display = 'none'; } catch (e) {} };
+  eruda.init({ useShadowDom: false }); // (no shadow DOM, so the page's own CSS can hide its floating gear)
+  const st = document.createElement('style'); st.textContent = '.eruda-entry-btn{display:none!important}'; document.head.appendChild(st);
+  const hideGear = () => { try { if (eruda._entryBtn && eruda._entryBtn.hide) eruda._entryBtn.hide(); if (eruda.position) eruda.position({ x: -300, y: -300 }); document.querySelectorAll('.eruda-entry-btn').forEach(eb => { eb.style.display = 'none'; }); } catch (e) {} };
   hideGear(); setTimeout(hideGear, 500); setTimeout(hideGear, 2000);
   window.addEventListener('DOMContentLoaded', () => {
     const b = document.createElement('button'); b.id = 'consoleBtn'; b.type = 'button'; b.textContent = 'console ▸';

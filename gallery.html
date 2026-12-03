@@ -463,15 +463,16 @@ function pvCyclePlayer(im, cyc) {
   // the GIF (what press-and-hold saves) is only made when someone actually starts pressing on the picture —
   // edits just note which frames it should be made from. (The phone's save menu takes about half a second to
   // appear; making the GIF usually takes less, so it's there in time.)
-  let gifFrom = null, gifBuilt = null, gifBusy = null;
-  P.setGif = (sources) => { gifFrom = sources; };
+  let gifFrom = null, gifBuilt = null, gifBusy = null, gifSoon = 0;
+  // (and a moment after the frames settle it's made anyway, for the "save gif" link and its size)
+  P.setGif = (sources) => { gifFrom = sources; clearTimeout(gifSoon); if (P.onGifPending) P.onGifPending(); gifSoon = setTimeout(() => { const b = buildGif(); if (b) b.then(() => { if (P.onGifReady) P.onGifReady(); }); }, 900); };
   // boomerang on / off: plays straight on from the frame showing; the GIF (if made) is re-made next press
   P.boom0 = P.boom;
-  P.setBoom = (b) => { P.boom = !!b; order = orderFor(P.boom); P.k = Math.max(0, order.indexOf(P.cur)); gifBuilt = null; };
+  P.setBoom = (b) => { P.boom = !!b; order = orderFor(P.boom); P.k = Math.max(0, order.indexOf(P.cur)); gifBuilt = null; P.setGif(gifFrom); };
   const buildGif = () => {
     if (!gifFrom || gifBuilt === gifFrom) return gifBusy;
     const from = gifFrom;
-    gifBusy = makeCycleGif(from, { ms: P.ms, boomerang: P.boom }).then(b => { if (!b || gifFrom !== from) return; const u = URL.createObjectURL(b); if (P.gifUrl) URL.revokeObjectURL(P.gifUrl); P.gifUrl = u; im.src = u; gifBuilt = from; });
+    gifBusy = makeCycleGif(from, { ms: P.ms, boomerang: P.boom }).then(b => { if (!b || gifFrom !== from) return; const u = URL.createObjectURL(b); if (P.gifUrl) URL.revokeObjectURL(P.gifUrl); P.gifUrl = u; P.gifBlob = b; im.src = u; gifBuilt = from; });
     return gifBusy;
   };
   im.addEventListener('touchstart', buildGif, { passive: true });
@@ -776,6 +777,17 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       row.hidden = false;
       let gen = 0, timer = 0, vidUrl = null, vidBlob = null;
       const say = (html) => { note.innerHTML = html || ''; };
+      // the regular cycle (pretty off): "save gif" with its size — the same GIF press-and-hold saves
+      const shareBlob = async (blob, name, type) => {
+        const file = new File([blob], name, { type });
+        try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
+        window.open(URL.createObjectURL(blob), '_blank');
+      };
+      if (P) {
+        P.onGifPending = () => { if (!prettyOn) say('save gif · …'); };
+        P.onGifReady = () => { if (prettyOn || !P.gifBlob) return; say('<a href="#" id="pvCycGif">save gif</a> · ' + (P.gifBlob.size / 1048576).toFixed(1) + ' MB'); note.querySelector('#pvCycGif').onclick = (e) => { e.preventDefault(); shareBlob(P.gifBlob, 'cycle-' + Date.now() + '.gif', 'image/gif'); }; };
+        if (P.gifBlob) P.onGifReady();
+      }
       let player = null; // the smooth cycle on show: { cv, raf }
       const dropVid = () => { if (player) { clearTimeout(player.raf); player.cv.remove(); player = null; } if (P) P.prettyHold = false; if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; } vidBlob = null; };
       const lerpSt = (a, b, f) => { const o = JSON.parse(JSON.stringify(a)); for (const id of new Set([...Object.keys(a.sliders || {}), ...Object.keys(b.sliders || {})])) { const v = (+(a.sliders[id] || 0)) + ((+(b.sliders[id] || 0)) - (+(a.sliders[id] || 0))) * f; if (v > 0.05) o.sliders[id] = Math.round(v * 10) / 10; else delete o.sliders[id]; } return o; };
@@ -848,7 +860,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         const secs = order.length / fps;
         // SAVE GIF: its size is worked out from a few frames straight away (the whole GIF is made when you tap)
         const GIF_UP = 2, gifCs = Math.max(2, Math.round(100 / fps)); let gifBlob = null, gifEst = null;
-        const links = () => '<a href="#" id="pvPrettySave">save video</a>' + (vidBlob ? ' · ' + (vidBlob.size / 1048576).toFixed(1) + ' MB' : '') +
+        const links = () => '<a href="#" id="pvPrettySave">save mp4</a>' + (vidBlob ? ' · ' + (vidBlob.size / 1048576).toFixed(1) + ' MB' : '') +
           ' · <a href="#" id="pvPrettyGif">save gif</a> · ' + (gifBlob ? (gifBlob.size / 1048576).toFixed(1) + ' MB' : gifEst != null ? '~' + gifEst.toFixed(1) + ' MB' : '…');
         const sayLinks = () => { say(count + ' frames · ' + fps + ' fps · ' + links()); note.querySelector('#pvPrettySave').onclick = onSave; note.querySelector('#pvPrettyGif').onclick = onGif; };
         const share = async (blob, name, type) => {
@@ -909,7 +921,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         } else if (!prettyOn && ban) ban.remove();
         ed.curatorPretty(prettyOn);
         if (prettyOn && P && P.paused) { P.paused = false; const st = document.getElementById('pvStrip'); if (st) st.classList.remove('paused'); if (P.stage) P.stage.classList.remove('pvHeld'); } // (no strip in pretty: nothing stays held)
-        if (!prettyOn) { gen++; clearTimeout(timer); dropVid(); say(''); if (P) P.prettyHold = false; }
+        if (!prettyOn) { gen++; clearTimeout(timer); dropVid(); say(''); if (P) { P.prettyHold = false; P.onGifReady(); } }
         remake(); // (a cycle: re-makes its frames, and schedules the smooth video through P.onEdit)
       };
     }

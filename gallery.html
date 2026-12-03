@@ -7712,7 +7712,12 @@ window.__curatorProgress = (frameEl, done, total) => { const l = liveLanes.find(
 function devProgressOf(imageId) {
   sortPending(); const i = pendingPhotos.findIndex(ph => ph.imageId === imageId); if (i < 0) return null;
   const busy = liveLanes.filter(l => l.filling).map(l => l.prog).sort((a, b) => b - a);
-  return i < busy.length ? busy[i] : -(i - busy.length + 1); // (negative: not started yet — how many are ahead of it)
+  const f = i < busy.length ? busy[i] : -(i - busy.length + 1); // (negative: not started yet — how many are ahead of it)
+  // never goes backwards: a picture turned down as dull, or an editor reloading, would otherwise drop it back to
+  // 10% or "1 ahead" while the next one starts — it holds where it got to until something passes it
+  const ph = pendingPhotos[i];
+  if (f > (ph.shownProg ?? -Infinity)) ph.shownProg = f;
+  return ph.shownProg;
 }
 const devProgressText = (f) => f == null ? 'developing…' : f < 0 ? 'developing… ' + (-f) + ' ahead' : 'developing… ' + Math.round(f * 100) + '%';
 function devProgressShow() {

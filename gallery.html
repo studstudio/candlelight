@@ -1285,7 +1285,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktRow .tmark { border-color: var(--lightgreen); }
   #keyTicker .ktRow { flex-wrap: wrap; }
   #keyTicker .ktSub { flex: 0 0 100%; padding-top: 1px; }
-  #keyTicker .near { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+  #keyTicker .near { text-decoration: underline; text-underline-offset: 2.5px; text-decoration-thickness: 0.5px; text-decoration-color: rgba(181, 251, 0, 0.45); }
+  #keyTicker .ktRow.sel .near { text-decoration-color: rgba(255, 255, 255, 0.5); }
   #keyTicker .ktSubRow { padding: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktSubRow:active { opacity: 1; }
   #keyTicker .ktRow .ktTxt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1318,6 +1319,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     font-size: 10px; font-weight: 300; letter-spacing: 0.06em; opacity: 0.75; margin-top: 2px;
     display: block; color: inherit; text-decoration: none;
   }
+  body:not(.is3d) #location { cursor: pointer; }
   #locationCoords:hover, #locationCoords:focus-visible { opacity: 1; text-decoration: underline; }
   #locationWeather { font-size: 10px; font-weight: 300; letter-spacing: 0.04em; opacity: 0.65; margin-top: 2px; min-height: 12px; }
   /* Debug/tuning readout — zoom/elevation only mean anything in 3D, so this
@@ -2166,6 +2168,12 @@ function maybeFetchLocationWeather(lat, lon) {
   fetchLocationWeather(lat, lon);
 }
 
+document.getElementById('location').addEventListener('click', e => {
+  if (docked || in3D) return; // (in 3D the coordinates still open wikimap)
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect(), ll = lonLatAtScreenPoint(r.width / 2, r.height / 2);
+  if (ll) enter3D(ll[0], ll[1]);
+});
 function updateLocationReadout() {
   let lon, lat;
   if (in3D && terrainMapInstance) {
@@ -2197,6 +2205,7 @@ function updateLocationReadout() {
   let effectiveZoom = -Infinity;
   if (in3D && terrainMapInstance) effectiveZoom = terrainMapInstance.getZoom();
   else if (!docked) effectiveZoom = equivalentMapLibreZoom(lat);
+  if (!in3D && flatElevCache) updateFlatElevReadout(lon, lat);
   if (effectiveZoom >= REGIONAL_ZOOM_THRESHOLD) {
     maybeFetchLocationWeather(lat, lon);
   } else {
@@ -5771,6 +5780,52 @@ function estimateCameraAltitudeFt() {
 // Debug/tuning readout (replaces "lights shared") — lets ocean depth, real
 // terrain elevation, and estimated camera altitude be read directly off
 // the dashboard while tuning computeZoomFloor() above.
+// The same two numbers on the flat map: ground height from Mapterhorn's
+// elevation tiles (ocean depth from Seascape, as in 3D), and how high a
+// straight-down camera would sit to see this much ground.
+var flatElevCache = new Map(), flatElevInFlight = new Set(); // (var: the flat map can ask before this line has run)
+function flatElevSync(lng, lat) {
+  const { x, y, z, n } = lngLatToTileXYZ(lng, lat, DEPTH_QUERY_ZOOM), key = z + '/' + x + '/' + y;
+  const t = flatElevCache.get(key);
+  if (t === undefined) {
+    if (!flatElevInFlight.has(key)) {
+      flatElevInFlight.add(key);
+      fetch('https://tiles.mapterhorn.com/' + key + '.webp').then(r => r.ok ? r.blob() : null).then(b => b && createImageBitmap(b)).then(bm => {
+        if (!bm) { flatElevCache.set(key, null); return; }
+        const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height;
+        const cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(bm, 0, 0); if (bm.close) bm.close();
+        flatElevCache.set(key, { data: cx.getImageData(0, 0, c.width, c.height).data, size: c.width });
+      }).catch(() => flatElevCache.set(key, null)).finally(() => {
+        flatElevInFlight.delete(key);
+        while (flatElevCache.size > DEPTH_TILE_MAX) flatElevCache.delete(flatElevCache.keys().next().value);
+        if (!in3D && !docked) updateLocationReadout();
+      });
+    }
+    return undefined;
+  }
+  if (!t) return null;
+  const latRad = lat * Math.PI / 180;
+  const px = Math.max(0, Math.min(t.size - 1, Math.floor(((lng + 180) / 360 * n - x) * t.size)));
+  const py = Math.max(0, Math.min(t.size - 1, Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n - y) * t.size)));
+  const i = (py * t.size + px) * 4, d = t.data;
+  return (d[i] * 256 + d[i + 1] + d[i + 2] / 256) - 32768;
+}
+function updateFlatElevReadout(lon, lat) {
+  if (docked) { terrainLevelValEl.textContent = '–'; terrainLevelUnitEl.textContent = 'm elev'; camAltValEl.textContent = '–'; return; }
+  const depth = getOceanDepthMetersSync(lon, lat);
+  if (typeof depth === 'number' && depth < 0) { terrainLevelValEl.textContent = Math.round(depth); terrainLevelUnitEl.textContent = 'm depth'; }
+  else {
+    const e = flatElevSync(lon, lat);
+    terrainLevelValEl.textContent = (depth === undefined || e === undefined) ? '…' : (typeof e === 'number' ? Math.round(Math.max(0, e)) : '–');
+    terrainLevelUnitEl.textContent = 'm elev';
+    if (depth === undefined) setTimeout(() => { if (!in3D && !docked) updateLocationReadout(); }, 600);
+  }
+  const h = canvas.getBoundingClientRect().height;
+  const mPerPx = (Math.PI * 6371000) / discRadius / transform.k;
+  const altM = 0.5 / Math.tan(36.87 * Math.PI / 360) * h * mPerPx; // (MapLibre's fixed field of view)
+  camAltValEl.textContent = h ? (altM * 3.28084 / 5280).toFixed(altM > 160934 ? 0 : 2) : '–';
+}
+
 function updateZoomElevReadout() {
   if (!in3D || !terrainMapInstance) {
     terrainLevelValEl.textContent = '–';
@@ -8949,6 +9004,7 @@ function controlUnder(x, y) {
     if (el === barsHit) continue;
     const c = el.closest && el.closest('button, a, #eventCard.open, #spotsPanel.open, .eruda-entry-btn');
     if (c) return c;
+    if (!docked && !in3D && el.closest && el.closest('#location')) return document.getElementById('location'); // (a tap there opens 3D)
     if (el.id === 'dataBars' || el.tagName === 'MAIN' || el.id === 'galleryBelow' || el.closest && el.closest('#galleryBelow')) continue; // the ticker's faded tail belongs to the reach bar
   }
   return null;

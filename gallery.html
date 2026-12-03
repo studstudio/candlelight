@@ -1242,7 +1242,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #pickModeBtn { bottom: 160px; }
   /* sample photos: little cycles or stills (dev aid) */
   #mockKindBtn { bottom: 192px; }
-  #dullBtn { position: absolute; left: 12px; bottom: 224px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
+  #bucketBtn { position: absolute; left: 12px; bottom: 224px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
+  #dullBtn { position: absolute; left: 104px; bottom: 224px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
   #spotsPanel {
     position: absolute; left: 12px; bottom: 224px; z-index: 6; display: none; flex-direction: column;
     max-height: 55vh; overflow-y: auto; touch-action: pan-y; min-width: 190px;
@@ -1329,7 +1330,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     border: 0; border-radius: 50%; background: rgba(29,22,16,0.55); color: var(--cream); font-size: 12px; line-height: 26px;
     text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   #app.toggles-hidden #togglesBtn { background: rgba(29,22,16,0.12); color: rgba(74,58,34,0.45); }
-  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #dullBtn,
+  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #dullBtn, #app.toggles-hidden #bucketBtn,
   #app.toggles-hidden #spotsPanel, #app.toggles-hidden #layerToggles { display: none !important; }
 
   /* CARD TAPS: the card's text boxes, credit, settings tab and thumbnails don't catch touches themselves — touches
@@ -6331,6 +6332,10 @@ const cardTapJustNow = () => performance.now() - cardTapAt < 450;
     fingers = Math.max(0, fingers - 1);
     const t = tp; tp = null;
     if (!t || e.pointerId !== t.id || performance.now() - t.t > 500 || !cardEl.classList.contains('open')) return;
+    // the settings arrow is tiny: a tap anywhere near it counts (even one landing on the photo's edge next to it)
+    const lb = document.getElementById('ecLookBtn');
+    if (lb && lb.offsetParent) { const r = lb.getBoundingClientRect(), PX = 18, PY = 14;
+      if (e.clientX >= r.left - PX && e.clientX <= r.right + PX && e.clientY >= r.top - PY && e.clientY <= r.bottom + PY) { cardTapAt = performance.now(); lb.click(); return; } }
     if (cardEl.contains(e.target)) return; // landed on a part that takes touches itself (the photo)
     cardEl.classList.add('hitTest'); const el = document.elementFromPoint(e.clientX, e.clientY); cardEl.classList.remove('hitTest');
     const part = el && cardEl.contains(el) && el.closest('.ecGroup, #ecCredit.link, #ecRemix.link, #ecLookBtn, #ecLookList, #ecThumbs .th');
@@ -6356,6 +6361,7 @@ for (const [id, part] of [['ecSentGroup', 'sent'], ['ecRecvGroup', 'received']])
   });
 }
 imgWrap.addEventListener('click', (e) => {
+  if (cardTapJustNow()) { e.stopPropagation(); return; } // (that tap was the settings arrow's — near it, on the photo's edge)
   if (!imgWrap.classList.contains('has-photo') || e.target.closest('#ecLook')) return;
   e.stopPropagation();
   openPhotoTab();
@@ -6478,6 +6484,10 @@ let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v
   window.__dullLink = () => { const n = dullRejects.length; dl.textContent = 'dull ▸ ' + n; dl.style.display = n ? '' : 'none'; };
   dl.addEventListener('click', (e) => { e.stopPropagation(); openDullPage(); });
   window.__dullLink(); document.querySelector('main').appendChild(dl);
+  // "bucket ▸": everything in the bucket on one page in a new tab, with a box to add Are.na links (see THE BUCKET PAGE)
+  const bk = document.createElement('button'); bk.id = 'bucketBtn'; bk.type = 'button'; bk.textContent = 'bucket ▸';
+  bk.addEventListener('click', (e) => { e.stopPropagation(); openBucketPage(); });
+  document.querySelector('main').appendChild(bk);
 })();
 const coverRect = (im = imgEl) => { const iw = im.naturalWidth, ih = im.naturalHeight, sc = Math.max(VW / iw, VH / ih), sw = VW / sc, sh = VH / sc; return [(iw - sw) / 2, (ih - sh) / 2, sw, sh]; };
 function buildGray() { // area-average the photo down 4x (two exact 2:1 halvings), then smooth it back up
@@ -7609,6 +7619,93 @@ function noteDull(pic, e) {
     while (dullRejects.length > 40) { const old = dullRejects.pop(); if (old.url) URL.revokeObjectURL(old.url); }
     if (window.__dullLink) window.__dullLink();
   } catch (er) {}
+}
+// THE BUCKET PAGE: what's in the bucket (newest first) — each with its picture / GIF / clip, where it's from, whether it
+// was saved with settings, and a way to take it out — plus a box for an Are.na link: a block (one picture, GIF or
+// video) or a whole channel (its pictures, GIFs and videos, up to 100) goes straight into the bucket. The page runs
+// bucketPageMain (below), written into the new tab as it is.
+function openBucketPage() {
+  const tab = window.open('', '_blank'); if (!tab) return;
+  tab.document.open();
+  tab.document.write(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>bucket</title><style>
+body{margin:0;background:#14100d;color:#d9cfbd;font:12px ui-monospace,Menlo,monospace;padding:16px 14px 60px}h1{font-size:13px;font-weight:400;margin:0 0 12px;opacity:.75}
+form{display:flex;gap:8px;margin:0 0 6px}input{flex:1;min-width:0;background:#1f1913;border:1px solid #4a4036;color:#f0e6d8;border-radius:8px;padding:8px 10px;font:inherit;font-size:16px}
+button{background:none;border:1px solid #4a4036;color:#d9cfbd;border-radius:999px;padding:5px 10px;font:inherit;font-size:11px}form button{padding:6px 12px}
+#say{min-height:16px;font-size:11px;opacity:.7;margin-bottom:12px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.it{background:#1c1712;border-radius:6px;overflow:hidden}.it img,.it video{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#000}
+.it .m{padding:6px 7px 8px;line-height:1.35}.it .t{color:#f0e6d8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.it .c{opacity:.55;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .k{font-size:9px;opacity:.6;letter-spacing:.06em;margin:3px 0 5px}.it .k b{font-weight:400;color:#b5fb00;opacity:.9}.it a{color:inherit}.it .row{display:flex;gap:6px;align-items:center}.it .row button{font-size:10px;padding:3px 8px}
+.it.gone{opacity:.3}
+</style><h1>bucket</h1><form id="f"><input id="u" placeholder="are.na link — a block or a whole channel" autocomplete="off" autocapitalize="off"><button>add</button></form><div id="say"></div><div class="grid" id="g"></div>
+<script>(${bucketPageMain.toString()})(${JSON.stringify(WORKER_BASE_URL)});<\/script>`);
+  tab.document.close();
+}
+function bucketPageMain(W) {
+  const g = document.getElementById('g'), say = (t) => { document.getElementById('say').textContent = t; };
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  let items = [];
+  const media = (it) => {
+    const u = it.kind === 'video' ? ((it.derivatives && it.derivatives[0] && it.derivatives[0].src) || it.url) : it.url;
+    if (!u) return '<img alt="">';
+    const via = W + '/curate/media?u=' + encodeURIComponent(u); // (if the source refuses, the worker passes it through)
+    return it.kind === 'video' ? '<video src="' + esc(u) + '" muted loop autoplay playsinline onerror="this.onerror=null;this.src=\'' + esc(via) + '\'"></video>'
+      : '<img src="' + esc(u) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=\'' + esc(via) + '\'">';
+  };
+  const draw = () => {
+    document.querySelector('h1').textContent = 'bucket — ' + items.length + (items.length === 1 ? ' item' : ' items') + ' (newest first)';
+    g.innerHTML = items.map((it, i) => '<div class="it" data-i="' + i + '">' + media(it) + '<div class="m"><div class="t">' + esc(it.title || it.id) + '</div><div class="c">' + esc(it.credit || it.host || '') + '</div>' +
+      '<div class="k">' + esc(it.kind) + (it.saved ? ' · <b>saved with settings (' + esc(it.saved.kind) + ')</b>' : '') + '</div>' +
+      '<div class="row">' + (it.page ? '<a href="' + esc(it.page) + '" target="_blank" rel="noopener">source</a>' : '') + '<button class="rm">take out</button></div></div></div>').join('') || '<p style="opacity:.6">nothing in the bucket yet</p>';
+  };
+  const load = async () => { try { const r = await fetch(W + '/curate/bucket'); items = (await r.json()).items || []; draw(); } catch (e) { say('couldn’t load the bucket (' + e.message + ')'); } };
+  g.addEventListener('click', async (e) => {
+    const b = e.target.closest('.rm'); if (!b) return;
+    const box = b.closest('.it'), it = items[+box.dataset.i]; if (!it) return;
+    if (b.dataset.undo) { // put it back
+      const r = await fetch(W + '/curate/bucket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item: it }) });
+      if (r.ok) { box.classList.remove('gone'); b.textContent = 'take out'; delete b.dataset.undo; } return;
+    }
+    const r = await fetch(W + '/curate/bucket?id=' + encodeURIComponent(it.id), { method: 'DELETE' });
+    if (r.ok) { box.classList.add('gone'); b.textContent = 'put back'; b.dataset.undo = '1'; } else say('couldn’t take it out (' + r.status + ')');
+  });
+  // ARE.NA LINKS → bucket items
+  const A = 'https://api.are.na/v2/';
+  const fromBlock = (b, slug) => {
+    const who = (b.user && (b.user.full_name || b.user.username)) || 'someone', credit = (who + ' · Are.na').slice(0, 150), page = 'https://www.are.na/block/' + b.id, base = { id: 'arena:' + b.id, title: (b.title || b.generated_title || '').slice(0, 120), credit, page, host: 'arena', channel: slug || '', user: who };
+    if (b.class === 'Image' && b.image) {
+      const orig = b.image.original && b.image.original.url, gif = /gif/i.test(b.image.content_type || '') || /\.gif(\?|$)/i.test(orig || '');
+      return gif ? { ...base, kind: 'gif', url: orig } : { ...base, kind: 'photo', url: (b.image.large && b.image.large.url) || (b.image.display && b.image.display.url) || orig };
+    }
+    if (b.class === 'Attachment' && b.attachment && /^video\//.test(b.attachment.content_type || '')) return { ...base, kind: 'video', url: b.attachment.url, derivatives: [{ src: b.attachment.url, type: b.attachment.content_type, h: 360 }] };
+    return null;
+  };
+  const add = async (item) => { const r = await fetch(W + '/curate/bucket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item }) }); if (!r.ok) throw new Error('bucket ' + r.status); return r.json(); };
+  document.getElementById('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const raw = document.getElementById('u').value.trim(); if (!raw) return;
+    let u; try { u = new URL(/^https?:/.test(raw) ? raw : 'https://' + raw); } catch (er) { say('that doesn’t look like a link'); return; }
+    if (!/(^|\.)are\.na$/.test(u.hostname)) { say('only are.na links for now'); return; }
+    const parts = u.pathname.split('/').filter(Boolean);
+    try {
+      if (parts[0] === 'block' && /^\d+$/.test(parts[1] || '')) { // one block
+        say('…'); const b = await (await fetch(A + 'blocks/' + parts[1])).json(), it = fromBlock(b, '');
+        if (!it) { say('that block isn’t a picture, GIF or video'); return; }
+        const r = await add(it); say(r.added ? 'added — ' + it.kind + (it.title ? ': ' + it.title : '') : 'already in the bucket'); document.getElementById('u').value = '';
+      } else if (parts.length >= 1) { // a channel: are.na/<user>/<channel> (or are.na/channel/<slug>)
+        const slug = parts[parts.length - 1]; let added = 0, had = 0, skipped = 0, page = 1;
+        say('reading the channel…');
+        while (page <= 4) {
+          const r = await fetch(A + 'channels/' + encodeURIComponent(slug) + '/contents?per=50&page=' + page); if (!r.ok) { if (page === 1) { say('couldn’t read that channel (' + r.status + ')'); return; } break; }
+          const list = (await r.json()).contents || []; if (!list.length) break;
+          for (const b of list) { const it = fromBlock(b, slug); if (!it) { skipped++; continue; } const x = await add(it); x.added ? added++ : had++; say('adding… ' + added + ' added'); if (added + had >= 100) break; }
+          if (added + had >= 100 || list.length < 50) break; page++;
+        }
+        say(added + ' added' + (had ? ' · ' + had + ' already in' : '') + (skipped ? ' · ' + skipped + ' skipped (not pictures / GIFs / videos)' : '')); document.getElementById('u').value = '';
+      } else { say('paste a block or channel link'); return; }
+      load();
+    } catch (er) { say('couldn’t add (' + (er.message || er) + ')'); }
+  });
+  load();
 }
 function openDullPage() {
   const tab = window.open('', '_blank'); if (!tab) return;

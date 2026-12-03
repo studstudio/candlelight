@@ -1361,6 +1361,19 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #ecBody { flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
   .ecGroup { background: var(--panel); border-radius: 3px; padding: 2px 6px; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; }
   .ecRoute { display: flex; align-items: flex-start; gap: 5px; font-size: 9.5px; line-height: 1.25; }
+  /* PRESS AND HOLD on the open map: little thumbnails of the lights on screen, each above its light */
+  #peek { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
+  #peek svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #peek .pk { position: absolute; width: 64px; height: 48px; border-radius: 3px; overflow: hidden; pointer-events: auto; cursor: pointer; background: #000;
+              box-shadow: 0 0 0 1px rgba(242, 233, 216, 0.55), 0 4px 10px rgba(20, 14, 8, 0.35); transform: scale(0.5); opacity: 0;
+              transition: transform 0.22s cubic-bezier(.2,1.4,.4,1), opacity 0.18s ease; -webkit-tap-highlight-color: transparent; }
+  #peek .pk.in { transform: scale(1); opacity: 1; }
+  #peek .pk img { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: pixelated; }
+  #peek .pk.seen { box-shadow: 0 0 0 1.5px var(--lightgreen), 0 4px 10px rgba(20, 14, 8, 0.35); }
+  #peek .pk.seen::after { content: attr(data-seen); position: absolute; left: 0; right: 0; bottom: 0; font: 8px 'SF Mono', Menlo, monospace; color: #1d1610; background: var(--lightgreen); text-align: center; line-height: 11px; }
+  #peek .pk:active { box-shadow: 0 0 0 1.5px #fff; }
+  body.peeking #eventCard { opacity: 0.18; transition: opacity 0.2s; } /* (an open card steps back while the thumbnails are up) */
+  #map, #map canvas, canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .ecGroup, #ecDestList .ecRoute { transition: box-shadow 0.45s ease, background-color 0.45s ease; }
   .ecGroup.tapped, #ecDestList .ecRoute.tapped { box-shadow: inset 0 0 0 1px var(--lightgreen); background-color: rgba(255, 255, 255, 0.14); transition: none; }
   .ecGroup { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; } /* the place boxes take taps (the rest of the card lets them fall through) */
@@ -6680,6 +6693,77 @@ document.getElementById('ecRemix').addEventListener('click', (e) => {
   e.stopPropagation(); const sp = e.target.closest && e.target.closest('span.on');
   reworkGo(sp || document.querySelector('#ecRemix span.on'));
 });
+// ---- PRESS AND HOLD (open map, 2D or 3D): a little thumbnail of every light on screen, each just above its light
+// with a thin line down to it — to browse what's there without opening cards one by one. One per picture (a send to
+// several places shows once). The ones you were just on are outlined in lime and say so. Tap a thumbnail to open
+// that light's card; tap anywhere else, or move the map, and they go. ----
+const peekViewed = []; // most recent first: { key, at }
+function peekNoteViewed(ev) { if (!ev) return; const k = evKey(ev); const i = peekViewed.findIndex(x => x.key === k); if (i >= 0) peekViewed.splice(i, 1); peekViewed.unshift({ key: k, at: Date.now() }); if (peekViewed.length > 6) peekViewed.length = 6; }
+let peekEl = null;
+function peekClose() { document.body.classList.remove('peeking'); if (!peekEl) return; const el = peekEl; peekEl = null; el.querySelectorAll('.pk').forEach(p => p.classList.remove('in')); setTimeout(() => el.remove(), 200); }
+function peekScreenPoint(ev, part) {
+  if (in3D && terrainMapInstance) { const pt = screenPointFor3D(ev, part); if (!pt) return null; const r = terrainMapInstance.getContainer().getBoundingClientRect(); return [r.left + pt[0], r.top + pt[1]]; }
+  const g = part === 'received' ? ev.downloadGeo : ev.sentGeo; if (!g) return null;
+  const pt = screenPointFor(g); if (!pt) return null; const r = canvas.getBoundingClientRect(); return [r.left + pt[0], r.top + pt[1]];
+}
+function peekOpen() {
+  peekClose();
+  const vw = innerWidth, barsTop = barsCv.getBoundingClientRect().top, TW = 64, TH = 48, GAP = 10;
+  const seenRank = new Map(peekViewed.map((x, i) => [x.key, i]));
+  const items = [], seenPic = new Set();
+  for (const ev of events) {
+    if (!ev.imageUrl && !(ev.frames && ev.frames[0])) continue;
+    const pic = ev.imageId || evKey(ev); if (seenPic.has(pic)) continue;
+    for (const part of ev.downloadedAt && !isSelfSend(ev) ? ['received', 'sent'] : ['sent']) {
+      const pt = peekScreenPoint(ev, part); if (!pt) continue;
+      if (pt[0] < 4 || pt[0] > vw - 4 || pt[1] < 4 || pt[1] > barsTop - 4) continue; // (on screen, above the bars)
+      items.push({ ev, part, x: pt[0], y: pt[1], seen: seenRank.has(evKey(ev)) ? seenRank.get(evKey(ev)) : null }); seenPic.add(pic); break;
+    }
+  }
+  if (!items.length) return;
+  // the ones you were just on first (so they always get a place), then the rest; each tries above its light, then
+  // below, then nudged sideways — skipping any that can't find room, past 30
+  items.sort((a, b) => (a.seen ?? 99) - (b.seen ?? 99));
+  const placed = [], overlaps = (r) => placed.some(q => r.x < q.x + q.w + 4 && q.x < r.x + r.w + 4 && r.y < q.y + q.h + 4 && q.y < r.y + r.h + 4);
+  for (const it of items) {
+    if (placed.length >= 30) break;
+    const tries = [[0, -GAP - TH], [0, GAP], [TW * 0.75, -TH / 2], [-TW * 0.75, -TH / 2], [TW * 0.8, -GAP - TH], [-TW * 0.8, -GAP - TH], [TW * 0.8, GAP], [-TW * 0.8, GAP]];
+    for (const [dx, dy] of tries) {
+      const r = { x: Math.max(4, Math.min(vw - TW - 4, it.x - TW / 2 + dx)), y: Math.max(4, Math.min(barsTop - TH - 4, it.y + dy)), w: TW, h: TH };
+      if (!overlaps(r)) { placed.push({ ...r, it }); break; }
+    }
+  }
+  const el = document.createElement('div'); el.id = 'peek';
+  const svgNS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(svgNS, 'svg');
+  el.appendChild(svg);
+  placed.forEach((r, i) => {
+    const { it } = r, cx = r.x + r.w / 2, cy = it.y < r.y ? r.y : r.y + r.h; // (the line leaves the near edge)
+    const ln = document.createElementNS(svgNS, 'line'); ln.setAttribute('x1', it.x); ln.setAttribute('y1', it.y); ln.setAttribute('x2', cx); ln.setAttribute('y2', cy);
+    ln.setAttribute('stroke', it.seen != null ? '#b5fb00' : 'rgba(242,233,216,0.55)'); ln.setAttribute('stroke-width', '1'); svg.appendChild(ln);
+    const pk = document.createElement('div'); pk.className = 'pk' + (it.seen != null ? ' seen' : ''); pk.style.left = r.x + 'px'; pk.style.top = r.y + 'px';
+    if (it.seen != null) pk.dataset.seen = it.seen === 0 ? 'just now' : 'recent';
+    const im = document.createElement('img'); im.src = it.ev.imageUrl || it.ev.frames[0]; im.alt = ''; pk.appendChild(im);
+    pk.addEventListener('pointerdown', (e) => e.stopPropagation());
+    pk.addEventListener('click', (e) => { e.stopPropagation(); cardTapAt = performance.now(); peekClose(); openCardFramedAt(it.ev, it.part); wake(); });
+    el.appendChild(pk); setTimeout(() => pk.classList.add('in'), 12 + i * 14);
+  });
+  document.body.appendChild(el); peekEl = el; document.body.classList.add('peeking');
+}
+{ // the press itself: held ~0.45 s on the open map without moving (one finger)
+  let hold = null, fingers = 0;
+  const onMap = (t) => t && (t === canvas || (terrainMapInstance && terrainMapInstance.getContainer().contains(t)));
+  document.addEventListener('pointerdown', (e) => {
+    fingers++;
+    if (peekEl && !e.target.closest('#peek .pk')) peekClose(); // (any other touch puts them away)
+    if (docked || fingers > 1 || !onMap(e.target)) { if (hold) { clearTimeout(hold.t); hold = null; } return; }
+    const x0 = e.clientX, y0 = e.clientY, id = e.pointerId;
+    hold = { x0, y0, id, t: setTimeout(() => { hold = null; cardTapAt = performance.now(); peekOpen(); }, 450) };
+  }, { capture: true, passive: true });
+  document.addEventListener('pointermove', (e) => { if (hold && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x0, e.clientY - hold.y0) > 8) { clearTimeout(hold.t); hold = null; } }, { capture: true, passive: true });
+  const up = (e) => { fingers = Math.max(0, fingers - 1); if (hold && e.pointerId === hold.id) { clearTimeout(hold.t); hold = null; } if (peekEl) cardTapAt = performance.now(); };
+  document.addEventListener('pointerup', up, { capture: true, passive: true }); document.addEventListener('pointercancel', up, { capture: true, passive: true });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+}
 function openPhotoTab(forEv) { // (forEv: a light other than the card's — from another photo tab's lineage)
   if (!forEv && !imgWrap.classList.contains('has-photo')) return;
   const ev = forEv || events.find(x => evKey(x) === selectedKey);
@@ -6949,6 +7033,7 @@ function startReveal() {
   revealRaf = requestAnimationFrame(step);
 }
 function openCard(ev, part, x, y) {
+  peekNoteViewed(ev); // (remembered for the press-and-hold preview: "you were just on this one")
   // a tap on a sender circle that went to several places opens the grouped card,
   // shown with the group's newest light (photo, sender place)
   const members = part === 'sent' ? groupEvents(groupKeyOf(ev)) : [];

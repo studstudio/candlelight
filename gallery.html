@@ -1007,6 +1007,20 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   }
   #legend { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #4a3a22; text-decoration: none; cursor: pointer; touch-action: manipulation; }
   #legend .row { display: flex; align-items: center; gap: 7px; }
+  /* NEARBY TICKER (from the key): a little rounded drop-down, top left — sage-olive with lime text, closest lights first */
+  #keyTicker { position: fixed; left: 14px; top: calc(env(safe-area-inset-top, 0px) + 58px); z-index: 40; width: 230px; max-width: calc(100vw - 28px);
+               max-height: 196px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+               background: #6c7a4a; color: var(--lightgreen); border-radius: 11px; padding: 4px 0; box-shadow: 0 6px 18px rgba(30, 24, 10, 0.28);
+               font: 10.5px 'SF Mono', Menlo, monospace; letter-spacing: 0.03em; transform-origin: top left; transform: translateY(-6px) scaleY(0.7);
+               opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.22s ease; }
+  #keyTicker.open { opacity: 1; transform: none; pointer-events: auto; }
+  #keyTicker.docked { top: calc(env(safe-area-inset-top, 0px) + 14px); }
+  #keyTicker .ktRow { display: flex; align-items: center; gap: 7px; padding: 5px 11px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background 0.15s; }
+  #keyTicker .ktRow:active { background: rgba(181, 251, 0, 0.12); }
+  #keyTicker .ktRow .tmark { border-color: var(--lightgreen); }
+  #keyTicker .ktRow .ktTxt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #keyTicker .ktRow .ktD { flex: 0 0 auto; opacity: 0.65; font-size: 9.5px; }
+  #keyTicker .ktEmpty { padding: 6px 11px; opacity: 0.7; }
   #legend .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
   #legend, #zoomReadout { flex: 1 1 0; min-width: 0; } /* equal side columns keep the location centred */
   #location { text-align: center; font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; color: #4a3a22; }
@@ -1356,8 +1370,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     </div>
   </main>
   <div id="dashboard">
-    <!-- tapping the legend opens the main editor (the site's index.html, one folder up from /gallery) in a new tab -->
-    <a id="legend" href="../index.html" target="_blank" rel="noopener" title="open the editor">
+    <!-- tapping the key drops down the nearby ticker (top left): every light, closest to where the map is looking first -->
+    <a id="legend" href="#" role="button" title="lights near here">
       <div class="row"><span class="dot" style="background:var(--lightgreen)"></span> sent</div>
       <div class="row"><span class="dot" style="background:transparent;border:1.5px solid var(--lightgreen);opacity:0.7"></span> in flight</div>
       <div class="row"><span class="dot" style="background:var(--lightgreen2);border-radius:2px"></span> received</div>
@@ -6690,6 +6704,66 @@ document.getElementById('tickerList').addEventListener('click', (e) => {
   }
   wake(); // redraw the map so its route and icons light up
 });
+// ---- NEARBY TICKER (tap the key): every light on the map, the closest to where you're looking at the top —
+// it re-sorts itself as the map moves. Tap one to go there (its nearer end: where it was sent, or where it landed),
+// with its card. Tap the key again to fold it away.
+const keyTickerEl = document.createElement('div'); keyTickerEl.id = 'keyTicker'; document.body.appendChild(keyTickerEl);
+let keyTickerTimer = null;
+function viewCenterLonLat() {
+  if (in3D && terrainMapInstance) { const c = terrainMapInstance.getCenter(); return [c.lng, c.lat]; }
+  if (!docked) { const rect = canvas.getBoundingClientRect(); const ll = lonLatAtScreenPoint(rect.width / 2, rect.height / 2); if (ll) return ll; }
+  const r = projection.rotate(); return [-r[0], -r[1]];
+}
+const fmtMiles = (mi) => mi < 10 ? mi.toFixed(1) + ' mi' : mi < 1000 ? Math.round(mi) + ' mi' : (mi / 1000).toFixed(1) + 'k mi';
+function keyTickerRows() {
+  const c = viewCenterLonLat(), out = [];
+  for (const ev of events) {
+    let best = null;
+    for (const part of ev.downloadedAt && !isSelfSend(ev) ? ['sent', 'received'] : ['sent']) {
+      const ll = lightLonLat(ev, part); if (!ll) continue;
+      const d = d3.geoDistance(c, ll) * 3959; if (!best || d < best.d) best = { d, part, ll };
+    }
+    if (best) out.push({ ev, ...best });
+  }
+  return out.sort((a, b) => a.d - b.d).slice(0, 60);
+}
+function keyTickerRefresh() {
+  if (!keyTickerEl.classList.contains('open')) return;
+  keyTickerEl.classList.toggle('docked', docked);
+  const rows = keyTickerRows();
+  if (!rows.length) { keyTickerEl.innerHTML = '<div class="ktEmpty">no lights yet</div>'; return; }
+  keyTickerEl.querySelector('.ktEmpty')?.remove();
+  const have = new Map([...keyTickerEl.children].map(r => [r.dataset.key, r]));
+  rows.forEach((x, i) => {
+    const key = evKey(x.ev); let row = have.get(key);
+    if (!row) { row = document.createElement('div'); row.className = 'ktRow'; row.dataset.key = key; row.innerHTML = '<span class="tmark"></span><span class="ktTxt"></span><span class="ktD"></span>'; }
+    have.delete(key);
+    row.dataset.part = x.part;
+    row.querySelector('.tmark').className = 'tmark ' + (x.ev.downloadedAt ? 'recv' : 'flight') + (isSelfSend(x.ev) ? ' self' : '');
+    const t = (x.part === 'received' ? placeName(x.ev.downloadGeo) + ' ← ' + placeName(x.ev.sentGeo) : tickerText(x.ev));
+    const tx = row.querySelector('.ktTxt'); if (tx.textContent !== t) tx.textContent = t;
+    const dd = fmtMiles(x.d), de = row.querySelector('.ktD'); if (de.textContent !== dd) de.textContent = dd;
+    if (keyTickerEl.children[i] !== row) keyTickerEl.insertBefore(row, keyTickerEl.children[i] || null); // (moves it into place; the scroll stays put)
+  });
+  for (const r of have.values()) r.remove();
+}
+function toggleKeyTicker(force) {
+  const open = force ?? !keyTickerEl.classList.contains('open');
+  keyTickerEl.classList.toggle('open', open);
+  clearInterval(keyTickerTimer); keyTickerTimer = null;
+  if (open) { keyTickerEl.scrollTop = 0; keyTickerRefresh(); keyTickerTimer = setInterval(() => { if (!document.hidden) keyTickerRefresh(); }, 600); }
+}
+document.getElementById('legend').addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); toggleKeyTicker(); });
+keyTickerEl.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const row = e.target.closest('.ktRow'); if (!row) return;
+  const ev = events.find(x => evKey(x) === row.dataset.key); if (!ev) return;
+  const part = row.dataset.part || 'sent', ll = lightLonLat(ev, part); if (!ll) return;
+  clearTickerSelection();
+  if (docked) undockWithFade(ll[0], ll[1], () => { openCardFramedAt(ev, part); wake(); });
+  else { openCardFramedAt(ev, part); wake(); }
+});
+for (const t of ['touchstart', 'touchmove', 'wheel', 'pointerdown']) keyTickerEl.addEventListener(t, (e) => e.stopPropagation(), { passive: true }); // (scrolling it doesn't move the map)
 // how many rows fit, plus one spare that sits in the bottom fade
 const TICKER_MAX = 50; // rows kept (scroll back through them)
 function tickerCapacity() { return TICKER_MAX; }

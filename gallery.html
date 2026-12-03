@@ -183,9 +183,9 @@ async function makeCycleGif(sources, opts) {
   const q = new URLSearchParams(location.hash.slice(1));
   const src = q.get('photo') || '', title = q.get('title') || 'candlelight photo';
   document.title = title;
-  document.write('<style>#app,#barsHit,#barsScrub{display:none!important}html,body{margin:0;min-height:100%;height:auto!important;overflow:auto!important;background:#000!important;touch-action:auto!important}' +
+  document.write('<style>#app,#barsHit,#barsScrub{display:none!important}html,body{margin:0;min-height:100%;height:auto!important;overflow:auto!important;background:#000!important;touch-action:auto!important}body{overflow:visible!important}' +
     '#photoView,#photoView *{touch-action:manipulation}#photoView img.pvDrag{touch-action:none;cursor:ns-resize}.pvHint{font-size:9px!important;opacity:.6}' +
-    '#photoView{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;box-sizing:border-box}' +
+    '#photoView{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;box-sizing:border-box}#photoView>*{flex-shrink:0}' +
     '#photoView img{width:100%;max-width:1200px;height:auto;display:block;image-rendering:pixelated;image-rendering:crisp-edges;-webkit-touch-callout:default}' +
     '#photoView a.pvSrc,#photoView #pvTry{-webkit-touch-callout:default!important;-webkit-user-drag:auto!important;touch-action:auto!important}' + /* links here behave like normal Safari links: press and hold → Open in New Tab / Copy Link… */
     '#photoView p{margin:0;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;color:rgba(240,230,210,.6);text-align:center}' +
@@ -209,6 +209,7 @@ async function makeCycleGif(sources, opts) {
     '.pvChip{background:none;border:0;padding:2px 0;font:inherit;color:#f5eedc;cursor:pointer}.pvBoom{display:inline-flex;align-items:center;color:rgba(240,230,210,.3);padding:2px 4px;margin-left:-4px}.pvBoom.on{color:#f5eedc}.pvChip i{font-style:normal;color:rgba(240,230,210,.55);margin-right:4px}' +
     '.pvGrid .pvCell.pvEdit{gap:6px}.pvGrid .pvCell.pvEdit .pvL{flex:0 0 46%}.pvCell.pvEdit:not(.moved) .pvV{color:rgba(240,230,210,.45)}' +
     '.pvStage canvas.pvCycCv{width:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}#photoView .pvStage img.pvSave{position:absolute;inset:0;width:100%;height:100%;opacity:.001;z-index:2}' +
+    '#photoView .pvStage{position:sticky;top:0;z-index:6;background:#000}#photoView #pvStrip{position:sticky;top:var(--pvStageH,0px);z-index:5;background:#000;padding-bottom:4px}' + /* (as in the editor: the picture — and a cycle's frames — stay on screen while the settings and motion scroll underneath) */
     '#pvStrip{display:flex;gap:4px;width:100%;max-width:420px;margin-top:4px}#pvStrip canvas{flex:1 1 0;min-width:0;width:100%;height:auto;image-rendering:pixelated;opacity:.45;outline:1px solid transparent;outline-offset:1px;cursor:pointer;transition:opacity .15s}#pvStrip canvas.on{opacity:.8;outline-color:rgba(245,238,220,.32)}#pvStrip.paused canvas.on{outline-style:dashed}' +
     '.pvCell.pvAnim{cursor:pointer;-webkit-tap-highlight-color:transparent}.pvCell.pvAnim input{pointer-events:none;opacity:1}.pvCell.pvAnim .pvL::after{content:" ∿";color:rgba(240,230,210,.45)}.pvCell.pvAnim .pvV{color:#f5eedc!important}' +
     '#pvMotionBody .pvDial.dis .pvL,#pvMotionBody .pvDial.dis .pvV{opacity:.35}#pvPanel{touch-action:pan-y}#pvPanel .pvCell[data-id] input{pointer-events:none}#pvMotionBody{touch-action:pan-y}#pvMotionBody .pvDial input{pointer-events:none}' +
@@ -375,6 +376,8 @@ async function makeCycleGif(sources, opts) {
       });
     }
     document.body.appendChild(v);
+    { // (the frame strip sticks just under the picture: keep its offset in step with the picture's height)
+      let tries = 0; const attach = () => { const st = v.querySelector('.pvStage'); if (!st) { if (++tries < 60) setTimeout(attach, 500); return; } if (window.ResizeObserver) new ResizeObserver(() => v.style.setProperty('--pvStageH', st.offsetHeight + 'px')).observe(st); }; attach(); }
   });
 })();
 
@@ -1358,7 +1361,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
      sliders (two columns). The arrow flips up while open. */
   #ecImgWrap { order: 1; } #ecThumbs { order: 3; } #ecCredit { order: 4; } #ecRemix { order: 5; }
   /* REMIX LINEAGE: "remix of Lisbon ← Oslo" under the credit; a tap goes to the light it came from (when it's on the map) */
-  #ecRemix { max-width: var(--card-w, 128px); font-size: 8px; line-height: 1.25; color: var(--cream); text-align: right; background: var(--panel); border-radius: 3px; padding: 2px 6px; box-sizing: border-box; overflow-wrap: anywhere; } /* like the place boxes */
+  #ecRemix { max-width: var(--card-w, 128px); font-size: 8px; line-height: 1.3; color: var(--cream); text-align: left; background: var(--panel); border-radius: 3px; padding: 2px 6px; box-sizing: border-box;
+             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line, hugging its words like the place boxes (a long chain trails off rather than wrapping into a big box) */
   .brLabel { color: var(--cream-dim); white-space: nowrap; } .brIcon { width: 1em; height: 1em; vertical-align: -0.15em; color: var(--lightgreen); }
   #ecRemix:empty { display: none; }
   #ecRemix span.on { color: var(--lightgreen); cursor: pointer; } /* still on the map: lime, and taps to it */

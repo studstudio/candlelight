@@ -9051,6 +9051,8 @@ function controlUnder(x, y) {
   for (const el of document.elementsFromPoint(x, y)) {
     if (el === barsHit) continue;
     const c = el.closest && el.closest('button, a, #eventCard.open, #spotsPanel.open, .eruda-entry-btn');
+    // (the bars are drawn above the popout card: where they actually show, a tap is theirs even with the card underneath)
+    if (c && c.id === 'eventCard' && (() => { const b = barsCv.getBoundingClientRect(); return y >= b.top && y <= b.bottom; })()) continue;
     if (c) return c;
     if (!docked && !in3D && el.closest && el.closest('#location')) return document.getElementById('location'); // (a tap there opens 3D)
     if (el.id === 'dataBars' || el.tagName === 'MAIN' || el.id === 'galleryBelow' || el.closest && el.closest('#galleryBelow')) continue; // the ticker's faded tail belongs to the reach bar

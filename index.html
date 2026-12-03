@@ -1299,6 +1299,7 @@ html, body { background-color: #fdd48d; background-image: none; }
 <div class="moire-row"><span class="moire-label">deboss</span><input type="range" id="debossSlider" min="0" max="100" value="0"></div>
 <div class="moire-row"><span class="moire-label">dot grid</span><input type="range" id="dotgridSlider" min="0" max="100" value="0"></div>
 <div class="moire-row"><span class="moire-label">glimmer</span><input type="range" id="glimmerSlider" min="0" max="100" value="0"></div>
+<div class="moire-row"><span class="moire-label">water shimmer</span><input type="range" id="shimmerSlider" min="0" max="100" value="0"></div>
 </div>
 </div>
 <div class="reset-row"><div id="randomLookBtn" role="button" tabindex="0" style="margin:0; font-size:10px; opacity:.55; color:var(--neutral-grey); text-decoration:underline; text-underline-offset:3px; cursor:pointer; user-select:none; -webkit-user-select:none;">random</div><div id="autoCycleBtn" role="button" tabindex="0" style="display:none; margin:0 auto 0 14px; font-size:10px; opacity:.55; color:var(--neutral-grey); text-decoration:underline; text-underline-offset:3px; cursor:pointer; user-select:none; -webkit-user-select:none;">auto</div><button class="link-btn" id="applyAllBtn" type="button" style="display:none;">apply to all</button><div id="resetSlidersBtn" role="button" tabindex="0" style="margin:0 0 0 auto; text-align:right; font-size:10px; opacity:.55; color:var(--neutral-grey); text-decoration:underline; text-underline-offset:3px; cursor:pointer; user-select:none; -webkit-user-select:none;">reset sliders</div></div>
@@ -1592,7 +1593,7 @@ function baseLayerParams() {
     gridAmount: 0, hatchAmount: 0, scanAmount: 0, grainAmount: 0, chromaAmount: 0, reliefAmount: 0,
     outlineAmount: 0,
     dotStippleAmount: 0,
-    halationAmount: 0, echoAmount: 0, engraveAmount: 0, tiltshiftAmount: 0, wovenAmount: 0, solarizeAmount: 0, kuwaharaAmount: 0, sliceAmount: 0, pixelsortAmount: 0, contourAmount: 0, rimAmount: 0, radialAmount: 0, misregAmount: 0, paperAmount: 0, raysAmount: 0, fogAmount: 0, glossAmount: 0, softenAmount: 0, embossAmount: 0, debossAmount: 0, dotgridAmount: 0, glimmerAmount: 0,
+    halationAmount: 0, echoAmount: 0, engraveAmount: 0, tiltshiftAmount: 0, wovenAmount: 0, solarizeAmount: 0, kuwaharaAmount: 0, sliceAmount: 0, pixelsortAmount: 0, contourAmount: 0, rimAmount: 0, radialAmount: 0, misregAmount: 0, paperAmount: 0, raysAmount: 0, fogAmount: 0, glossAmount: 0, softenAmount: 0, embossAmount: 0, debossAmount: 0, dotgridAmount: 0, glimmerAmount: 0, shimmerAmount: 0,
     opacityAmount: 1 // 0..1 — only meaningful for overlay layers (1 and 2); base is always fully opaque
   };
 }
@@ -1675,7 +1676,7 @@ function snapshotActiveLayerState() {
   layer.fogAmount = fogAmount;
   layer.glossAmount = glossAmount;
   layer.softenAmount = softenAmount;
-  layer.embossAmount = embossAmount; layer.debossAmount = debossAmount; layer.dotgridAmount = dotgridAmount; layer.glimmerAmount = glimmerAmount;
+  layer.embossAmount = embossAmount; layer.debossAmount = debossAmount; layer.dotgridAmount = dotgridAmount; layer.glimmerAmount = glimmerAmount; layer.shimmerAmount = shimmerAmount;
   layer.opacityAmount = opacityAmount;
 }
 
@@ -1722,7 +1723,7 @@ function loadLayerStateToGlobals(idx) {
   fogAmount = layer.fogAmount || 0;
   glossAmount = layer.glossAmount || 0;
   softenAmount = layer.softenAmount || 0;
-  embossAmount = layer.embossAmount || 0; debossAmount = layer.debossAmount || 0; dotgridAmount = layer.dotgridAmount || 0; glimmerAmount = layer.glimmerAmount || 0;
+  embossAmount = layer.embossAmount || 0; debossAmount = layer.debossAmount || 0; dotgridAmount = layer.dotgridAmount || 0; glimmerAmount = layer.glimmerAmount || 0; shimmerAmount = layer.shimmerAmount || 0;
   opacityAmount = layer.opacityAmount;
 
   applyBoxStyle();
@@ -1756,7 +1757,7 @@ function loadLayerStateToGlobals(idx) {
   document.getElementById('fogSlider').value = Math.round(fogAmount * 100);
   document.getElementById('glossSlider').value = Math.round(glossAmount * 100);
   document.getElementById('softenSlider').value = Math.round(softenAmount * 100);
-  document.getElementById('embossSlider').value = Math.round(embossAmount * 100); document.getElementById('debossSlider').value = Math.round(debossAmount * 100); document.getElementById('dotgridSlider').value = Math.round(dotgridAmount * 100); document.getElementById('glimmerSlider').value = Math.round(glimmerAmount * 100);
+  document.getElementById('embossSlider').value = Math.round(embossAmount * 100); document.getElementById('debossSlider').value = Math.round(debossAmount * 100); document.getElementById('dotgridSlider').value = Math.round(dotgridAmount * 100); document.getElementById('glimmerSlider').value = Math.round(glimmerAmount * 100); document.getElementById('shimmerSlider').value = Math.round(shimmerAmount * 100);
   invertBtn.classList.toggle('active', invert);
   patternBtn.textContent = PATTERN_LABELS[ditherPattern];
   filterButtons.forEach(b => b.classList.toggle('active', b.dataset.filter === FILTER_STEPS[filterStepIndex].label));
@@ -4845,7 +4846,7 @@ shaderBakeBtn.onclick = () => bakeShaderFrames();
 // ---------- cycle mode: multi-photo import + settings inheritance ----------
 const SETTING_KEYS = ['stepIndex', 'ditherPattern', 'invert', 'filterStepIndex',
   'gridAmount', 'hatchAmount', 'scanAmount', 'grainAmount', 'chromaAmount', 'reliefAmount',
-  'outlineAmount', 'dotStippleAmount', 'halationAmount', 'echoAmount', 'engraveAmount', 'tiltshiftAmount', 'wovenAmount', 'solarizeAmount', 'kuwaharaAmount', 'sliceAmount', 'pixelsortAmount', 'contourAmount', 'rimAmount', 'radialAmount', 'misregAmount', 'paperAmount', 'raysAmount', 'fogAmount', 'glossAmount', 'softenAmount', 'embossAmount', 'debossAmount', 'dotgridAmount', 'glimmerAmount', 'opacityAmount'];
+  'outlineAmount', 'dotStippleAmount', 'halationAmount', 'echoAmount', 'engraveAmount', 'tiltshiftAmount', 'wovenAmount', 'solarizeAmount', 'kuwaharaAmount', 'sliceAmount', 'pixelsortAmount', 'contourAmount', 'rimAmount', 'radialAmount', 'misregAmount', 'paperAmount', 'raysAmount', 'fogAmount', 'glossAmount', 'softenAmount', 'embossAmount', 'debossAmount', 'dotgridAmount', 'glimmerAmount', 'shimmerAmount', 'opacityAmount'];
 function copyLayerSettings(src, dst) { SETTING_KEYS.forEach(k => { dst[k] = src[k]; }); }
 
 // crop-area size, measured even while the section is collapsed to its strip
@@ -5067,7 +5068,7 @@ function resetActiveSliders() {
   const layer = currentStack()[activeLayerIdx];
   if (!layer) return;
   snapshotActiveLayerState();
-  ['gridAmount','hatchAmount','scanAmount','grainAmount','chromaAmount','reliefAmount','outlineAmount','dotStippleAmount','halationAmount','echoAmount','engraveAmount','tiltshiftAmount','wovenAmount','solarizeAmount','kuwaharaAmount','sliceAmount','pixelsortAmount','contourAmount','rimAmount','radialAmount','misregAmount','paperAmount','raysAmount','fogAmount','glossAmount','softenAmount','embossAmount','debossAmount','dotgridAmount','glimmerAmount'].forEach(k => { layer[k] = 0; });
+  ['gridAmount','hatchAmount','scanAmount','grainAmount','chromaAmount','reliefAmount','outlineAmount','dotStippleAmount','halationAmount','echoAmount','engraveAmount','tiltshiftAmount','wovenAmount','solarizeAmount','kuwaharaAmount','sliceAmount','pixelsortAmount','contourAmount','rimAmount','radialAmount','misregAmount','paperAmount','raysAmount','fogAmount','glossAmount','softenAmount','embossAmount','debossAmount','dotgridAmount','glimmerAmount','shimmerAmount'].forEach(k => { layer[k] = 0; });
   layer.opacityAmount = 1;
   if (layer.shader) {
     const preset = shaderPreset(layer.shader.id);
@@ -5082,7 +5083,7 @@ function resetActiveSliders() {
 document.getElementById('resetSlidersBtn').onclick = resetActiveSliders;
 
 // reset all: the same sliders as above, on every layer of every frame, and any shader is taken off (each frame gets its photo back)
-const SLIDER_KEYS = ['gridAmount','hatchAmount','scanAmount','grainAmount','chromaAmount','reliefAmount','outlineAmount','dotStippleAmount','halationAmount','echoAmount','engraveAmount','tiltshiftAmount','wovenAmount','solarizeAmount','kuwaharaAmount','sliceAmount','pixelsortAmount','contourAmount','rimAmount','radialAmount','misregAmount','paperAmount','raysAmount','fogAmount','glossAmount','softenAmount','embossAmount','debossAmount','dotgridAmount','glimmerAmount'];
+const SLIDER_KEYS = ['gridAmount','hatchAmount','scanAmount','grainAmount','chromaAmount','reliefAmount','outlineAmount','dotStippleAmount','halationAmount','echoAmount','engraveAmount','tiltshiftAmount','wovenAmount','solarizeAmount','kuwaharaAmount','sliceAmount','pixelsortAmount','contourAmount','rimAmount','radialAmount','misregAmount','paperAmount','raysAmount','fogAmount','glossAmount','softenAmount','embossAmount','debossAmount','dotgridAmount','glimmerAmount','shimmerAmount'];
 function resetAllFrameSliders() {
   if (animPlaying) stopAnimPreview(true);
   stopShaderPlay();
@@ -5681,6 +5682,26 @@ window.addEventListener('resize', () => {
 // SCALE: every effect was tuned at the lamp's 400x300. At a bigger size (pretty mode) its pixel distances
 // grow with it — fxS(W) is how many real pixels stand for one lamp pixel — so a look keeps its character at any size.
 function fxS(W) { return Math.max(1, W / PANEL_W); }
+// WATER SHIMMER: the lower part of the picture moves like water — rows sway side to side on two slow waves
+// (finer far off, broader up close) and ripple crests catch the light while troughs dim, the way the reference's
+// lake mirrors its far shore. It eases in from about the middle of the picture (higher with the slider up) to the
+// bottom. In a cycle every frame moves the waves on, so the water ripples; a still just holds one moment.
+function fxShimmer(gray, layer, W, H) {
+  const a = layer.shimmerAmount, S = fxS(W), at = fxFrameOf(layer), fi = at && at.fi >= 0 ? at.fi : 0;
+  const top = H * (0.62 - a * 0.27), src = gray.slice();
+  for (let y = Math.floor(top); y < H; y++) {
+    const d = (y - top) / Math.max(1, H - top), ramp = Math.min(1, d * 2.4), ys = y / S; // 0 at the "shore", 1 a little below it
+    const amp = (0.6 + 2.6 * a) * S * (0.35 + 0.65 * d) * ramp;
+    const wob = (1.2 * Math.sin(ys * 0.9 / (0.6 + d) + fi * 1.7) + 0.8 * Math.sin(ys * 0.41 - fi * 1.1)) * amp / 2;
+    for (let x = 0; x < W; x++) {
+      const sx = Math.max(0, Math.min(W - 1, Math.round(x + wob)));
+      let v = src[y * W + sx];
+      const r = 0.5 + 0.5 * Math.sin(x / S * (0.09 / (0.5 + d)) + 3 * Math.sin(ys * 0.55) + fi * 0.9);
+      if (r > 0.8) v *= 1 + 0.18 * a * ramp; else if (r < 0.25) v *= 1 - 0.15 * a * ramp;
+      gray[y * W + x] = Math.min(255, v);
+    }
+  }
+}
 // DOT GRID: the picture as a grid of round, glowing dots on dark — like a dot-matrix screen, after
 // @dwcminh.ascii's "lakeside". Each cell's dot carries the cell's average light (lifted a little, since the dark
 // gaps take some away), and a soft haze — a blurred copy laid over at low strength — fills the gaps the way
@@ -5721,7 +5742,11 @@ function fxGlimmer(gray, layer, W, H) {
   const at = fxFrameOf(layer), fi = at && at.fi >= 0 ? at.fi : 0, rnd = fxRng(7919 + (at ? at.li : 0) * 131);
   const lit = fxBlur(gray, W, H, 2 * S), tries = Math.round((60 + a * 340) * (n / (PANEL_W * PANEL_H)));
   for (let t = 0; t < tries; t++) {
-    const x = Math.floor(rnd() * W), y = Math.floor(rnd() * H), phase = rnd() * Math.PI * 2, speed = 0.9 + rnd() * 1.6, size = rnd();
+    // half of them drift: each its own slow way (mostly up and sideways, like motes in the light), a few lamp
+    // pixels a frame, wrapping round — and only showing where it's bright at the spot they've drifted to
+    const drift = rnd() < 0.5, ang = -Math.PI / 2 + (rnd() - 0.5) * 2.2, sp = (0.8 + rnd() * 2.4) * S;
+    const x0 = rnd() * W, y0 = rnd() * H, phase = rnd() * Math.PI * 2, speed = 0.9 + rnd() * 1.6, size = rnd();
+    const x = Math.floor(((x0 + (drift ? Math.cos(ang) * sp * fi : 0)) % W + W) % W), y = Math.floor(((y0 + (drift ? Math.sin(ang) * sp * fi : 0)) % H + H) % H);
     if (lit[y * W + x] < 175 + (1 - a) * 40) continue; // only where it's already bright
     const tw = Math.sin(phase + fi * speed); if (tw < 0.15) continue; // off on this frame
     const L = Math.max(1, Math.round((1.5 + size * 3.5 * a) * S)), peak = 255 * Math.min(1, tw * 1.25);
@@ -6169,6 +6194,7 @@ function computeLayerGray(layer, W, H) {
 
   // the glowing dot grid and the glimmer come after the tone curve, so the dark gaps between dots and the bloom's
   // soft light aren't pushed about by it — they're laid on the finished tones, just before the dither
+  if (layer.shimmerAmount > 0) fxShimmer(gray, layer, W, H);
   if (layer.dotgridAmount > 0) fxDotGrid(gray, layer, W, H);
   if (layer.glimmerAmount > 0) fxGlimmer(gray, layer, W, H);
 
@@ -6467,7 +6493,7 @@ let grainAmount = 0;   // 0..1 — random noise, breaks up flat gradients organi
 let chromaAmount = 0;  // 0..1 — R/G/B channel offset before grayscale, ghostly fringing
 let reliefAmount = 0;  // 0..1 — bump-map style emboss, simulates a raking light for a "3D" carved look
 let embossAmount = 0, debossAmount = 0; // 0..1 — raised / pressed-in metal plate (see fxPlate)
-let dotgridAmount = 0, glimmerAmount = 0; // 0..1 — glowing dot grid, highlights that bloom and twinkle (see fxDotGrid / fxGlimmer)
+let dotgridAmount = 0, glimmerAmount = 0, shimmerAmount = 0; // 0..1 — glowing dot grid, highlights that bloom and twinkle (see fxDotGrid / fxGlimmer)
 let outlineAmount = 0; // 0..1 — edge-detected contour extraction; suppresses interior tone, keeps only the line work
 let halationAmount = 0, echoAmount = 0, engraveAmount = 0, tiltshiftAmount = 0, wovenAmount = 0, solarizeAmount = 0, kuwaharaAmount = 0, sliceAmount = 0, pixelsortAmount = 0, contourAmount = 0, rimAmount = 0, radialAmount = 0, misregAmount = 0, paperAmount = 0, raysAmount = 0, fogAmount = 0, glossAmount = 0, softenAmount = 0; // 0..1 — the eight extra look sliders (halation, echo, engrave, tilt shift, facets, solarize, kuwahara, slice)
 let dotStippleAmount = 0;    // 0..1 — dot-screen halftone: cells become circular dots sized by darkness
@@ -6843,7 +6869,8 @@ const EFFECT_SLIDERS = [
   { id: 'embossSlider', setter: v => embossAmount = v },
   { id: 'debossSlider', setter: v => debossAmount = v },
   { id: 'dotgridSlider', setter: v => dotgridAmount = v },
-  { id: 'glimmerSlider', setter: v => glimmerAmount = v }
+  { id: 'glimmerSlider', setter: v => glimmerAmount = v },
+  { id: 'shimmerSlider', setter: v => shimmerAmount = v }
 ];
 EFFECT_SLIDERS.forEach(({ id, setter }) => {
   const el = document.getElementById(id);
@@ -7264,18 +7291,20 @@ function mp4Mux(samples, avcC, W, H, fps) { // samples: [{ data: Uint8Array, key
 // ============================================================
 const PRETTY_SIZE = 1600, PRETTY_FPS = 30, PRETTY_KEY = 'prettyMode.v1', PRETTY_KEY_SEC = 0.2;
 var pretty = false;
-function prettyPreviewDims() { // the preview box's real device pixels (so every dot is a real screen pixel), at most PRETTY_SIZE
-  const dpr = Math.min(3, window.devicePixelRatio || 1), css = Math.max(200, previewWrap.clientWidth || 360);
-  const w = Math.min(PRETTY_SIZE, Math.round(css * dpr / 2) * 2);
-  return [w, Math.round(w * PANEL_H / PANEL_W / 2) * 2]; // (both even: H.264 needs that)
-}
-function prettyExportDims() { return [PRETTY_SIZE, Math.round(PRETTY_SIZE * PANEL_H / PANEL_W)]; }
+// THE PRETTY LOOK (as the earlier editor had it): 4 grays dithered on the lamp's own 400x300 grid, so the dither
+// stays visible — chunky, textured grays, not a smooth photo — then shown and saved blown up crisply (each of
+// those pixels a sharp block; PRETTY_UP times bigger in the saved file). PRETTY_GRID = 2 would dither on an
+// 800x600 grid instead, finer.
+const PRETTY_GRID = 1, PRETTY_UP = Math.round(PRETTY_SIZE / (PANEL_W * PRETTY_GRID));
+function prettyPreviewDims() { return [PANEL_W * PRETTY_GRID, PANEL_H * PRETTY_GRID]; }
+function prettyExportDims() { return prettyPreviewDims(); } // (rendered at the grid's size; blown up PRETTY_UP times when saved)
+function prettyUpscale(src, up) { const c = document.createElement('canvas'); c.width = src.width * up; c.height = src.height * up; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(src, 0, 0, c.width, c.height); return c; }
 function applyPrettySize() {
   const [w, h] = pretty ? prettyPreviewDims() : [PANEL_W, PANEL_H];
   if (w === targetW && h === targetH) return false;
   targetW = w; targetH = h;
   liveCanvas.width = w; liveCanvas.height = h;
-  liveCanvas.style.imageRendering = pretty ? 'auto' : '';
+  liveCanvas.style.imageRendering = ''; // (crisp blocks, like the lamp view)
   if (scratchCanvas.width < w || scratchCanvas.height < h) { scratchCanvas.width = w; scratchCanvas.height = h; }
   frameOutCache.clear();
   sizePreviewCanvas();
@@ -7366,7 +7395,7 @@ function prettyStopPreview() { if (!prettyPlay) return; prettyPlay.stop = true; 
 async function prettyStartPreview() {
   snapshotActiveLayerState();
   const tl = prettyTimeline(); if (!tl) return false;
-  const W = Math.round(targetW * 0.6 / 2) * 2, H = Math.round(W * PANEL_H / PANEL_W);
+  const W = targetW, H = targetH;
   const P = prettyPlay = { stop: false, tl, W, H, made: new Array(tl.n), id: new ImageData(W, H), cur: -1, raf: 0, t: 0 };
   liveCanvas.width = W; liveCanvas.height = H; // (back to full size when the preview stops: render())
   const showFrame = (j) => { const g = P.made[tl.src[j]]; if (!g) return false; const d = P.id.data; for (let i = 0, p = 0; i < g.length; i++, p += 4) { d[p] = d[p + 1] = d[p + 2] = g[i]; d[p + 3] = 255; } lctx.putImageData(P.id, 0, 0); return true; };
@@ -7399,7 +7428,7 @@ async function prettyEncodeMp4(tl, W, H, onProgress) {
   const codecs = ['avc1.640028', 'avc1.4d0028', 'avc1.420028', 'avc1.640032'];
   let cfg = null;
   for (const codec of codecs) {
-    const c = { codec, width: W, height: H, bitrate: 12e6, bitrateMode: 'variable', framerate: tl.fps, avc: { format: 'avc' }, latencyMode: 'quality' };
+    const c = { codec, width: W * PRETTY_UP, height: H * PRETTY_UP, bitrate: 12e6, bitrateMode: 'variable', framerate: tl.fps, avc: { format: 'avc' }, latencyMode: 'quality' };
     try { if ((await VideoEncoder.isConfigSupported(c)).supported) { cfg = c; break; } } catch (e) {}
   }
   if (!cfg) throw new Error('no H.264 encoder available');
@@ -7409,12 +7438,13 @@ async function prettyEncodeMp4(tl, W, H, onProgress) {
     error: (e) => { err = e; }
   });
   encoder.configure(cfg);
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d');
+  const small = document.createElement('canvas'); small.width = W; small.height = H; const sx = small.getContext('2d');
+  const cv = document.createElement('canvas'); cv.width = W * PRETTY_UP; cv.height = H * PRETTY_UP; const cx = cv.getContext('2d'); cx.imageSmoothingEnabled = false;
   let id = null;
   for (let j = 0; j < tl.n; j++) {
     if (err) throw err;
     const st = await prettyStackAt(tl, j);
-    const comp = prettyComposite(st, W, H); id = prettyGrayToImageData(comp, W, H, id); cx.putImageData(id, 0, 0);
+    const comp = prettyComposite(st, W, H); id = prettyGrayToImageData(comp, W, H, id); sx.putImageData(id, 0, 0); cx.drawImage(small, 0, 0, cv.width, cv.height);
     const vf = new VideoFrame(cv, { timestamp: Math.round(j * 1e6 / tl.fps), duration: Math.round(1e6 / tl.fps) });
     encoder.encode(vf, { keyFrame: j % (tl.fps * 2) === 0 }); vf.close();
     while (encoder.encodeQueueSize > 3) await new Promise(r => setTimeout(r, 5));
@@ -7424,7 +7454,7 @@ async function prettyEncodeMp4(tl, W, H, onProgress) {
   await encoder.flush(); encoder.close();
   if (err) throw err;
   if (!avcC || !samples.length) throw new Error('the encoder gave nothing back');
-  return new Blob([mp4Mux(samples, avcC, W, H, tl.fps)], { type: 'video/mp4' });
+  return new Blob([mp4Mux(samples, avcC, cv.width, cv.height, tl.fps)], { type: 'video/mp4' });
 }
 async function prettySave() {
   if (prettyBusy || !naturalW) return;
@@ -7445,7 +7475,8 @@ async function prettySave() {
       const comp = prettyComposite(currentStack(), W, H);
       if (!comp) throw new Error('nothing to save');
       if (mode !== 'cycle' && postcardText.trim()) stampPostcardText(comp, W, H);
-      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.getContext('2d').putImageData(prettyGrayToImageData(comp, W, H), 0, 0);
+      const cv0 = document.createElement('canvas'); cv0.width = W; cv0.height = H; cv0.getContext('2d').putImageData(prettyGrayToImageData(comp, W, H), 0, 0);
+      const cv = prettyUpscale(cv0, PRETTY_UP);
       blob = await new Promise(r => cv.toBlob(r, 'image/png'));
       name = 'pretty-' + Date.now() + '.png';
     }
@@ -7638,14 +7669,14 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
 { // (not curator-only any more: the "random" link uses the same picker)
   const LOOK_SLIDERS = ['gridSlider', 'hatchSlider', 'scanSlider', 'grainSlider', 'chromaSlider', 'reliefSlider', 'outlineSlider', 'dotStippleSlider',
     'halationSlider', 'engraveSlider', 'tiltshiftSlider', 'wovenSlider', 'solarizeSlider', 'kuwaharaSlider', 'sliceSlider', 'pixelsortSlider',
-    'contourSlider', 'rimSlider', 'radialSlider', 'misregSlider', 'paperSlider', 'raysSlider', 'fogSlider', 'glossSlider', 'softenSlider', 'embossSlider', 'debossSlider', 'dotgridSlider', 'glimmerSlider'];
+    'contourSlider', 'rimSlider', 'radialSlider', 'misregSlider', 'paperSlider', 'raysSlider', 'fogSlider', 'glossSlider', 'softenSlider', 'embossSlider', 'debossSlider', 'dotgridSlider', 'glimmerSlider', 'shimmerSlider'];
   // HOW MANY SLIDERS: successive random looks cycle through three busyness levels — about 2 on (usually
   // 1–3), then about 4 (usually 3–7), then about 8 — and round again. Every 4th look also juices the slider
   // values right up (strong rather than subtle). The count is kept for the browser tab, so the Gallery's
   // sample photos cycle too even though its hidden editor gets reloaded now and then.
   const SLIDER_ON_BY_PHASE = [0.1, 0.18, 0.35];      // each common slider's chance of turning on, per phase
   const SLIDER_CURVE = 2.8, SLIDER_CURVE_JUICED = 0.6; // value shaping: 2.8 = mostly subtle (half at 19 or less); 0.6 = mostly strong (half at 67 or more)
-  const SLIDER_ON_RARE = { sliceSlider: 0.045, kuwaharaSlider: 0.045, outlineSlider: 0.07, dotgridSlider: 0.06, glimmerSlider: 0.1 }; // the rare ones (fixed whatever the phase) — the dot grid changes everything, so it's kept scarce
+  const SLIDER_ON_RARE = { sliceSlider: 0.045, kuwaharaSlider: 0.045, outlineSlider: 0.07, dotgridSlider: 0.06, glimmerSlider: 0.1, shimmerSlider: 0.05 }; // the rare ones (fixed whatever the phase) — the dot grid changes everything, so it's kept scarce
   // TONE: steps 80%–104% (0–20) all equally likely (~89% together); the stronger ones are rarer and rarer —
   // the tone symbol's top bars fill from step 23 up, so those are kept scarce: 110%–118% (21–22) 2.5% each,
   // 125%–165% (23–30) 5% together, tapering; 172%–190% (31–34) 1.5% together. (weights in percent)
@@ -8135,7 +8166,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     const keep = new Map(), reused = new Set(); order.forEach((k, j) => { if (order.indexOf(k) !== j) reused.add(k); });
     const cv = document.createElement('canvas'), cx = cv.getContext('2d'); let id = null;
     const start = async (w, h) => {
-      W = w & ~1; H = h & ~1; cv.width = W; cv.height = H; // (even: H.264 needs that)
+      const up = Math.max(1, Math.round(PRETTY_SIZE / w)); W = (w * up) & ~1; H = (h * up) & ~1; cv.width = W; cv.height = H; cx.imageSmoothingEnabled = false; // (blown up crisply, like the saved pictures; even: H.264 needs that)
       let cfg = null;
       for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.420028', 'avc1.640032']) {
         const c = { codec, width: W, height: H, bitrate: 12e6, bitrateMode: 'variable', framerate: fps, avc: { format: 'avc' }, latencyMode: 'quality' };

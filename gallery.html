@@ -1283,6 +1283,11 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktRow { display: flex; align-items: center; gap: 7px; padding: 5px 11px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background 0.15s; }
   #keyTicker .ktRow:active { background: rgba(181, 251, 0, 0.12); }
   #keyTicker .ktRow .tmark { border-color: var(--lightgreen); }
+  #keyTicker .ktRow { flex-wrap: wrap; }
+  #keyTicker .ktSub { flex: 0 0 100%; padding: 2px 0 0 15px; }
+  #keyTicker .ktSubRow { padding: 3px 0; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #keyTicker .ktSubRow::before { content: '↳ '; opacity: 0.6; }
+  #keyTicker .ktSubRow:active { opacity: 1; }
   #keyTicker .ktRow .ktTxt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktEmpty { padding: 6px 11px; opacity: 0.7; }
   #keyTicker .ktList { max-height: 178px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; position: relative; }
@@ -7268,10 +7273,13 @@ const ktCity = (g) => String(placeName(g) || '').split(',')[0].trim();
 const ktText = (x) => {
   const ev = x.ev;
   if (x.part === 'received') return ktCity(ev.downloadGeo) + ' ← ' + ktCity(ev.sentGeo);
-  let far = null, fd = -1;
-  for (const e of x.evs) { if (!e.downloadGeo) continue; const a = lightLonLat(e, 'sent'), b = lightLonLat(e, 'received'); const d = a && b ? d3.geoDistance(a, b) : 0; if (d > fd) { fd = d; far = e; } }
-  return far ? ktCity(ev.sentGeo) + ' → ' + ktCity(far.downloadGeo) : ktCity(ev.sentGeo) + ' → …';
+  const to = ktDests(x);
+  if (to.length > 1) return ktCity(ev.sentGeo) + ' →'; // (its places are listed underneath)
+  return to.length ? ktCity(ev.sentGeo) + ' → ' + ktCity(to[0].downloadGeo) : ktCity(ev.sentGeo) + ' → …';
 };
+// a send's arrived destinations, farthest first
+const ktDests = (x) => { const seen = new Set(); return [...x.evs].filter(e => e.downloadGeo && !isSelfSend(e)).map(e => { const a = lightLonLat(e, 'sent'), b = lightLonLat(e, 'received'); return { e, d: a && b ? d3.geoDistance(a, b) : 0 }; }).sort((p, q) => q.d - p.d).map(o => o.e).filter(e => { const c = ktCity(e.downloadGeo); if (seen.has(c)) return false; seen.add(c); return true; }); }; // (one row per city)
+const pvEscHtml = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function keyTickerRefresh() {
   if (!keyTickerEl.classList.contains('open')) return;
   if (docked) { toggleKeyTicker(false); return; } // (only on the open map — 2D or 3D; docking folds it away)
@@ -7289,6 +7297,13 @@ function keyTickerRefresh() {
     row.dataset.key = evKey(x.ev); row.dataset.part = x.part; row.classList.toggle('sel', !!x.sel);
     row.querySelector('.tmark').className = 'tmark ' + (x.ev.downloadedAt ? 'recv' : 'flight') + (isSelfSend(x.ev) ? ' self' : '');
     const t = ktText(x), tx = row.querySelector('.ktTxt'); if (tx.textContent !== t) tx.textContent = t;
+    // a send to two or more places: each place on its own indented row underneath (tap one to go there)
+    const dests = x.part === 'received' ? [] : ktDests(x); let sub = row.querySelector('.ktSub');
+    if (dests.length > 1) {
+      if (!sub) { sub = document.createElement('div'); sub.className = 'ktSub'; row.appendChild(sub); }
+      const html = dests.map(e => '<div class="ktSubRow" data-key="' + evKey(e) + '">' + pvEscHtml(ktCity(e.downloadGeo)) + '</div>').join('');
+      if (sub.dataset.h !== html) { sub.dataset.h = html; sub.innerHTML = html; }
+    } else if (sub) sub.remove();
     if (L.children[i] !== row) {
       L.insertBefore(row, L.children[i] || null); // (moves it into place; the scroll stays put)
       if (was.has(x.g) && i < was.get(x.g)) { row.style.setProperty('--kd', (flashN++ * 0.12) + 's'); row.classList.remove('moved'); void row.offsetWidth; row.classList.add('moved'); } // (moved up: a white outline, one after another down the list)
@@ -7307,8 +7322,9 @@ keyTickerEl.addEventListener('click', (e) => {
   e.stopPropagation();
   if (e.target.closest('.ktFold')) { const f = keyTickerEl.classList.toggle('folded'); if (!f) { keyTickerRefresh(); } return; }
   const row = e.target.closest('.ktRow'); if (!row) return;
-  const ev = events.find(x => evKey(x) === row.dataset.key); if (!ev) return;
-  const part = row.dataset.part || 'sent', ll = lightLonLat(ev, part); if (!ll) return;
+  const subRow = e.target.closest('.ktSubRow'); // (one of a send's places: go to where it landed)
+  const ev = events.find(x => evKey(x) === (subRow ? subRow.dataset.key : row.dataset.key)); if (!ev) return;
+  const part = subRow ? 'received' : row.dataset.part || 'sent', ll = lightLonLat(ev, part); if (!ll) return;
   clearTickerSelection();
   if (docked) undockWithFade(ll[0], ll[1], () => { openCardFramedAt(ev, part); wake(); });
   else { openCardFramedAt(ev, part); wake(); }

@@ -8790,17 +8790,29 @@ function highlightLight(key) {
 // TAP A SEGMENT: selects that light everywhere (route, icons, ticker, bars). Tap it again to let go.
 let barsHitRects = []; // [x0, x1, row, key] in canvas px, filled in each draw (row: 0 reach, 1 tally, 2 timeline)
 function tapBars(clientX, clientY) {
+  // FORGIVING TAPS: the bars are a few pixels tall and close together, so a tap picks the nearest segment by distance —
+  // sideways up to 16 px — with the middle (tally) bar given a little extra room, since it's the hardest to hit between
+  // the other two. TAPPING NEXT TO THE SELECTED ONE: if a segment is already selected and the tap lands on or right
+  // beside it, the nearest OTHER segment is taken (you're after the next one over); only with nothing else close does
+  // it count as tapping the selected one again (which lets it go).
   const r = barsCv.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top - BARS_PAD;
   const rowMid = (i) => i * (BARS_H + BARS_GAP) + BARS_H / 2;
-  let row = 0, bd = Infinity;
-  for (let i = 0; i < BARS_N; i++) { const dd = Math.abs(y - rowMid(i)); if (dd < bd) { bd = dd; row = i; } }
-  let best = null, bx = 6; // forgiving: within 6px of a segment counts
+  const cands = [];
   for (const [x0, x1, rw, key] of barsHitRects) {
-    if (rw !== row) continue;
-    const dd = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
-    if (dd < bx) { bx = dd; best = key; }
+    const dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0; if (dx > 22) continue;
+    const dy = Math.max(0, Math.abs(y - rowMid(rw)) - (rw === 1 ? 4 : 0));
+    cands.push({ key, rw, dx, score: dx + dy * 1.5 });
   }
-  if (best) selectLightByKey(best);
+  if (!cands.length) return;
+  cands.sort((a, b) => a.score - b.score);
+  let best = cands[0]; if (best.dx > 16) return;
+  if (barsSegSelected(best.key)) { const alt = cands.find(c => c.key !== best.key && c.dx <= 22 && !barsSegSelected(c.key)); if (alt) best = alt; }
+  selectLightByKey(best.key);
+}
+function barsSegSelected(key) { // is this segment the one picked right now (its card open, or its ticker row open when docked)?
+  const now = docked ? tickerOpenKey : (cardEl.classList.contains('open') ? selectedKey : null); if (!now) return false;
+  if (/^[be]:/.test(key)) return burstMembers(key).some(e => evKey(e) === now);
+  return key === now;
 }
 // open (undocked) map: glide so the light is in the middle (or at a given screen spot), keeping the current zoom
 function panMapToLight(ll, sx, sy) {

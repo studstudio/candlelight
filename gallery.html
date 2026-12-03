@@ -6831,7 +6831,10 @@ document.getElementById('ecRemix').addEventListener('click', (e) => {
 const peekViewed = []; // most recent first: { key, at }
 function peekNoteViewed(ev) { if (!ev) return; const k = evKey(ev); const i = peekViewed.findIndex(x => x.key === k); if (i >= 0) peekViewed.splice(i, 1); peekViewed.unshift({ key: k, at: Date.now() }); if (peekViewed.length > 6) peekViewed.length = 6; }
 let peekEl = null;
-function peekClose() { clearTimeout(peekFadeT); document.body.classList.remove('peeking'); if (!peekEl) return; const el = peekEl; peekEl = null; el.querySelectorAll('.pk').forEach(p => p.classList.remove('in')); setTimeout(() => el.remove(), 200); }
+function peekClose() { clearTimeout(peekFadeT);
+  // an open card that didn't grow back out of a thumbnail fades back in, like a card opening
+  if (document.body.classList.contains('peeking') && cardEl.classList.contains('open')) { try { cardEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' }); } catch (e) {} }
+  document.body.classList.remove('peeking'); if (!peekEl) return; const el = peekEl; peekEl = null; el.querySelectorAll('.pk').forEach(p => p.classList.remove('in')); setTimeout(() => el.remove(), 200); }
 function peekScreenPoint(ev, part) {
   if (in3D && terrainMapInstance) { const pt = screenPointFor3D(ev, part); if (!pt) return null; const r = terrainMapInstance.getContainer().getBoundingClientRect(); return [r.left + pt[0], r.top + pt[1]]; }
   const g = part === 'received' ? ev.downloadGeo : ev.sentGeo; if (!g) return null;
@@ -6887,10 +6890,12 @@ function peekOpen() {
   document.body.appendChild(el); peekEl = el; document.body.classList.add('peeking');
   // they stay with their lights, like the cards: as the map moves, each keeps its place beside its light
   const follow = () => {
-    if (peekEl !== el) return;
+    if (peekEl !== el || el.classList.contains('fading')) return; // (fading: they hold still, leaving the frames to the card coming back)
     for (const r of placed) {
       const pt = peekScreenPoint(r.it.ev, r.it.part); if (!pt) { r.pk.style.visibility = r.ln.style.visibility = 'hidden'; continue; }
-      const x = pt[0] + r.ox, y = pt[1] + r.oy; r.pk.style.visibility = r.ln.style.visibility = '';
+      const x = pt[0] + r.ox, y = pt[1] + r.oy;
+      if (r.lx === x && r.ly === y) continue; r.lx = x; r.ly = y; // (unmoved: nothing to write)
+      r.pk.style.visibility = r.ln.style.visibility = '';
       r.pk.style.left = x + 'px'; r.pk.style.top = y + 'px';
       r.ln.setAttribute('x1', pt[0]); r.ln.setAttribute('y1', pt[1]); r.ln.setAttribute('x2', x + r.w / 2); r.ln.setAttribute('y2', pt[1] < y ? y : y + r.h);
     }
@@ -6909,13 +6914,14 @@ function peekCardFromThumb(el) {
   if (!pk || !pic) return;
   const a = pk.getBoundingClientRect(), b = pic.getBoundingClientRect(), c = cardEl.getBoundingClientRect(); if (!b.width || !a.width) return;
   const sc = a.width / b.width, ox = b.left - c.left, oy = b.top - c.top;
+  // (one compositor animation of transform only — smooth on a phone — with the card's picture starting exactly over the thumbnail)
   pk.style.transition = 'none'; pk.style.opacity = '0';
   document.body.classList.remove('peeking');
-  cardEl.style.transition = 'none'; cardEl.style.opacity = '1'; cardEl.style.transformOrigin = ox + 'px ' + oy + 'px';
-  cardEl.style.transform = 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px) scale(' + sc + ')';
-  void cardEl.offsetWidth;
-  cardEl.style.transition = 'transform 0.38s cubic-bezier(.2,.9,.3,1)'; cardEl.style.transform = '';
-  setTimeout(() => { cardEl.style.transition = ''; cardEl.style.opacity = ''; cardEl.style.transformOrigin = ''; }, 420);
+  cardEl.style.transformOrigin = ox + 'px ' + oy + 'px'; cardEl.style.willChange = 'transform';
+  let an = null;
+  try { an = cardEl.animate([{ transform: 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px) scale(' + sc + ')' }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch (e) {}
+  const done = () => { cardEl.style.transformOrigin = ''; cardEl.style.willChange = ''; };
+  if (an) an.onfinish = an.oncancel = done; else done();
 }
 { // the press itself: held ~0.45 s on the open map without moving (one finger)
   let hold = null, fingers = 0;

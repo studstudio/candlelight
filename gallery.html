@@ -6879,7 +6879,7 @@ const livePhotos = [], liveUsed = new Set(), liveUrls = new Set();
 // little animation made from its one Commons picture — the editor just moves its settings frame to frame
 // (curatorRenderCycle). A photo then carries frames: [frame URLs] (frames[0] is imageUrl), boomerang and
 // frameMs, and its card plays them on loop / back and forth for as long as it's open. 'still' = as before.
-const PHOTO_FIELDS = ['imageUrl', 'origUrl', 'credit', 'source', 'look', 'frames', 'boomerang', 'frameMs', 'anim', 'srcs', 'video', 'clipUrl', 'origin']; // what a light copies from its photo
+const PHOTO_FIELDS = ['imageUrl', 'origUrl', 'credit', 'source', 'look', 'frames', 'boomerang', 'frameMs', 'anim', 'srcs', 'video', 'clipUrl', 'origin', 'remix']; // what a light copies from its photo
 const photoFields = (p) => Object.fromEntries(PHOTO_FIELDS.map(k => [k, p[k] ?? null]));
 let liveBroken = !LIVE_CURATION, liveFilling = false, liveFails = 0, liveFrame = null, commonsLists = null;
 const commonsApi = async (params) => {
@@ -7403,6 +7403,13 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       const kind = next.k;
       if (mockMotion() && kind !== 'video') vidFails = 0; // (videos kept failing: one photo cycle as a breather, then straight back to trying videos)
       await waitCalm();
+      // SAMPLE REMIXES (testing): now and then — and always while fewer than 4 are on the map — the next sample is a
+      // remix of a light already there: someone who received it gives it a new look and sends it on from there
+      if (mockRemixDue()) {
+        if (!ed || made % LIVE_EDITOR_REUSE === 0) ed = await freshEditor();
+        made++;
+        if (await makeMockRemix(ed).catch(e => { console.warn('gallery: sample remix failed —', e.message); return false; })) { fillPendingPhotos(); continue; }
+      }
       let pic;
       try { pic = await next.pr; } catch (e) { if (kind === 'video') { vidFails++; videoBad++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: no video —', e.message); next = fetchFor(kindNow()); continue; } throw e; }
       next = fetchFor(kindNow()); // fetch ahead
@@ -7449,6 +7456,43 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
   } finally { liveFilling = false; }
   if (liveFrame) liveFrame.src = 'about:blank'; // the editor doesn't sit there running between photos
 }
+
+// SAMPLE REMIXES (testing): a few lights on the map are always remixes of others, so origins can be tried out.
+// The remix is the parent's own picture (or clip frames) given a fresh random look, sent from where the parent
+// landed (whoever received it passed it on), carrying parent / parentPlace / lineage like a real "send" from a
+// photo tab does.
+const MOCK_REMIX_MIN = 4, MOCK_REMIX_SHARE = 0.15;
+function mockRemixCandidates() {
+  const kids = new Map(); for (const e of events) if (e.parent) kids.set(String(e.parent), (kids.get(String(e.parent)) || 0) + 1);
+  return events.filter(e => e.downloadedAt && e.downloadGeo && !e.selfSend && e.origUrl && e.imageUrl && (kids.get(String(e.itemId || e.id)) || 0) < 2);
+}
+function mockRemixDue() {
+  if (livePhotos.some(p => p.remix)) return false; // (one waiting to go out already)
+  const n = new Set(events.filter(e => e.parent).map(e => e.imageId)).size;
+  return mockRemixCandidates().length > 0 && (n < MOCK_REMIX_MIN || Math.random() < MOCK_REMIX_SHARE);
+}
+async function makeMockRemix(ed) {
+  const cands = mockRemixCandidates(); if (!cands.length) return false;
+  const P = cands[Math.random() * cands.length | 0];
+  const blobOf = async (u) => (await fetch(u)).blob();
+  let made1;
+  try {
+    if (P.srcs && P.srcs.length > 1 && P.frames) made1 = await ed.curatorRenderFrames(await Promise.all(P.srcs.map(blobOf)), null, { boomerang: !!P.boomerang, video: P.video || null });
+    else if (P.frames && P.frames.length > 1) made1 = await ed.curatorRenderCycle(await blobOf(P.origUrl));
+    else made1 = await ed.curatorRender(await blobOf(P.origUrl));
+  } catch (e) { if (e && e.quality) return false; throw e; }
+  const asCycle = !!(made1.blobs && made1.blobs.length > 1);
+  const frames = asCycle ? made1.blobs.map(b => { const u = URL.createObjectURL(b); liveUrls.add(u); return u; }) : null;
+  const url = frames ? frames[0] : (() => { const u = URL.createObjectURL(made1.blob); liveUrls.add(u); return u; })();
+  const pid = String(P.itemId || P.id), place = placeName(P.sentGeo) || '';
+  const lineage = [{ id: pid, place }, ...(Array.isArray(P.lineage) ? P.lineage : P.parent ? [{ id: String(P.parent), place: P.parentPlace || '' }] : [])].slice(0, 5);
+  livePhotos.unshift({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, origUrl: P.origUrl, credit: P.credit, source: P.source, look: made1.settings || made1.look, origin: P.origin || null,
+    frames, boomerang: frames ? !!made1.boomerang : null, frameMs: frames ? made1.frameMs || 500 : null, anim: frames ? made1.anim || null : null,
+    srcs: P.srcs || null, video: P.video || null, clipUrl: P.clipUrl || null,
+    remix: { id: pid, place, lineage, home: { city: P.downloadGeo.city, region: P.downloadGeo.region, country: P.downloadGeo.country, lat: P.downloadGeo.lat, lon: P.downloadGeo.lon } } });
+  console.log('gallery: sample remix of light', pid, 'from', place);
+  return true;
+}
 function takeLivePhoto() {
   const p = livePhotos.shift();
   fillLivePhotos();
@@ -7472,14 +7516,18 @@ const makeMockSenders = () => { MOCK_SENDERS = Array.from({ length: 40 }, (_, i)
 function mockSend(ageMs, inFlightFor) { // ageMs = how long ago it was sent; inFlightFor = null → already delivered
   const sender = MOCK_SENDERS[Math.random() * MOCK_SENDERS.length | 0], now = Date.now();
   if (!sender.lastImage || Math.random() < 0.65) sender.lastImage = mockNextPhoto();
-  const u = Math.random(), n = u < 0.55 ? 1 : u < 0.8 ? 2 : u < 0.92 ? 3 : 4 + (Math.random() * 2 | 0);
+  const ph = sender.lastImage, rx = ph.remix && ph.remix.home ? ph.remix : null;
+  const from = rx ? { id: 'remixer-' + rx.id, home: rx.home } : sender; // (a remix: sent on from where its parent landed)
+  if (rx) sender.lastImage = null;
+  const u = Math.random(), n = rx ? 1 + (Math.random() < 0.3 ? 1 : 0) : u < 0.55 ? 1 : u < 0.8 ? 2 : u < 0.92 ? 3 : 4 + (Math.random() * 2 | 0);
   const out = [];
   for (let k = 0; k < n; k++) {
     const ev = {
-      id: ++mockSeq, senderId: sender.id, imageId: sender.lastImage.imageId, ...photoFields(sender.lastImage),
-      sentGeo: mockGeo(sender.home), sentAt: now - ageMs, downloadGeo: null, downloadedAt: null, deliveryMs: null,
-      _from: sender.home, _dueAt: inFlightFor == null ? 0 : now + inFlightFor * (1 + 0.6 * k), // recipients open it at different times
+      id: ++mockSeq, senderId: from.id, imageId: ph.imageId, ...photoFields(ph),
+      sentGeo: mockGeo(from.home), sentAt: now - ageMs, downloadGeo: null, downloadedAt: null, deliveryMs: null,
+      _from: from.home, _dueAt: inFlightFor == null ? 0 : now + inFlightFor * (1 + 0.6 * k), // recipients open it at different times
     };
+    if (rx) Object.assign(ev, { parent: rx.id, parentPlace: rx.place, lineage: rx.lineage });
     if (inFlightFor == null) mockDeliver(ev, now - ageMs);
     out.push(ev);
   }

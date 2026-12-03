@@ -1037,7 +1037,7 @@ function pvMotionDials(P, ed) {
       if (window.__pvSetCovers) window.__pvSetCovers(dur - secOf(curP.start), secOf(curP.start)); // (the line under the picture says the same)
       if (isGif && window.__pvGifRange) { if (curP.start === 0) window.__pvGifRange(null); else if (total - curP.start <= 150) { const keep = new Set(); for (let i = curP.start; i < total; i++) keep.add(i); window.__pvGifRange(gifDecode(gif.buf, { keep }), curP.start, total - 1); } } // (and the original below plays that stretch)
       else if (!isGif && window.__pvClipWindow) window.__pvClipWindow(secOf(curP.start), dur);
-      note.textContent = (curP.start === 0 && curP.step === 1 ? 'pretty: the whole ' + (isGif ? 'GIF' : 'clip') + ', every frame — ' : 'pretty: ') + n + ' frames cover ' + fmtS(dur - secOf(curP.start)) + ' of ' + fmtS(dur) + (shown < n ? ' (shown as ' + shown + ')' : '');
+      note.textContent = n + ' frames cover ' + fmtS(dur - secOf(curP.start)) + ' of ' + fmtS(dur) + (shown < n ? ' (shown as ' + shown + ')' : '');
       fillR(ev); fillR(sv);
     };
     window.__pvMotionPretty = (on) => { if (on) curP = { step: 1, start: 0 }; ev.max = (on ? pSteps : steps).length - 1; if (on) showPretty(); else { show(); showOriginalRange(); } };

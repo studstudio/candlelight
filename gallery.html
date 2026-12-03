@@ -676,7 +676,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       row.hidden = false;
       let gen = 0, timer = 0, vid = null, vidUrl = null, vidBlob = null;
       const say = (html) => { note.innerHTML = html || ''; };
-      const dropVid = () => { if (vid) { vid.remove(); vid = null; } if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; } vidBlob = null; };
+      const dropVid = () => { if (vid) { vid.remove(); vid = null; } if (P) P.prettyHold = false; if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; } vidBlob = null; };
       const lerpSt = (a, b, f) => { const o = JSON.parse(JSON.stringify(a)); for (const id of new Set([...Object.keys(a.sliders || {}), ...Object.keys(b.sliders || {})])) { const v = (+(a.sliders[id] || 0)) + ((+(b.sliders[id] || 0)) - (+(a.sliders[id] || 0))) * f; if (v > 0.05) o.sliders[id] = Math.round(v * 10) / 10; else delete o.sliders[id]; } return o; };
       const build = async () => {
         const my = ++gen, live = () => my === gen && prettyOn;
@@ -716,7 +716,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         if (!blob || !live()) return;
         dropVid(); vidBlob = blob; vidUrl = URL.createObjectURL(blob);
         vid = document.createElement('video'); vid.className = 'pvPrettyVid'; vid.muted = true; vid.loop = true; vid.autoplay = true; vid.playsInline = true; vid.setAttribute('playsinline', ''); vid.src = vidUrl;
-        P.stage.appendChild(vid); vid.play().catch(() => {});
+        P.stage.appendChild(vid); vid.play().catch(() => {}); P.prettyHold = true; // (the video covers the cycle now — no need to keep drawing under it)
         say('<a href="#" id="pvPrettySave">save video</a> · ' + (blob.size / 1048576).toFixed(1) + ' MB');
         note.querySelector('#pvPrettySave').onclick = async (e) => {
           e.preventDefault(); const file = new File([vidBlob], 'pretty-' + Date.now() + '.mp4', { type: 'video/mp4' });
@@ -726,7 +726,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       };
       const schedule = () => {
         if (!prettyOn || !P) return;
-        gen++; dropVid(); P.prettyHold = true; say('…');
+        gen++; dropVid(); say('…'); // (the cycle keeps playing — its frames re-made in pretty — until the smooth video is ready)
         clearTimeout(timer);
         timer = setTimeout(() => { build().catch(e => { console.warn('pretty video', e); say('couldn’t make the video — ' + pvEsc(e.message || e)); }); }, 700);
       };
@@ -738,7 +738,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         let ban = document.getElementById('pvPrettyBanner');
         if (prettyOn && !ban) {
           ban = document.createElement('div'); ban.id = 'pvPrettyBanner';
-          ban.innerHTML = '<button type="button" class="pbOff">pretty mode engaged</button><button type="button" class="pbInfo" aria-label="what is pretty mode">i</button><p hidden>pretty mode is the high-def, unstripped down version—it looks better with much finer details. it’s not what it will look like on the small e-ink display, but good for sharing your works in other mediums. switch back to default to get the pixel accurate depiction of what it will look like when sent to e-inks.</p>';
+          ban.innerHTML = '<button type="button" class="pbOff">pretty mode engaged</button><button type="button" class="pbInfo" aria-label="what is pretty mode">i</button><p hidden>pretty mode is black, white, and 2 greys rather than just black and white. it gives much finer detail. so it’s not what it will look like on the small e-ink display, but good for sharing your works in other mediums. switch back to default to get the pixel accurate depiction of what it will look like when sent to e-inks.</p>';
           ban.querySelector('.pbOff').addEventListener('click', () => window.__pvPrettyToggle()); // (a tap turns it off)
           ban.querySelector('.pbInfo').addEventListener('click', () => { const t = ban.querySelector('p'); t.hidden = !t.hidden; });
           const pv = document.getElementById('photoView'); pv.insertBefore(ban, pv.firstChild);

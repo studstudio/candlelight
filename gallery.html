@@ -7106,9 +7106,17 @@ const mockMiles = (a, b) => d3.geoDistance([a.lon, a.lat], [b.lon, b.lat]) * 395
 // making can't work at all on this visit (e.g. opened from a file) do the painted pictures stand in.
 let mockImageSeq = 0;
 const paintedPhoto = () => { const imageId = 'img-' + (++mockImageSeq); return { imageId, imageUrl: mockPhoto(mockImageSeq), credit: null }; };
+const MOCK_MAX_WAITING = 3; // photos waited on at once; past that, a send shares one already on the way (or resends one already made)
 function mockNextPhoto() {
   const live = takeLivePhoto();
   if (live) return live;
+  // photos are made one at a time (slow on a phone, and the dull ones are thrown away), so lights shouldn't each wait
+  // on their own: past MOCK_MAX_WAITING, a send resends a photo already on the map (people do), else shares one being made
+  if (pendingPhotos.length >= MOCK_MAX_WAITING) {
+    const made = events.filter(e => e.imageUrl && !e.remix && !e.parent); // (originals only — a resend isn't a remix)
+    if (made.length) { const e = made[Math.random() * made.length | 0]; return { imageId: e.imageId, ...photoFields(e) }; }
+    return pendingPhotos[Math.random() * pendingPhotos.length | 0];
+  }
   // (no painted stand-ins any more: a light waits on "developing…" until a real one is ready)
   const ph = { imageId: 'pending-' + (++mockImageSeq), imageUrl: null, credit: null, look: null, pending: true };
   pendingPhotos.push(ph);
@@ -8064,17 +8072,12 @@ function mountMockRateBtn() {
   });
   label(); document.querySelector('main').appendChild(btn);
 }
-let mockBacklog = [], mockStartedAt = Date.now();
 async function startMock() {
-  mockStartedAt = Date.now();
   await loadMockKit();
   makeMockSenders();
   events = [];
-  // the earlier sends: 3 straight away (they wait on "developing…"), the rest join the map as their photos are ready —
-  // rather than a dozen lights all developing at once on arrival
-  const backlog = []; for (let i = 0; i < 9; i++) backlog.push((i + 1) * 4 * 60e3 + Math.random() * 120e3);
-  for (const age of backlog.splice(0, 3)) events.push(...mockSend(age, null));
-  mockBacklog = backlog;
+  // the earlier sends, all on the map straight away: they share the first few photos being made (see mockNextPhoto)
+  for (let i = 0; i < 9; i++) events.push(...mockSend((i + 1) * 4 * 60e3 + Math.random() * 120e3, null));
   events.push(...mockSend(6e3, 9e3), ...mockSend(2e3, 16e3)); // two already in flight
   mockNextSpawn = Date.now() + (mockRate().label === 'fast' ? 7000 : mockGap());
   mountMockRateBtn();
@@ -8086,11 +8089,8 @@ async function startMock() {
     for (const ev of events) if (ev._dueAt && now >= ev._dueAt) { mockDeliver(ev, now); changed = true; }
     // lights whose placeholders have all gone don't hold up the line
     for (let i = pendingPhotos.length - 1; i >= 0; i--) if (!events.some(e => e.imageId === pendingPhotos[i].imageId)) pendingPhotos.splice(i, 1);
-    if (mockBacklog.length && livePhotos.length && !pendingPhotos.length) { events.push(...mockSend(mockBacklog.shift() + (Date.now() - mockStartedAt), null)); changed = true; }
     // a run stuck for over 2½ minutes (no photo, no progress) is abandoned and started again
     if (liveFilling && now - liveBeat > 150e3) { console.warn('gallery: photo making stuck — starting it again'); liveRun++; liveFilling = false; }
-    // while 2 photos are already being waited on, new sends hold off (rather than pile up more "developing…" lights)
-    if (now >= mockNextSpawn && pendingPhotos.length >= 2 && !liveBroken) mockNextSpawn = now + 3000;
     // a send waits (up to 20 s) for its freshly curated photo rather than reuse an old one
     if (now >= mockNextSpawn && !(liveWaiting() && now - mockNextSpawn < 20e3)) { events.push(...mockSend(0, 10e3 + Math.random() * 12e3)); mockNextSpawn = now + mockGap(); changed = true; }
     if (livePhotos.length < LIVE_READY || pendingPhotos.length) fillLivePhotos();

@@ -1115,7 +1115,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
      a drag preview (they got in the way of hold-to-scrub); the card photo opts back in for Save / Share */
   html, body, body * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
   html, body {
-    height: 100%; height: 100dvh; margin: 0; background: var(--bg); color: var(--cream);
+    height: 100%; height: 100dvh; height: var(--appH, 100dvh); margin: 0; /* --appH: the real visible height, kept up to date by script (see PAGE HEIGHT) */ background: var(--bg); color: var(--cream);
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -1734,6 +1734,24 @@ async function curTasteSkip(pic) { // pass over a picture whose numbers sit wher
 </script>
 <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
 <script>
+// PAGE HEIGHT: Safari's own idea of the screen height (100dvh) can go stale when its toolbars grow or shrink while the
+// page can't scroll — the page then thinks it's taller than the screen and the dashboard is pushed off the bottom.
+// So the page is sized to the height actually visible right now, re-checked whenever that could have changed (and
+// every couple of seconds, in case Safari didn't say), and the page is put back if it ever got scrolled.
+if (!window.__PHOTO_VIEW) {
+  const fitPage = () => {
+    const h = Math.round((window.visualViewport && window.visualViewport.height) || window.innerHeight);
+    if (h > 200 && document.documentElement.style.getPropertyValue('--appH') !== h + 'px') { document.documentElement.style.setProperty('--appH', h + 'px'); setTimeout(() => window.dispatchEvent(new Event('resize')), 0); } // (the map and dashboard re-measure)
+    if (window.scrollY || window.scrollX || document.documentElement.scrollTop || document.body.scrollTop) { window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0; }
+  };
+  fitPage();
+  window.addEventListener('resize', fitPage); window.addEventListener('orientationchange', () => setTimeout(fitPage, 300));
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitPage); window.visualViewport.addEventListener('scroll', fitPage); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(fitPage, 100); });
+  window.addEventListener('scroll', fitPage, { passive: true });
+  setInterval(() => { if (!document.hidden) fitPage(); }, 2000);
+  window.__fitPage = fitPage;
+}
 // the CONSOLE (eruda): no floating gear on the map — it opens from "console ▸" among the hideable toggles
 if (!window.__PHOTO_VIEW && window.eruda) {
   eruda.init({ useShadowDom: false }); // (no shadow DOM, so the page's own CSS can hide its floating gear)
@@ -3327,7 +3345,7 @@ function dockWithFade() {
   if (cardEl.classList.contains('open')) cardEl.classList.add('fadeout'); // the open card fades out with the page instead of snapping off
   playFadeTransition(() => {
     cardEl.classList.remove('fadeout'); closeCard();
-    docked = true;
+    docked = true; if (window.__fitPage) window.__fitPage();
     canvas.style.clipPath = inlayClipPath;
     d3.select(canvas).interrupt().call(zoomBehavior.transform, d3.zoomIdentity.translate(dockTransform.x, dockTransform.y).scale(DOCK_K));
     draw();

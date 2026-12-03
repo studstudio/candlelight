@@ -297,6 +297,23 @@ async function makeCycleGif(sources, opts) {
           if (a.classList.contains('pvBucketUndo')) { bn.textContent = '…'; try { await curBucketRemove(addedId); ba.classList.remove('on'); bn.textContent = 'taken out'; } catch (er) { bn.textContent = 'couldn’t undo (' + (er.message || er) + ')'; } }
         });
       }
+      // THE NO LIST: this SOURCE is never to come up again — judged on the picture alone (the look and sliders don't count)
+      let nlOrigin = null; try { nlOrigin = JSON.parse(q.get('origin') || 'null'); } catch (e) {}
+      if (nlOrigin && nlOrigin.id) {
+        const nr = document.createElement('p'); nr.className = 'pvVerdictRow pvBucketRow';
+        nr.innerHTML = '<a href="#" class="pvNo">add to no list</a><span class="pvBucketNote"></span>'; v.append(nr);
+        const nn = nr.querySelector('.pvBucketNote'), na = nr.querySelector('.pvNo'); let sent = null;
+        nr.addEventListener('click', async (e) => {
+          const a = e.target.closest('a'); if (!a) return; e.preventDefault();
+          if (a.classList.contains('pvNo')) {
+            if (na.classList.contains('on')) return; nn.textContent = '…';
+            try { sent = await curVerdict(await pvVerdictBody('nolist', q, im, cyc, srcUrl)); na.classList.add('on'); nn.innerHTML = 'on the no list — won’t come up again · <a href="#" class="pvNoUndo">undo</a>'; }
+            catch (er) { nn.textContent = 'couldn’t add (' + (er.message || er) + ')'; }
+          } else if (a.classList.contains('pvNoUndo') && sent) {
+            nn.textContent = '…'; try { await curUndo(sent); na.classList.remove('on'); nn.textContent = 'taken off the no list'; sent = null; } catch (er) { nn.textContent = 'couldn’t undo (' + (er.message || er) + ')'; }
+          }
+        });
+      }
       const note = vr.querySelector('#pvVerdictNote');
       vr.addEventListener('click', async (e) => {
         const a = e.target.closest('a[data-v]'); if (!a) return; e.preventDefault();
@@ -7155,6 +7172,10 @@ const COMMONS_CATEGORIES = [['Featured_pictures_of_landscapes', 4], ['Featured_p
 const COMMONS_FREE = /^(public domain|pd\b|cc0|cc by(-sa)? ?\d|cc-by(-sa)?-\d)/i;
 const COMMONS_BLOCK = /x-?ray|radiograph|polydactyl|surgery|surgical|autopsy|corpse|cadaver|dead|wound|lesion|disease|tumou?r|skull|skeleton|execution|war\b|weapon|gun|rifle|nude|naked|slaughter|flood|disaster|stranded|carcass|injur|victim|refugee|funeral/i;
 const livePhotos = [], liveUsed = new Set(), liveUrls = new Set();
+// THE NO LIST (worker): sources marked "no list" in a photo tab never come up again — the pools skip them, and so does
+// the phone's own hunting (they count as used). Read on load and every 10 minutes.
+async function loadNoList() { try { const r = await fetch(WORKER_BASE_URL + '/curate/nolist'); if (r.ok) for (const id of (await r.json()).ids || []) { liveUsed.add(id); if (/^commons:/.test(id)) liveUsed.add(id.slice(8)); } } catch (e) {} }
+loadNoList(); setInterval(() => { if (!document.hidden) loadNoList(); }, 10 * 60e3);
 // SAMPLE PHOTOS AS CYCLES (testing): with mockKind 'cycle' (the default for now) every new sample light gets a
 // little animation made from its one Commons picture — the editor just moves its settings frame to frame
 // (curatorRenderCycle). A photo then carries frames: [frame URLs] (frames[0] is imageUrl), boomerang and
@@ -7889,7 +7910,7 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       // keeps each frame's own picture (srcs), and its first stands in as the original
       const srcs = made1.srcBlobs ? made1.srcBlobs.map(b => { const u = URL.createObjectURL(b); liveUrls.add(u); return u; }) : null;
       const origUrl = srcs ? srcs[0] : URL.createObjectURL(pic.blob); liveUrls.add(origUrl);
-      livePhotos.push({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, origUrl, credit: pic.credit, source: pic.source, look, origin: pic.origin || null, bucketItem: pic.item || null,
+      livePhotos.push({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, origUrl, credit: pic.credit, source: pic.source, look, origin: pic.origin || (pic.item ? originOf(pic.item) : null), bucketItem: pic.item || null, // (origin: where it's from — from the pool's record, else from the source itself)
         frames, boomerang: frames ? !!made1.boomerang : null, frameMs: frames ? made1.frameMs || 500 : null, anim: frames ? made1.anim || null : null,
         srcs, video: made1.video ? { ...made1.video, loop: !made1.boomerang } : null,
         // every video / GIF cycle keeps its downloaded clip / GIF while its lights are around: the photo tab's motion

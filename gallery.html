@@ -628,6 +628,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
     const srcBlobs0 = srcBlobs, src0 = P.src;
     let prepared = null; // the blob set currently decoded in the editing tools
     const prepare = async () => { if (!srcBlobs || prepared === srcBlobs) return; const want = srcBlobs, blobs = await Promise.all(want); await ed.curatorPrepFrames(blobs); prepared = want; };
+    P.unprep = () => { prepared = null; }; // (pretty mode borrowed the editing tools' frames: load the cycle's own back in before the next re-make)
     const draw1 = (i) => { const f = frameSt(i); return srcBlobs ? ed.curatorSetFrame(i, f) : ed.curatorSet(f); };
     let lastInput = 0, gifTimer = 0, raf = 0;
     const HOLD_MS = 350;
@@ -817,7 +818,10 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           fps = Math.max(4, Math.min(30, Math.round(1000 / Math.max(20, avg))));
           const g = gifDecode(buf, { keep: new Set(idx) }), blobs = await pvGifFrames(g, idx); if (!live()) return;
           count = blobs.length; keyPos = (k) => count > 1 ? k / (count - 1) * (n - 1) : 0;
-          drawFrame = async (k) => { const bm = await createImageBitmap(blobs[k]); const u = keyPos(k), k0 = Math.min(n - 1, Math.floor(u)); const c = ed.curatorSetSource(bm, lerpSt(keys[k0], keys[Math.min(n - 1, k0 + 1)], u - k0)); return c; };
+          // the GIF's frames are loaded INTO the editor (as the regular cycle's are) and swapped in one by one — handing
+          // it pictures made out here (ImageBitmaps) froze on the first frame on the iPhone
+          await ed.curatorPrepFrames(blobs); if (P.unprep) P.unprep(); if (!live()) return;
+          drawFrame = async (k) => { const u = keyPos(k), k0 = Math.min(n - 1, Math.floor(u)); return ed.curatorSetFrame(k, lerpSt(keys[k0], keys[Math.min(n - 1, k0 + 1)], u - k0)); };
         } else { // a photo cycle: the one photo, gliding between the frames' settings
           fps = 20; // (a glide between settings: 20 a second is smooth, and half the work of 30 — each frame is a full render)
           const per = Math.max(1, Math.round(PV_PRETTY_KEY_SEC * fps));

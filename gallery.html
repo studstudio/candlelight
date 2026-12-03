@@ -180,7 +180,7 @@ async function makeCycleGif(sources, opts) {
     'body.pvPretty .pvPrettyRow a#pvPretty{color:#cfc4ff;text-decoration-color:#9ccfff}body.pvPretty #pvPanel,body.pvPretty #pvMotionBody{background:#191621;box-shadow:0 0 0 1px rgba(140,200,255,.45),0 0 18px rgba(170,150,255,.10)}' +
     'body.pvPretty .pvEdit input[type=range]{background:linear-gradient(to right,#c3b4ff var(--p,0%),rgba(190,175,255,.2) var(--p,0%)) center/100% 2px no-repeat}body.pvPretty .pvV,body.pvPretty .pvChip,body.pvPretty .pvSym,body.pvPretty .pvFoot a{color:#ddd4ff!important}' +
     'body.pvPretty .pvStage{box-shadow:0 0 0 1px rgba(140,200,255,.35)}body.pvPretty .pvStage canvas,body.pvPretty .pvStage img,body.pvPretty .pvLiveCv,body.pvPretty .pvStage video{image-rendering:pixelated!important}body.pvPretty #pvStrip canvas.on{outline-color:rgba(156,207,255,.45)}' +
-    '.pvStage video.pvPrettyVid{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;background:#000}' +
+    '.pvStage video.pvPrettyVid{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;background:#000}.pvStage.pvHeld video.pvPrettyVid{display:none}' +
     '#pvPrettyBanner{width:100%;max-width:420px;margin:0 0 12px;text-align:center}#pvPrettyBanner .pbOff{background:none;border:0;color:#cfc4ff;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.08em;padding:4px 10px;border-bottom:1px solid rgba(156,207,255,.45);cursor:pointer}#pvPrettyBanner .pbInfo{background:none;border:1px solid rgba(240,230,210,.3);color:rgba(240,230,210,.45);font:300 9px "SF Mono",Menlo,monospace;width:15px;height:15px;border-radius:50%;padding:0;margin-left:6px;vertical-align:middle;line-height:13px;cursor:pointer}#pvPrettyBanner p{margin:8px auto 0!important;max-width:360px;font-size:10px;line-height:1.55;color:rgba(214,206,255,.75)}' +
     '.pvLineage{margin-top:-4px!important;font-size:11px;color:rgba(240,230,210,.5)}.pvLineage a{color:inherit;text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}' +
     '.pvVerdictRow{margin-top:10px!important;display:flex;gap:16px;justify-content:center;align-items:baseline}.pvVerdictRow a{color:rgba(240,230,210,.5);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.25);font-size:11px}.pvVerdictRow a.on{color:#f0e6d2}.pvVerdictRow.sent a:not(.on){opacity:.3}#pvVerdictNote{font-size:10px;color:rgba(240,230,210,.5)}' +
@@ -285,7 +285,16 @@ async function makeCycleGif(sources, opts) {
         const a = e.target.closest('a[data-v]'); if (!a) return; e.preventDefault();
         if (vr.classList.contains('sent')) return;
         vr.classList.add('sent'); a.classList.add('on'); note.textContent = '…';
-        try { await curVerdict(await pvVerdictBody(a.dataset.v, q, im, cyc, srcUrl)); note.textContent = 'noted — thanks'; }
+        try {
+          const r = await curVerdict(await pvVerdictBody(a.dataset.v, q, im, cyc, srcUrl));
+          note.innerHTML = 'noted — thanks' + (r && r.id && r.undo ? ' · <a href="#" class="pvUndo">undo</a>' : '');
+          const u = note.querySelector('.pvUndo');
+          if (u) u.addEventListener('click', async (e2) => { // changed your mind: takes it back, and the three are choosable again
+            e2.preventDefault(); e2.stopPropagation(); note.textContent = '…';
+            try { await curUndo(r); note.textContent = 'undone'; vr.classList.remove('sent'); a.classList.remove('on'); }
+            catch (er) { note.innerHTML = 'couldn’t undo (' + pvEsc(er.message || er) + ') · <a href="#" class="pvUndo">try again</a>'; const u2 = note.querySelector('.pvUndo'); if (u2) u2.addEventListener('click', (e3) => { e3.preventDefault(); e3.stopPropagation(); u.click(); }); }
+          });
+        }
         catch (er) { note.textContent = 'couldn’t send (' + (er.message || er) + ')'; vr.classList.remove('sent'); a.classList.remove('on'); }
       });
     }
@@ -398,6 +407,7 @@ function pvCyclePlayer(im, cyc) {
     if (P.paused && P.cur === i) { P.paused = false; P.k = Math.max(0, order.indexOf(i)); }
     else { P.paused = true; P.draw(i); }
     strip.classList.toggle('paused', P.paused);
+    stage.classList.toggle('pvHeld', P.paused); // (pretty: a held frame shows that frame — the smooth video steps aside until it's tapped again)
   }));
   Promise.all(orig.map(x => x.decode().catch(() => {}))).then(() => { orig.forEach((x, i) => P.thumb(i)); P.draw(0); P.setGif(orig); setTimeout(tick, P.ms); });
   im.parentNode.insertBefore(stage, im); stage.append(cv, im);
@@ -738,7 +748,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         let ban = document.getElementById('pvPrettyBanner');
         if (prettyOn && !ban) {
           ban = document.createElement('div'); ban.id = 'pvPrettyBanner';
-          ban.innerHTML = '<button type="button" class="pbOff">pretty mode engaged</button><button type="button" class="pbInfo" aria-label="what is pretty mode">i</button><p hidden>pretty mode is black, white, and 2 greys rather than just black and white. it gives much finer detail. so it’s not what it will look like on the small e-ink display, but good for sharing your works in other mediums. switch back to default to get the pixel accurate depiction of what it will look like when sent to e-inks.</p>';
+          ban.innerHTML = '<button type="button" class="pbOff">pretty mode engaged</button><button type="button" class="pbInfo" aria-label="what is pretty mode">i</button><p hidden>pretty mode is black, white, and 2 greys rather than just black and white. it gives much finer detail, but it’s not what it will look like on the small e-ink display, but good for sharing your works in other mediums. switch back to default to get the pixel accurate depiction of what it will look like when sent to e-inks.</p>';
           ban.querySelector('.pbOff').addEventListener('click', () => window.__pvPrettyToggle()); // (a tap turns it off)
           ban.querySelector('.pbInfo').addEventListener('click', () => { const t = ban.querySelector('p'); t.hidden = !t.hidden; });
           const pv = document.getElementById('photoView'); pv.insertBefore(ban, pv.firstChild);
@@ -1388,6 +1398,10 @@ const curChange = (a, b) => { if (!a || !b) return null; let t = 0; for (let i =
 async function curVerdict(body) {
   const r = await fetch(CANDLE_WORKER + '/curate/verdict', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error('verdict ' + r.status); return r.json();
+}
+async function curUndo(r) { // takes back a verdict just sent (r = what /curate/verdict answered: {id, undo})
+  const x = await fetch(CANDLE_WORKER + '/curate/verdict?id=' + encodeURIComponent(r.id) + '&undo=' + encodeURIComponent(r.undo), { method: 'DELETE' });
+  if (!x.ok && x.status !== 404) throw new Error('undo ' + x.status); return true;
 }
 let curFootprint = null, curFootprintAt = 0;
 async function curGetFootprint() {
@@ -7399,7 +7413,7 @@ function openDullPage() {
 body{margin:0;background:#14100d;color:#d9cfbd;font:12px ui-monospace,Menlo,monospace;padding:16px 14px 60px}h1{font-size:13px;font-weight:400;margin:0 0 14px;opacity:.7}
 section{border-top:1px solid #3a3229;padding:12px 0}.why{color:#f0e6d8;font-size:13px;margin-bottom:4px}.meta{opacity:.55;margin-bottom:8px;line-height:1.4}.meta a{color:inherit}
 .vote{display:flex;gap:8px;align-items:center;margin:2px 0 8px}.vote button{background:none;border:1px solid #4a4036;color:#d9cfbd;border-radius:999px;padding:5px 10px;font:inherit;font-size:11px}.vote.voted button{opacity:.35;pointer-events:none}.vote .done{font-size:10px;opacity:.6}.row{display:flex;gap:8px}figure{margin:0;flex:1 1 0;min-width:0}figcaption{font-size:10px;opacity:.45;margin-top:3px}img,video{width:100%;display:block;background:#000;border-radius:3px}img.px{image-rendering:pixelated}
-</style><h1>dull rejects — ${dullRejects.length} (newest first, kept while the gallery tab is open)</h1>${items}<script>const W=${JSON.stringify(WORKER_BASE_URL)},D=${JSON.stringify(dullRejects.map(d => ({ why: d.why, kind: d.kind, origin: d.origin, stats: d.stats, source: d.source }))).replace(/</g, '\\u003c')};document.addEventListener('click',async e=>{const b=e.target.closest('.vote button');if(!b)return;const v=b.closest('.vote'),d=D[+v.dataset.i];if(!d)return;v.classList.add('voted');const o=d.origin||{};try{const r=await fetch(W+'/curate/verdict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({verdict:b.dataset.v,kind:d.kind,why:d.why,item:{id:o.id||d.source||'',host:o.host||'',channel:o.channel||'',user:o.user||'',page:o.page||d.source||''},look:{},stats:d.stats||{}})});v.querySelector('.done').textContent=r.ok?'noted':'failed ('+r.status+')';}catch(er){v.querySelector('.done').textContent='failed';v.classList.remove('voted');}});<\/script>`);
+</style><h1>dull rejects — ${dullRejects.length} (newest first, kept while the gallery tab is open)</h1>${items}<script>const W=${JSON.stringify(WORKER_BASE_URL)},D=${JSON.stringify(dullRejects.map(d => ({ why: d.why, kind: d.kind, origin: d.origin, stats: d.stats, source: d.source }))).replace(/</g, '\\u003c')};document.addEventListener('click',async e=>{const un=e.target.closest('.vote .undo');if(un){e.preventDefault();const v=un.closest('.vote'),dn=v.querySelector('.done');dn.textContent='…';try{const r=await fetch(W+'/curate/verdict?id='+encodeURIComponent(v.dataset.id)+'&undo='+encodeURIComponent(v.dataset.undo),{method:'DELETE'});if(r.ok||r.status===404){dn.textContent='undone';v.classList.remove('voted');}else dn.textContent='couldn\\'t undo ('+r.status+')';}catch(er){dn.textContent='couldn\\'t undo';}return;}const b=e.target.closest('.vote button');if(!b)return;const v=b.closest('.vote'),d=D[+v.dataset.i];if(!d)return;v.classList.add('voted');const o=d.origin||{};try{const r=await fetch(W+'/curate/verdict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({verdict:b.dataset.v,kind:d.kind,why:d.why,item:{id:o.id||d.source||'',host:o.host||'',channel:o.channel||'',user:o.user||'',page:o.page||d.source||''},look:{},stats:d.stats||{}})});const j=r.ok?await r.json().catch(()=>({})):{};const dn=v.querySelector('.done');if(!r.ok){dn.textContent='failed ('+r.status+')';v.classList.remove('voted');return;}dn.innerHTML='noted'+(j.id&&j.undo?' · <a href=\\"#\\" class=\\"undo\\">undo</a>':'');v.dataset.id=j.id||'';v.dataset.undo=j.undo||'';}catch(er){v.querySelector('.done').textContent='failed';v.classList.remove('voted');}});<\/script>`);
   tab.document.close();
 }
 const LIVE_EDITOR_REUSE = 8; // photos made per editor load before it's reloaded fresh

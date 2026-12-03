@@ -156,20 +156,20 @@ const blankFootprint = () => ({ v: 1, n: 0, updated: 0, hosts: {}, channels: {},
 const bump = (obj, key, g, b) => { if (!key) return; const k = String(key).slice(0, 80); const t = obj[k] || (obj[k] = { g: 0, b: 0 }); t.g = +(t.g + g).toFixed(2); t.b = +(t.b + b).toFixed(2); };
 // numbers measured from the picture, kept as coarse bins (0..9) of good / bad counts, so "what good ones look like" emerges
 const STAT_KEYS = ['ink', 'edges', 'change', 'srcBright', 'srcContrast', 'srcSat', 'srcEdges'];
-function fold(fp, rec) {
+function fold(fp, rec, sign = 1) { // (sign -1 takes a verdict back out — an undo)
   // ok = the middle: half good, half bad — it doesn't lean either way, but it does say "this much is known", so
   // one exceptional among many oks counts for less than one exceptional alone
-  const good = rec.verdict === 'exceptional' ? 1 : rec.verdict === 'ok' ? 0.5 : rec.verdict === 'reject-wrong' ? 0.5 : 0;
-  const bad = rec.verdict === 'underwhelming' ? 1 : rec.verdict === 'ok' ? 0.5 : rec.verdict === 'reject-valid' ? 0.5 : 0;
-  fp.n++; fp.updated = Date.now();
+  const good = sign * (rec.verdict === 'exceptional' ? 1 : rec.verdict === 'ok' ? 0.5 : rec.verdict === 'reject-wrong' ? 0.5 : 0);
+  const bad = sign * (rec.verdict === 'underwhelming' ? 1 : rec.verdict === 'ok' ? 0.5 : rec.verdict === 'reject-valid' ? 0.5 : 0);
+  fp.n = Math.max(0, fp.n + sign); fp.updated = Date.now();
   const it = rec.item || {}, look = rec.look || {};
   bump(fp.hosts, it.host, good, bad); bump(fp.channels, it.channel, good, bad); bump(fp.users, it.user, good, bad); bump(fp.kinds, rec.kind, good, bad);
   bump(fp.patterns, look.pattern, good, bad);
   if (Number.isFinite(look.tone)) bump(fp.tones, String(Math.min(9, Math.floor(look.tone / 4))), good, bad);
   for (const [id, v] of Object.entries(look.sliders || {})) if (+v > 0) bump(fp.sliders, id, good, bad);
   for (const id of look.moving || []) bump(fp.moving, id, good, bad);
-  for (const k of STAT_KEYS) { const v = rec.stats && rec.stats[k]; if (Number.isFinite(v)) { const bins = fp.stats[k] || (fp.stats[k] = Array.from({ length: 10 }, () => ({ g: 0, b: 0 }))); const t = bins[Math.max(0, Math.min(9, Math.floor(v * 10)))]; t.g += good; t.b += bad; } }
-  if (rec.why && (rec.verdict === 'reject-valid' || rec.verdict === 'reject-wrong')) { const t = fp.rejects[rec.why.slice(0, 60)] || (fp.rejects[rec.why.slice(0, 60)] = { valid: 0, wrong: 0 }); t[rec.verdict === 'reject-valid' ? 'valid' : 'wrong']++; }
+  for (const k of STAT_KEYS) { const v = rec.stats && rec.stats[k]; if (Number.isFinite(v)) { const bins = fp.stats[k] || (fp.stats[k] = Array.from({ length: 10 }, () => ({ g: 0, b: 0 }))); const t = bins[Math.max(0, Math.min(9, Math.floor(v * 10)))]; t.g = +(t.g + good).toFixed(2); t.b = +(t.b + bad).toFixed(2); } }
+  if (rec.why && (rec.verdict === 'reject-valid' || rec.verdict === 'reject-wrong')) { const t = fp.rejects[rec.why.slice(0, 60)] || (fp.rejects[rec.why.slice(0, 60)] = { valid: 0, wrong: 0 }); t[rec.verdict === 'reject-valid' ? 'valid' : 'wrong'] += sign; }
   return fp;
 }
 // how much to favour something given its good / bad tally: ¼× … 4×, 1× when unknown or even
@@ -190,6 +190,7 @@ function cleanVerdict(body) {
       ms: Number.isFinite(+look.ms) ? +look.ms : null, frames: Number.isFinite(+look.frames) ? +look.frames : null },
     video: body.video && typeof body.video === 'object' ? { span: s(body.video.span, 40), seconds: +body.video.seconds || null, duration: +body.video.duration || null, start: +body.video.start || 0 } : null,
     stats, light: s(body.light, 120),
+    undo: crypto.randomUUID().replace(/-/g, '').slice(0, 16), // (only whoever sent it gets this back — it lets them take it back)
   };
 }
 
@@ -235,6 +236,18 @@ export async function handleCurate(request, env, url, parts, { json, CORS_HEADER
     const key = `curate/verdicts/${rec.at}-${crypto.randomUUID().slice(0, 8)}.json`;
     const fp = fold(await readJson(env, FOOTPRINT_KEY, blankFootprint()), rec);
     await Promise.all([writeJson(env, key, rec), writeJson(env, FOOTPRINT_KEY, fp)]);
+    return json({ ok: true, n: fp.n, id: key.slice('curate/verdicts/'.length, -5), undo: rec.undo });
+  }
+
+  // DELETE /curate/verdict?id=…&undo=… → takes one verdict back (changed your mind): the record goes and the footprint is unfolded
+  if (action === 'verdict' && request.method === 'DELETE') {
+    const id = url.searchParams.get('id') || '', tok = url.searchParams.get('undo') || '';
+    if (!/^\d{10,16}-[0-9a-f]{8}$/.test(id) || !tok) return json({ error: 'expected ?id=&undo=' }, 400);
+    const key = `curate/verdicts/${id}.json`, rec = await readJson(env, key, null);
+    if (!rec) return json({ error: 'not found (already undone?)' }, 404);
+    if (rec.undo !== tok) return json({ error: 'wrong undo token' }, 403);
+    const fp = fold(await readJson(env, FOOTPRINT_KEY, blankFootprint()), rec, -1);
+    await Promise.all([env.LAMP_IMAGES.delete(key), writeJson(env, FOOTPRINT_KEY, fp)]);
     return json({ ok: true, n: fp.n });
   }
 
@@ -247,7 +260,7 @@ export async function handleCurate(request, env, url, parts, { json, CORS_HEADER
     const limit = Math.min(500, +url.searchParams.get('limit') || 100), list = await env.LAMP_IMAGES.list({ prefix: 'curate/verdicts/', limit: 1000 });
     const keys = list.objects.map(o => o.key).sort().reverse().slice(0, limit);
     const recs = await Promise.all(keys.map(k => readJson(env, k, null)));
-    return json({ verdicts: recs.filter(Boolean) });
+    return json({ verdicts: recs.filter(Boolean).map(({ undo, ...r }) => r) }); // (undo tokens stay private)
   }
 
   if (action === 'verdicts' && request.method === 'DELETE') {

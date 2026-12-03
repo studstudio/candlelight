@@ -209,7 +209,7 @@ async function makeCycleGif(sources, opts) {
     '.pvChip{background:none;border:0;padding:2px 0;font:inherit;color:#f5eedc;cursor:pointer}.pvBoom{display:inline-flex;align-items:center;color:rgba(240,230,210,.3);padding:2px 4px;margin-left:-4px}.pvBoom.on{color:#f5eedc}.pvChip i{font-style:normal;color:rgba(240,230,210,.55);margin-right:4px}' +
     '.pvGrid .pvCell.pvEdit{gap:6px}.pvGrid .pvCell.pvEdit .pvL{flex:0 0 46%}.pvCell.pvEdit:not(.moved) .pvV{color:rgba(240,230,210,.45)}' +
     '.pvStage canvas.pvCycCv{width:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}#photoView .pvStage img.pvSave{position:absolute;inset:0;width:100%;height:100%;opacity:.001;z-index:2}' +
-    '#photoView .pvStage{position:sticky;top:0;z-index:6;background:#000}#photoView #pvStrip{position:sticky;top:var(--pvStageH,0px);z-index:5;background:#000;padding-bottom:4px}' + /* (as in the editor: the picture — and a cycle's frames — stay on screen while the settings and motion scroll underneath) */
+    '#pvPanel.pvScrollBox{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}' + /* (the settings scroll inside their own box, sized so the picture, the settings and the motion box all fit on screen) */
     '#pvStrip{display:flex;gap:4px;width:100%;max-width:420px;margin-top:4px}#pvStrip canvas{flex:1 1 0;min-width:0;width:100%;height:auto;image-rendering:pixelated;opacity:.45;outline:1px solid transparent;outline-offset:1px;cursor:pointer;transition:opacity .15s}#pvStrip canvas.on{opacity:.8;outline-color:rgba(245,238,220,.32)}#pvStrip.paused canvas.on{outline-style:dashed}' +
     '.pvCell.pvAnim{cursor:pointer;-webkit-tap-highlight-color:transparent}.pvCell.pvAnim input{pointer-events:none;opacity:1}.pvCell.pvAnim .pvL::after{content:" ∿";color:rgba(240,230,210,.45)}.pvCell.pvAnim .pvV{color:#f5eedc!important}' +
     '#pvMotionBody .pvDial.dis .pvL,#pvMotionBody .pvDial.dis .pvV{opacity:.35}#pvPanel{touch-action:pan-y}#pvPanel .pvCell[data-id] input{pointer-events:none}#pvMotionBody{touch-action:pan-y}#pvMotionBody .pvDial input{pointer-events:none}' +
@@ -376,8 +376,18 @@ async function makeCycleGif(sources, opts) {
       });
     }
     document.body.appendChild(v);
-    { // (the frame strip sticks just under the picture: keep its offset in step with the picture's height)
-      let tries = 0; const attach = () => { const st = v.querySelector('.pvStage'); if (!st) { if (++tries < 60) setTimeout(attach, 500); return; } if (window.ResizeObserver) new ResizeObserver(() => v.style.setProperty('--pvStageH', st.offsetHeight + 'px')).observe(st); }; attach(); }
+    { // THE SETTINGS SCROLL WITHIN THEIR OWN BOX: sized so the picture, the settings box and the motion box below all
+      // fit on screen at once (the page itself only scrolls for what's under them); at least ~3 rows of sliders show
+      let tries = 0;
+      const fit = () => {
+        const panel = document.getElementById('pvPanel'); if (!panel || !panel.offsetParent) return;
+        panel.classList.add('pvScrollBox'); panel.style.maxHeight = '';
+        const top = panel.getBoundingClientRect().top + window.scrollY, mo = document.getElementById('pvMotion');
+        const below = mo ? mo.offsetHeight + 14 : 0;
+        panel.style.maxHeight = Math.max(170, Math.round(window.innerHeight - top - below - 16)) + 'px';
+      };
+      const attach = () => { const panel = document.getElementById('pvPanel'); if (!panel || !panel.offsetParent) { if (++tries < 80) setTimeout(attach, 400); return; } fit(); setTimeout(fit, 1500); setTimeout(fit, 4000); window.addEventListener('resize', fit); };
+      attach(); window.__pvFitPanel = fit; }
   });
 })();
 
@@ -849,6 +859,9 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           await new Promise(r => setTimeout(r, 12)); // (room between frames: the cycle underneath keeps playing and taps get through)
         }
         if (!live()) return;
+        // (a check while pretty mode is being sorted out on the iPhone: how many of the frames actually differ)
+        const sig = (f) => { let h = 0; for (let i = 0; i < f.length; i += 997) h = (h * 31 + f[i]) | 0; return h; };
+        const distinct = new Set(frames.map(sig)).size;
         dropVid();
         const cv = document.createElement('canvas'); cv.className = 'pvPrettyVid'; cv.width = W; cv.height = H;
         const cx = cv.getContext('2d'), img = cx.createImageData(W, H), px = img.data;
@@ -867,7 +880,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         const secs = order.length / fps;
         // SAVE GIF: its size is worked out from a few frames straight away (the whole GIF is made when you tap)
         const GIF_UP = 2, gifCs = Math.max(2, Math.round(100 / fps)); let gifBlob = null, gifEst = null;
-        const links = () => '<a href="#" id="pvPrettySave">save mp4</a>' + (vidBlob ? ' · ' + (vidBlob.size / 1048576).toFixed(1) + ' MB' : '') +
+        const links = () => '<span style="opacity:.6">(' + distinct + ' different · ' + W + '×' + H + ')</span> · <a href="#" id="pvPrettySave">save mp4</a>' + (vidBlob ? ' · ' + (vidBlob.size / 1048576).toFixed(1) + ' MB' : '') +
           ' · <a href="#" id="pvPrettyGif">save gif</a> · ' + (gifBlob ? (gifBlob.size / 1048576).toFixed(1) + ' MB' : gifEst != null ? '~' + gifEst.toFixed(1) + ' MB' : '…');
         const sayLinks = () => { say(count + ' frames · ' + fps + ' fps · ' + links()); note.querySelector('#pvPrettySave').onclick = onSave; note.querySelector('#pvPrettyGif').onclick = onGif; };
         const share = async (blob, name, type) => {
@@ -975,6 +988,7 @@ function pvMotionDials(P, ed) {
       '<label class="pvCell pvEdit moved pvDial"><span class="pvL">every</span><input type="range" id="pvEvery" min="0" max="' + (steps.length - 1) + '" step="1"><span class="pvV" id="pvEveryV"></span></label>' +
       '<label class="pvCell pvEdit moved pvDial"><span class="pvL">start</span><input type="range" id="pvStart" min="0" step="1"><span class="pvV" id="pvStartV"></span></label>' +
       '<div class="pvNote" id="pvMotionNote"></div>';
+    if (window.__pvFitPanel) setTimeout(window.__pvFitPanel, 50); // (the settings box makes room for this one)
     const ev = body.querySelector('#pvEvery'), sv = body.querySelector('#pvStart'), evV = body.querySelector('#pvEveryV'), svV = body.querySelector('#pvStartV'), note = body.querySelector('#pvMotionNote');
     const fillR = (el) => el.style.setProperty('--p', ((el.value - el.min) / Math.max(1, el.max - el.min) * 100) + '%');
     const show = () => {

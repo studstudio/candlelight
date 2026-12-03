@@ -1361,6 +1361,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #ecBody { flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
   .ecGroup { background: var(--panel); border-radius: 3px; padding: 2px 6px; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; }
   .ecRoute { display: flex; align-items: flex-start; gap: 5px; font-size: 9.5px; line-height: 1.25; }
+  .ecGroup, #ecDestList .ecRoute { transition: box-shadow 0.45s ease, background-color 0.45s ease; }
+  .ecGroup.tapped, #ecDestList .ecRoute.tapped { box-shadow: inset 0 0 0 1px var(--lightgreen); background-color: rgba(255, 255, 255, 0.14); transition: none; }
   .ecGroup { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; } /* the place boxes take taps (the rest of the card lets them fall through) */
   .ecRoute span.txt { overflow-wrap: anywhere; }
   .ecRoute .ecMark { margin-top: 2px; }
@@ -6641,6 +6643,7 @@ for (const [id, part] of [['ecSentGroup', 'sent'], ['ecRecvGroup', 'received']])
     if (!ev) return;
     if (part === 'received' && !ev.downloadedAt) return;               // not arrived yet: nowhere to go
     if (cardAnchor && cardAnchor.part === part && evKey(ev) === selectedKey) return; // already there
+    const hit = dest || box; hit.classList.remove('tapped'); void hit.offsetWidth; hit.classList.add('tapped'); setTimeout(() => hit.classList.remove('tapped'), 650); // (a thin lime outline and a faint white wash: the tap took)
     openCardFramedAt(ev, part); wake();
   });
 }

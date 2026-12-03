@@ -1275,10 +1275,10 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #legend { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #4a3a22; text-decoration: none; cursor: pointer; touch-action: manipulation; }
   #legend .row { display: flex; align-items: center; gap: 7px; }
   /* NEARBY TICKER (from the key): a little rounded drop-down, top left — sage-olive with lime text, closest lights first */
-  #keyTicker { position: fixed; left: 6px; top: calc(env(safe-area-inset-top, 0px) + 6px); z-index: 40; width: 230px; max-width: calc(100vw - 12px);
+  #keyTicker { position: fixed; left: 6px; top: calc(env(safe-area-inset-top, 0px) + 6px); z-index: 40; width: var(--ktW, 230px); max-width: calc(100vw - 12px);
                background: #6c7a4a; color: var(--lightgreen); border-radius: 11px; padding: 0 0 4px; overflow: hidden; box-shadow: 0 6px 18px rgba(30, 24, 10, 0.28);
                font: 10.5px 'SF Mono', Menlo, monospace; letter-spacing: 0.03em; transform-origin: top left; transform: translateY(-6px) scaleY(0.7);
-               opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.22s ease; }
+               opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.22s ease, width 0.25s ease; }
   #keyTicker.open { opacity: 1; transform: none; pointer-events: auto; }
   #keyTicker .ktRow { display: flex; align-items: center; gap: 7px; padding: 5px 11px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background 0.15s; }
   #keyTicker .ktRow:active { background: rgba(181, 251, 0, 0.12); }
@@ -1290,7 +1290,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktSubRow:active { opacity: 1; }
   #keyTicker .ktRow .ktTxt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktEmpty { padding: 6px 11px; opacity: 0.7; }
-  #keyTicker .ktList { max-height: 178px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; position: relative; }
+  #keyTicker .ktList { max-height: 110px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; position: relative; }
   #keyTicker .ktList * { touch-action: pan-y; }
   #keyTicker.in3d { left: 54px; top: calc(env(safe-area-inset-top, 0px) + 12px); } /* (3D: beside the back button, which has the corner) */
   /* the light whose card is open: pinned at the top, in translucent white */
@@ -7331,7 +7331,24 @@ function keyTickerRefresh() {
     }
   });
   for (const r of have.values()) r.remove();
+  const one = [...L.children].find(r => r.classList.contains('ktRow') && !r.querySelector('.ktSub')); // (five lines tall)
+  if (one && one.offsetHeight) L.style.maxHeight = (5 * one.offsetHeight) + 'px';
+  keyTickerFitWidth();
 }
+// as wide as the longest line on show, so its right margin matches the left one
+function keyTickerFitWidth() {
+  const L = keyTickerList; if (!keyTickerEl.classList.contains('open') || keyTickerEl.classList.contains('folded')) return;
+  const lt = L.scrollTop, lb = lt + L.clientHeight; let w = 0;
+  for (const row of L.children) {
+    if (!row.classList.contains('ktRow') || row.offsetTop + row.offsetHeight <= lt || row.offsetTop >= lb) continue;
+    const cs = getComputedStyle(row), pl = parseFloat(cs.paddingLeft) || 0, tx = row.querySelector('.ktTxt');
+    if (tx) { const rg = document.createRange(); rg.selectNodeContents(tx); w = Math.max(w, tx.offsetLeft - row.offsetLeft + rg.getBoundingClientRect().width + pl); }
+    const sub = row.querySelector('.ktSub');
+    if (sub) for (const r of sub.querySelectorAll('.ktSubRow')) w = Math.max(w, pl + (parseFloat(sub.style.paddingLeft) || 0) + (() => { const rg = document.createRange(); rg.selectNodeContents(r); return rg.getBoundingClientRect().width; })() + pl);
+  }
+  if (w) keyTickerEl.style.setProperty('--ktW', Math.round(Math.min(230, Math.max(110, w + 1))) + 'px');
+}
+keyTickerList.addEventListener('scroll', () => { if (!keyTickerFitWidth.q) keyTickerFitWidth.q = requestAnimationFrame(() => { keyTickerFitWidth.q = 0; keyTickerFitWidth(); }); }, { passive: true });
 function toggleKeyTicker(force) {
   const open = (force ?? !keyTickerEl.classList.contains('open')) && !docked; // (not on the docked globe)
   keyTickerEl.classList.toggle('open', open); keyTickerEl.classList.remove('folded'); // (the key: opens it full, or closes it completely)

@@ -216,15 +216,15 @@ async function makeCycleGif(sources, opts) {
     '.pvVidInfo{font-size:10px!important;color:rgba(240,230,210,.45)!important}.pvClip{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;margin-top:10px}.pvClip video{width:100%;display:block;border-radius:4px;background:#000}.pvClip p{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
     '#pvMotion{width:100%;max-width:420px;margin-top:2px}#pvMotionBtn{color:rgba(240,230,210,.6);font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;padding:10px 0 8px}#pvMotionBtn svg{transition:transform .2s}#pvMotion.open #pvMotionBtn svg{transform:rotate(180deg)}#pvMotionBody{display:none;flex-direction:column;gap:10px;padding:12px 14px;border-radius:10px;background:#1e1712}#pvMotion.open #pvMotionBody{display:flex}.pvDial input[disabled]{opacity:.3}' +
     '#pvMotionBody,#pvMotionBody *{font:300 11px "SF Mono",Menlo,monospace!important;letter-spacing:.04em}#pvMotionBody .pvCell{display:flex;align-items:center;gap:12px}#pvMotionBody .pvL{flex:none;width:44px;color:rgba(240,230,210,.6)}#pvMotionBody .pvV{flex:none;min-width:120px;text-align:right;color:#f5eedc}#pvMotionBody .pvNote{color:rgba(240,230,210,.45)}' +
-'.pvPrettyRow{margin-top:14px!important;display:flex;gap:10px;justify-content:center;align-items:baseline}.pvPrettyRow a{color:rgba(240,230,210,.6);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}#pvPrettyNote{font-size:10px;color:rgba(200,190,255,.6)}#pvPrettyNote a{color:#cfc4ff}' +
+'.pvPrettyRow{margin-top:14px!important;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center}.pvPrettyRow a{color:rgba(240,230,210,.6);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}#pvPrettyNote{font-size:10px;color:rgba(200,190,255,.6);line-height:1.6}#pvPrettyNote:empty{display:none}#pvPrettyNote a{color:#cfc4ff}' +
     /* the pretty theme: lavender + cool blue, lightly — thin outlines round the settings and motion boxes, lavender slider fills */
     'body.pvPretty .pvPrettyRow a#pvPretty{color:#cfc4ff;text-decoration-color:#9ccfff}body.pvPretty #pvPanel,body.pvPretty #pvMotionBody{background:#191621;box-shadow:0 0 0 1px rgba(140,200,255,.45),0 0 18px rgba(170,150,255,.10)}' +
     'body.pvPretty .pvEdit input[type=range]{background:linear-gradient(to right,#c3b4ff var(--p,0%),rgba(190,175,255,.2) var(--p,0%)) center/100% 2px no-repeat}body.pvPretty .pvV,body.pvPretty .pvChip,body.pvPretty .pvSym,body.pvPretty .pvFoot a{color:#ddd4ff!important}' +
     'body.pvPretty #pvStrip{display:none}body.pvPretty .pvStage{box-shadow:0 0 0 1px rgba(140,200,255,.35)}body.pvPretty .pvStage canvas,body.pvPretty .pvStage img,body.pvPretty .pvLiveCv,body.pvPretty .pvStage video{image-rendering:pixelated!important}body.pvPretty #pvStrip canvas.on{outline-color:rgba(156,207,255,.45)}' +
     '.pvStage .pvPrettyVid{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;background:#000;image-rendering:pixelated;pointer-events:none}.pvStage.pvHeld .pvPrettyVid{display:none}' +
-    '#pvPrettyBanner{width:100%;max-width:420px;margin:0 0 12px;text-align:left}#pvPrettyBanner .pbOff{background:none;border:0;color:#cfc4ff;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.08em;padding:4px 0;border-bottom:1px solid rgba(156,207,255,.45);cursor:pointer}#pvPrettyBanner .pbInfo{background:none;border:1px solid rgba(240,230,210,.3);color:rgba(240,230,210,.45);font:300 9px "SF Mono",Menlo,monospace;width:15px;height:15px;border-radius:50%;padding:0;margin-left:6px;vertical-align:middle;line-height:13px;cursor:pointer}#pvPrettyBanner p{margin:8px 0 0!important;max-width:360px;text-align:left!important;font-size:10px;line-height:1.55;color:rgba(214,206,255,.75)}' +
+    '#pvPrettyBanner{width:100%;max-width:420px;margin:0 0 12px;text-align:center}#pvPrettyBanner .pbOff{background:none;border:0;color:#cfc4ff;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.08em;padding:4px 0;border-bottom:1px solid rgba(156,207,255,.45);cursor:pointer}#pvPrettyBanner .pbInfo{background:none;border:1px solid rgba(240,230,210,.3);color:rgba(240,230,210,.45);font:300 9px "SF Mono",Menlo,monospace;width:15px;height:15px;border-radius:50%;padding:0;margin-left:6px;vertical-align:middle;line-height:13px;cursor:pointer}#pvPrettyBanner p{margin:8px auto 0!important;max-width:360px;text-align:left!important;font-size:10px;line-height:1.55;color:rgba(214,206,255,.75)}' +
     '.pvLineage{margin-top:-4px!important;font-size:11px;color:rgba(240,230,210,.5)}.pvLineage a{color:inherit;text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}' +
-    '.pvVerdictRow{margin-top:10px!important;display:flex;gap:16px;justify-content:center;align-items:baseline}.pvVerdictRow a{color:rgba(240,230,210,.5);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.25);font-size:11px}.pvVerdictRow a.on{color:#f0e6d2}.pvVerdictRow.sent a:not(.on){opacity:.3}#pvVerdictNote,.pvBucketNote{font-size:10px;color:rgba(240,230,210,.5)}.pvBucketRow{margin-top:4px!important}.pvBucketNote a{font-size:10px!important}' +
+    '.pvVerdictRow{margin-top:10px!important;display:flex;gap:16px;justify-content:center;align-items:baseline}.pvVerdictRow a{color:rgba(240,230,210,.5);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.25);font-size:11px}.pvVerdictRow a.on{color:#f0e6d2}.pvVerdictRow.sent a:not(.on){opacity:.3}.pvVerdictRow.sent #pvVerdictNote a{opacity:1;color:rgba(240,230,210,.8)}#pvVerdictNote,.pvBucketNote{font-size:10px;color:rgba(240,230,210,.5)}.pvBucketRow{margin-top:4px!important}.pvBucketNote a{font-size:10px!important}' +
     '.pvFoot2{margin-top:6px}#pvSend{-webkit-touch-callout:default}.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
   const blackBar = () => { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#000000')); }; // the address bar: black here, not the gallery's beige
   blackBar();
@@ -800,13 +800,14 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           // (no 10-frame limit here: the whole GIF, every frame — unless the motion dials were moved since pretty went on, then that part)
           if (window.__pvDialsInPretty && gs) { from = gs.from; to = gs.to; }
           let idx = []; for (let i = from; i <= to; i++) idx.push(i);
-          const stride = Math.ceil(idx.length / 240); if (stride > 1) idx = idx.filter((_, i) => i % stride === 0);
+          const stride = Math.ceil(idx.length / 150); if (stride > 1) idx = idx.filter((_, i) => i % stride === 0);
           const avg = idx.reduce((s, i) => s + (g0.frames[i].delay || 100), 0) / idx.length * stride;
           fps = Math.max(4, Math.min(30, Math.round(1000 / Math.max(20, avg))));
           const g = gifDecode(buf, { keep: new Set(idx) }), blobs = await pvGifFrames(g, idx); if (!live()) return;
           count = blobs.length; keyPos = (k) => count > 1 ? k / (count - 1) * (n - 1) : 0;
           drawFrame = async (k) => { const bm = await createImageBitmap(blobs[k]); const u = keyPos(k), k0 = Math.min(n - 1, Math.floor(u)); const c = ed.curatorSetSource(bm, lerpSt(keys[k0], keys[Math.min(n - 1, k0 + 1)], u - k0)); return c; };
         } else { // a photo cycle: the one photo, gliding between the frames' settings
+          fps = 20; // (a glide between settings: 20 a second is smooth, and half the work of 30 — each frame is a full render)
           const per = Math.max(1, Math.round(PV_PRETTY_KEY_SEC * fps));
           count = P.boom ? (n - 1) * per + 1 : n * per;
           drawFrame = async (k) => { const u = k / per, k0 = Math.floor(u) % n, k1 = P.boom ? Math.min(n - 1, k0 + 1) : (k0 + 1) % n; return ed.curatorSet(lerpSt(keys[k0], keys[k1], u - Math.floor(u))); };
@@ -826,7 +827,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           for (let i = 0, j = 0; i < f.length; i++, j += 4) f[i] = d[j];
           frames.push(f);
           if (k % 4 === 3) say('making the smooth cycle… ' + Math.round((k + 1) / count * 100) + '%');
-          await new Promise(r => setTimeout(r, 0)); // (the cycle underneath keeps playing meanwhile)
+          await new Promise(r => setTimeout(r, 12)); // (room between frames: the cycle underneath keeps playing and taps get through)
         }
         if (!live()) return;
         dropVid();

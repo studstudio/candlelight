@@ -1754,9 +1754,9 @@ if (!window.__PHOTO_VIEW) {
 }
 // the CONSOLE (eruda): no floating gear on the map — it opens from "console ▸" among the hideable toggles
 if (!window.__PHOTO_VIEW && window.eruda) {
-  eruda.init({ useShadowDom: false }); // (no shadow DOM, so the page's own CSS can hide its floating gear)
+  eruda.init(); // (its floating gear is moved off screen and hidden below)
   const st = document.createElement('style'); st.textContent = '.eruda-entry-btn{display:none!important}'; document.head.appendChild(st);
-  const hideGear = () => { try { if (eruda._entryBtn && eruda._entryBtn.hide) eruda._entryBtn.hide(); if (eruda.position) eruda.position({ x: -300, y: -300 }); document.querySelectorAll('.eruda-entry-btn').forEach(eb => { eb.style.display = 'none'; }); } catch (e) {} };
+  const hideGear = () => { try { if (eruda._entryBtn && eruda._entryBtn.hide) eruda._entryBtn.hide(); if (eruda.position) eruda.position({ x: -300, y: -300 }); document.querySelectorAll('.eruda-entry-btn').forEach(eb => { eb.style.display = 'none'; }); const r = document.getElementById('eruda'), sr = r && r.shadowRoot; if (sr) sr.querySelectorAll('.eruda-entry-btn').forEach(eb => { eb.style.display = 'none'; }); } catch (e) {} };
   hideGear(); setTimeout(hideGear, 500); setTimeout(hideGear, 2000);
   window.addEventListener('DOMContentLoaded', () => {
     const b = document.createElement('button'); b.id = 'consoleBtn'; b.type = 'button'; b.textContent = 'console ▸';

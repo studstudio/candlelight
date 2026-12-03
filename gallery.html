@@ -825,8 +825,10 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         if (isVid) {
           const clip = await (await fetch(P.clip)).blob(); if (!live()) return;
           const info = await ed.curatorClipInfo(clip); if (!live()) return;
-          const sp = window.__pvSpan || { a: +P.video.start || 0, b: (+P.video.start || 0) + Math.max(0.2, +P.video.seconds || 1) };
-          fps = Math.max(12, Math.min(30, Math.round(info.fps || 30)));
+          // (as the motion box says in pretty: by default the whole clip, every frame — from its start, on to the end)
+          const ps = window.__pvPrettySpan ? window.__pvPrettySpan() : null;
+          const sp = ps && ps.fps ? { a: ps.start / ps.fps, b: info.dur || (ps.total / ps.fps) } : window.__pvSpan || { a: +P.video.start || 0, b: (+P.video.start || 0) + Math.max(0.2, +P.video.seconds || 1) };
+          fps = Math.max(4, Math.min(30, Math.round((info.fps || 30) / (ps ? ps.step : 1))));
           count = Math.floor((sp.b - sp.a) * fps) + 1; if (count > 120) { fps = Math.max(8, Math.floor(119 / (sp.b - sp.a))); count = Math.floor((sp.b - sp.a) * fps) + 1; }
           keyPos = (k) => count > 1 ? k / (count - 1) * (n - 1) : 0;
           drawFrame = async (k) => { const src = await ed.curatorClipCanvas(clip, sp.a + k / fps); const u = keyPos(k), k0 = Math.min(n - 1, Math.floor(u)); return ed.curatorSetSource(src, lerpSt(keys[k0], keys[Math.min(n - 1, k0 + 1)], u - k0)); };
@@ -835,11 +837,12 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           const g0 = gifDecode(buf, { keep: new Set() }); if (!g0) throw new Error('GIF unreadable');
           const total = g0.frames.length, V = P.video, gs = window.__pvGifSpan;
           let from = 0, to = total - 1;
-          // (no 10-frame limit here: the whole GIF, every frame — unless the motion dials were moved since pretty went on, then that part)
-          if (window.__pvDialsInPretty && gs) { from = gs.from; to = gs.to; }
-          let idx = []; for (let i = from; i <= to; i++) idx.push(i);
+          // (no 10-frame limit here: as the motion box says in pretty — by default the whole GIF, every frame)
+          const ps = window.__pvPrettySpan ? window.__pvPrettySpan() : null; let stepP = 1;
+          if (ps) { from = ps.start; to = total - 1; stepP = ps.step; }
+          let idx = []; for (let i = from; i <= to; i += stepP) idx.push(i);
           const stride = Math.ceil(idx.length / 150); if (stride > 1) idx = idx.filter((_, i) => i % stride === 0);
-          const avg = idx.reduce((s, i) => s + (g0.frames[i].delay || 100), 0) / idx.length * stride;
+          const avg = idx.reduce((s, i) => s + (g0.frames[i].delay || 100), 0) / idx.length * stride * stepP;
           fps = Math.max(4, Math.min(30, Math.round(1000 / Math.max(20, avg))));
           const g = gifDecode(buf, { keep: new Set(idx) }), blobs = await pvGifFrames(g, idx); if (!live()) return;
           count = blobs.length; keyPos = (k) => count > 1 ? k / (count - 1) * (n - 1) : 0;
@@ -942,7 +945,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       window.__pvPrettyToggle = () => {
         prettyOn = !prettyOn;
         document.body.classList.toggle('pvPretty', prettyOn);
-        window.__pvDialsInPretty = false; if (window.__pvMotionShow) window.__pvMotionShow(); // (each switch to pretty starts from the whole GIF)
+        if (window.__pvMotionPretty) window.__pvMotionPretty(prettyOn); // (the motion box switches to pretty's own setting: the whole thing, every frame — and back)
         // "pretty mode engaged" across the very top of the page; a tap shows / hides what it means
         let ban = document.getElementById('pvPrettyBanner');
         if (prettyOn && !ban) {
@@ -1004,13 +1007,35 @@ function pvMotionDials(P, ed) {
       '<div class="pvNote" id="pvMotionNote"></div>';
     if (window.__pvFitPanel) setTimeout(window.__pvFitPanel, 50); // (the settings box makes room for this one)
     const ev = body.querySelector('#pvEvery'), sv = body.querySelector('#pvStart'), evV = body.querySelector('#pvEveryV'), svV = body.querySelector('#pvStartV'), note = body.querySelector('#pvMotionNote');
+    // PRETTY MODE has no 10-frame limit, so the dials mean something else there: "every" is the step between frames
+    // (1 = every frame) and "start" is where it begins — it runs on to the end of the GIF / clip. Switching pretty on
+    // resets them to every frame from the very start (the whole thing); the regular cycle's setting is kept for after.
+    const prettyNow = () => document.body.classList.contains('pvPretty');
+    const PRETTY_MAX = 150, pSteps = Array.from({ length: Math.max(1, Math.min(60, Math.floor((total - 1) / 2) || 1)) }, (_, i) => i + 1);
+    let curP = { step: 1, start: 0 };
+    const pCount = () => Math.floor((total - 1 - curP.start) / curP.step) + 1;
+    window.__pvPrettySpan = () => ({ start: curP.start, step: curP.step, end: total - 1, total, fps: isGif ? null : fps });
     const fillR = (el) => el.style.setProperty('--p', ((el.value - el.min) / Math.max(1, el.max - el.min) * 100) + '%');
+    const showPretty = () => {
+      ev.max = pSteps.length - 1; ev.value = pSteps.indexOf(curP.step); sv.max = Math.max(0, total - 2); sv.value = curP.start; sv.disabled = false; sv.closest('.pvDial').classList.remove('dis');
+      evV.textContent = curP.step === 1 ? 'every frame' : curP.step + ' frames · ' + fmtS(secOf(curP.step) - secOf(0));
+      svV.textContent = fmtS(secOf(curP.start));
+      const n = pCount(), shown = Math.min(n, PRETTY_MAX);
+      if (window.__pvSetCovers) window.__pvSetCovers(dur - secOf(curP.start), secOf(curP.start)); // (the line under the picture says the same)
+      if (isGif && window.__pvGifRange) { if (curP.start === 0) window.__pvGifRange(null); else if (total - curP.start <= 150) { const keep = new Set(); for (let i = curP.start; i < total; i++) keep.add(i); window.__pvGifRange(gifDecode(gif.buf, { keep }), curP.start, total - 1); } } // (and the original below plays that stretch)
+      else if (!isGif && window.__pvClipWindow) window.__pvClipWindow(secOf(curP.start), dur);
+      note.textContent = (curP.start === 0 && curP.step === 1 ? 'pretty: the whole ' + (isGif ? 'GIF' : 'clip') + ', every frame — ' : 'pretty: ') + n + ' frames cover ' + fmtS(dur - secOf(curP.start)) + ' of ' + fmtS(dur) + (shown < n ? ' (shown as ' + shown + ')' : '');
+      fillR(ev); fillR(sv);
+    };
+    window.__pvMotionPretty = (on) => { if (on) curP = { step: 1, start: 0 }; ev.max = (on ? pSteps : steps).length - 1; if (on) showPretty(); else { show(); showOriginalRange(); } };
     const show = () => {
+      if (prettyNow()) return showPretty();
+      ev.max = steps.length - 1;
       ev.value = steps.indexOf(cur.step); sv.max = maxStart(); cur.start = Math.min(cur.start, maxStart()); sv.value = cur.start; sv.disabled = cur.step === 'loop'; sv.closest('.pvDial').classList.toggle('dis', sv.disabled); // (start can't move on the whole loop: its words grey out too)
       evV.textContent = cur.step === 'loop' ? 'whole loop' : cur.step + (cur.step === 1 ? ' frame' : ' frames') + ' · ' + fmtS(secOf(cur.step) - secOf(0));
       svV.textContent = cur.step === 'loop' ? '—' : fmtS(secOf(cur.start));
       const spanS = cur.step === 'loop' ? dur : secOf(cur.start + (P.n - 1) * cur.step) - secOf(cur.start);
-      note.textContent = 'the 10 frames cover ' + fmtS(spanS) + ' of ' + fmtS(dur) + (isGif && document.body.classList.contains('pvPretty') && !window.__pvDialsInPretty ? ' · pretty: the whole GIF, every frame (move a dial to pick a part)' : '');
+      note.textContent = 'the 10 frames cover ' + fmtS(spanS) + ' of ' + fmtS(dur);
       if (window.__pvSetCovers) window.__pvSetCovers(spanS, cur.step === 'loop' ? 0 : secOf(cur.start));
       fillR(ev); fillR(sv);
     };
@@ -1039,7 +1064,9 @@ function pvMotionDials(P, ed) {
       const keep = new Set(); for (let i = from; i <= to; i++) keep.add(i);
       window.__pvGifRange(gifDecode(gif.buf, { keep }), from, to);
     };
-    const onInput = () => { cur.step = steps[+ev.value]; cur.start = +sv.value; if (document.body.classList.contains('pvPretty')) window.__pvDialsInPretty = true; show(); clearTimeout(timer); timer = setTimeout(repick, 350); };
+    const onInput = () => {
+      if (prettyNow()) { curP.step = pSteps[+ev.value] || 1; curP.start = Math.min(+sv.value, total - 2); showPretty(); clearTimeout(timer); timer = setTimeout(() => { if (P.onEdit) P.onEdit(); }, 350); return; } // (pretty: the smooth cycle is re-made from these)
+      cur.step = steps[+ev.value]; cur.start = +sv.value; show(); clearTimeout(timer); timer = setTimeout(repick, 350); };
     ev.addEventListener('input', onInput); sv.addEventListener('input', onInput);
     window.__pvMotionShow = show;
     // GENEROUS TARGETS (as in the settings above): a sideways drag anywhere in the box — the gaps included — grabs the

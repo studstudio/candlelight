@@ -1028,7 +1028,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #legend .row { display: flex; align-items: center; gap: 7px; }
   /* NEARBY TICKER (from the key): a little rounded drop-down, top left — sage-olive with lime text, closest lights first */
   #keyTicker { position: fixed; left: 6px; top: calc(env(safe-area-inset-top, 0px) + 52px); z-index: 40; width: 230px; max-width: calc(100vw - 12px);
-               background: #6c7a4a; color: var(--lightgreen); border-radius: 11px; padding: 4px 0 0; overflow: hidden; box-shadow: 0 6px 18px rgba(30, 24, 10, 0.28);
+               background: #6c7a4a; color: var(--lightgreen); border-radius: 11px; padding: 0 0 4px; overflow: hidden; box-shadow: 0 6px 18px rgba(30, 24, 10, 0.28);
                font: 10.5px 'SF Mono', Menlo, monospace; letter-spacing: 0.03em; transform-origin: top left; transform: translateY(-6px) scaleY(0.7);
                opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.22s ease; }
   #keyTicker.open { opacity: 1; transform: none; pointer-events: auto; }
@@ -1040,7 +1040,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktEmpty { padding: 6px 11px; opacity: 0.7; }
   #keyTicker .ktList { max-height: 178px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   /* the arrow: folds the list up into a small tab (the arrow alone); tap the tab to open it again. The key closes it completely */
-  #keyTicker .ktFold { display: block; width: 100%; height: 18px; padding: 0; border: 0; background: none; color: var(--lightgreen); cursor: pointer; -webkit-tap-highlight-color: transparent; opacity: 0.8; }
+  #keyTicker .ktFold { display: block; width: 100%; height: 20px; padding: 0; border: 0; background: none; color: var(--lightgreen); cursor: pointer; -webkit-tap-highlight-color: transparent; opacity: 0.8; }
   #keyTicker .ktFold svg { display: block; margin: 0 auto; transition: transform 0.22s ease; }
   #keyTicker.folded { width: 34px; padding: 0; border-radius: 9px; }
   #keyTicker.folded .ktList { display: none; }
@@ -6733,7 +6733,7 @@ document.getElementById('tickerList').addEventListener('click', (e) => {
 // it re-sorts itself as the map moves. Tap one to go there (its nearer end: where it was sent, or where it landed),
 // with its card. Tap the key again to fold it away.
 const keyTickerEl = document.createElement('div'); keyTickerEl.id = 'keyTicker';
-keyTickerEl.innerHTML = '<div class="ktList"></div><button type="button" class="ktFold" aria-label="fold the list"><svg width="12" height="8" viewBox="0 0 12 8"><path d="M1.5 6.5 6 2l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+keyTickerEl.innerHTML = '<button type="button" class="ktFold" aria-label="fold the list"><svg width="12" height="8" viewBox="0 0 12 8"><path d="M1.5 6.5 6 2l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="ktList"></div>'; // (the arrow on top)
 document.body.appendChild(keyTickerEl);
 const keyTickerList = keyTickerEl.querySelector('.ktList');
 let keyTickerTimer = null;

@@ -1008,13 +1008,12 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #legend { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #4a3a22; text-decoration: none; cursor: pointer; touch-action: manipulation; }
   #legend .row { display: flex; align-items: center; gap: 7px; }
   /* NEARBY TICKER (from the key): a little rounded drop-down, top left — sage-olive with lime text, closest lights first */
-  #keyTicker { position: fixed; left: 14px; top: calc(env(safe-area-inset-top, 0px) + 58px); z-index: 40; width: 230px; max-width: calc(100vw - 28px);
+  #keyTicker { position: fixed; left: 6px; top: calc(env(safe-area-inset-top, 0px) + 52px); z-index: 40; width: 230px; max-width: calc(100vw - 12px);
                max-height: 196px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
                background: #6c7a4a; color: var(--lightgreen); border-radius: 11px; padding: 4px 0; box-shadow: 0 6px 18px rgba(30, 24, 10, 0.28);
                font: 10.5px 'SF Mono', Menlo, monospace; letter-spacing: 0.03em; transform-origin: top left; transform: translateY(-6px) scaleY(0.7);
                opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.22s ease; }
   #keyTicker.open { opacity: 1; transform: none; pointer-events: auto; }
-  #keyTicker.docked { top: calc(env(safe-area-inset-top, 0px) + 14px); }
   #keyTicker .ktRow { display: flex; align-items: center; gap: 7px; padding: 5px 11px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background 0.15s; }
   #keyTicker .ktRow:active { background: rgba(181, 251, 0, 0.12); }
   #keyTicker .ktRow .tmark { border-color: var(--lightgreen); }
@@ -6729,7 +6728,7 @@ function keyTickerRows() {
 }
 function keyTickerRefresh() {
   if (!keyTickerEl.classList.contains('open')) return;
-  keyTickerEl.classList.toggle('docked', docked);
+  if (docked) { toggleKeyTicker(false); return; } // (only on the open map — 2D or 3D; docking folds it away)
   const rows = keyTickerRows();
   if (!rows.length) { keyTickerEl.innerHTML = '<div class="ktEmpty">no lights yet</div>'; return; }
   keyTickerEl.querySelector('.ktEmpty')?.remove();
@@ -6748,7 +6747,7 @@ function keyTickerRefresh() {
   for (const r of have.values()) r.remove();
 }
 function toggleKeyTicker(force) {
-  const open = force ?? !keyTickerEl.classList.contains('open');
+  const open = (force ?? !keyTickerEl.classList.contains('open')) && !docked; // (not on the docked globe)
   keyTickerEl.classList.toggle('open', open);
   clearInterval(keyTickerTimer); keyTickerTimer = null;
   if (open) { keyTickerEl.scrollTop = 0; keyTickerRefresh(); keyTickerTimer = setInterval(() => { if (!document.hidden) keyTickerRefresh(); }, 600); }

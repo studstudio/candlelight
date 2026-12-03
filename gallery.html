@@ -223,7 +223,7 @@ async function makeCycleGif(sources, opts) {
     'body.pvPretty .pvEdit input[type=range]{background:linear-gradient(to right,#c3b4ff var(--p,0%),rgba(190,175,255,.2) var(--p,0%)) center/100% 2px no-repeat}body.pvPretty .pvV,body.pvPretty .pvChip,body.pvPretty .pvSym,body.pvPretty .pvFoot a{color:#ddd4ff!important}body.pvPretty .pvBoom:not(.on){color:rgba(221,212,255,.3)!important}' +
     'body.pvPretty #pvStrip{display:none}body.pvPretty .pvStage canvas,body.pvPretty .pvStage img,body.pvPretty .pvLiveCv,body.pvPretty .pvStage video{image-rendering:pixelated!important}body.pvPretty #pvStrip canvas.on{outline-color:rgba(156,207,255,.45)}' +
     '.pvStage .pvPrettyVid{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;background:#000;image-rendering:pixelated;pointer-events:none}.pvStage.pvHeld .pvPrettyVid{display:none}' +
-    '#pvPrettyBanner{width:100%;max-width:420px;margin:0 0 12px;text-align:center}#pvPrettyBanner .pbOff{background:none;border:0;color:#cfc4ff;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.08em;padding:4px 0;border-bottom:1px solid rgba(156,207,255,.45);cursor:pointer}#pvPrettyBanner .pbInfo{background:none;border:1px solid rgba(240,230,210,.3);color:rgba(240,230,210,.45);font:300 9px "SF Mono",Menlo,monospace;width:15px;height:15px;border-radius:50%;padding:0;margin-left:6px;vertical-align:middle;line-height:13px;cursor:pointer}#pvPrettyBanner .pbVs{display:block;margin-top:6px;opacity:.6}#pvPrettyBanner .pbVs s{text-decoration-thickness:1px;opacity:.8}#pvPrettyBanner .pbFaint{opacity:.45}#pvPrettyBanner p{margin:8px auto 0!important;max-width:360px;text-align:left!important;font-size:10px;line-height:1.55;color:rgba(214,206,255,.75)}' +
+    '#pvPrettyBanner{width:100%;max-width:420px;margin:0 0 12px;text-align:center}#pvPrettyBanner .pbOff{background:none;border:0;color:#cfc4ff;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.08em;padding:4px 0;border-bottom:1px solid rgba(156,207,255,.45);cursor:pointer}#pvPrettyBanner .pbInfo{background:none;border:1px solid rgba(240,230,210,.3);color:rgba(240,230,210,.45);font:300 9px "SF Mono",Menlo,monospace;width:15px;height:15px;border-radius:50%;padding:0;margin-left:6px;vertical-align:middle;line-height:13px;cursor:pointer;position:relative}#pvPrettyBanner .pbInfo.busy::before{content:"";position:absolute;inset:-1px;border-radius:50%;background:conic-gradient(rgba(240,230,210,.95) calc(var(--p,0)*360deg),transparent 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 1px),#000 calc(100% - 1px));mask:radial-gradient(farthest-side,transparent calc(100% - 1px),#000 calc(100% - 1px));transition:opacity .3s;pointer-events:none}#pvPrettyBanner .pbVs{display:block;margin-top:6px;opacity:.6}#pvPrettyBanner .pbVs s{text-decoration-thickness:1px;opacity:.8}#pvPrettyBanner .pbFaint{opacity:.45}#pvPrettyBanner p{margin:8px auto 0!important;max-width:360px;text-align:left!important;font-size:10px;line-height:1.55;color:rgba(214,206,255,.75)}' +
     '.pvLineage{margin-top:-4px!important;font-size:11px;color:rgba(240,230,210,.8)}.pvLineage .brLabel{color:rgba(240,230,210,.5);white-space:nowrap}.pvLineage .brIcon{width:1.05em;height:1.05em;vertical-align:-.18em;margin-right:.15em;color:#b5fb00}.pvLineage a{color:#b5fb00;text-decoration:none;padding:8px 2px;margin:-8px -2px}.pvLineage a:active,.pvLineage a.tapped{text-decoration:underline;text-underline-offset:3px}' +
     '.pvVerdictRow{margin-top:10px!important;display:flex;gap:16px;justify-content:center;align-items:baseline}.pvVerdictRow a{color:rgba(240,230,210,.5);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.25);font-size:11px}.pvVerdictRow a.on{color:#f0e6d2}.pvVerdictRow.sent a:not(.on){opacity:.3}.pvVerdictRow.sent #pvVerdictNote a{opacity:1;color:rgba(240,230,210,.8)}#pvVerdictNote,.pvBucketNote{font-size:10px;color:rgba(240,230,210,.5)}.pvBucketRow{margin-top:4px!important}.pvBucketNote a{font-size:10px!important}' +
     '.pvFoot2{margin-top:6px}#pvSend{-webkit-touch-callout:default}.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
@@ -826,8 +826,11 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       window.__pvPrettyBoom = (boom) => { if (!prettyOn || !player || !player.reorder) return false; player.reorder(boom); return true; };
       const dropVid = () => { const had = !!player; if (player) { clearTimeout(player.raf); player = null; } if (P) { P.prettyHold = false; if (had) P.draw(P.cur); } if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; } vidBlob = null; };
       const lerpSt = (a, b, f) => { const o = JSON.parse(JSON.stringify(a)); for (const id of new Set([...Object.keys(a.sliders || {}), ...Object.keys(b.sliders || {})])) { const v = (+(a.sliders[id] || 0)) + ((+(b.sliders[id] || 0)) - (+(a.sliders[id] || 0))) * f; if (v > 0.05) o.sliders[id] = Math.round(v * 10) / 10; else delete o.sliders[id]; } return o; };
+      // the "i" circle at the top doubles as the smooth cycle's progress: its ring fills brighter as the new frames are made
+      // (only touched every few frames — no extra work to track it)
+      const ring = (f) => { const b = document.querySelector('#pvPrettyBanner .pbInfo'); if (!b) return; if (f == null) { b.classList.remove('busy'); return; } b.classList.add('busy'); b.style.setProperty('--p', Math.max(0.02, Math.min(1, f)).toFixed(3)); };
       const build = async () => {
-        const my = ++gen, live = () => my === gen && prettyOn;
+        const my = ++gen, live = () => my === gen && prettyOn; ring(0);
         const n = P.n, keys = Array.from({ length: n }, (_, i) => P.frameSt(i));
         const isGif = P.video && /^gif/.test(P.video.span || ''), isVid = P.video && P.clip && !isGif;
         let fps = 30, count, drawFrame, keyPos; // keyPos(k): where distinct picture k sits among the keyframes (0..n-1)
@@ -879,10 +882,11 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           const d = src.getContext('2d').getImageData(0, 0, W, H).data, f = new Uint8Array(W * H);
           for (let i = 0, j = 0; i < f.length; i++, j += 4) f[i] = d[j];
           frames.push(f);
-          if (k % 4 === 3) say('making the smooth cycle… ' + Math.round((k + 1) / count * 100) + '%');
+          if (k % 4 === 3) { say('making the smooth cycle… ' + Math.round((k + 1) / count * 100) + '%'); ring((k + 1) / count); }
           await new Promise(r => setTimeout(r, 12)); // (room between frames: the cycle underneath keeps playing and taps get through)
         }
         if (!live()) return;
+        ring(null);
         // (a check while pretty mode is being sorted out on the iPhone: how many of the frames actually differ)
         const sig = (f) => { let h = 0; for (let i = 0; i < f.length; i += 997) h = (h * 31 + f[i]) | 0; return h; };
         const distinct = new Set(frames.map(sig)).size;
@@ -949,10 +953,10 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       };
       const schedule = () => {
         if (!prettyOn || !P) return;
-        gen++; say('…'); // (the smooth cycle there now keeps playing until the new one is ready — no dropping back to the 10-frame one)
+        gen++; say('…'); ring(0); // (the smooth cycle there now keeps playing until the new one is ready — no dropping back to the 10-frame one)
         clearTimeout(timer);
         // (starts once the cycle's own frames have caught up with the edit — the two sharing the editor at once made both stall)
-        const go = () => { if (P.editHold) { timer = setTimeout(go, 250); return; } build().catch(e => { console.warn('pretty cycle', e); say('couldn’t make the smooth cycle — ' + pvEsc(e.message || e)); }); };
+        const go = () => { if (P.editHold) { timer = setTimeout(go, 250); return; } build().catch(e => { ring(null); console.warn('pretty cycle', e); say('couldn’t make the smooth cycle — ' + pvEsc(e.message || e)); }); };
         timer = setTimeout(go, 700);
       };
       if (P) P.onEdit = () => { if (prettyOn) schedule(); };

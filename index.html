@@ -7838,9 +7838,14 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     fileInput.dispatchEvent(new Event('change', { bubbles: true }));
     const t0 = performance.now();
     const ready = () => { const L = currentStack()[0]; return hasPhoto && L && L.img && L.img !== prevImg && L.img.naturalWidth && L.box && L.box !== prevBox && liveCanvas._grayCache; };
+    // (waits count only time the page is actually running: a phone pauses the page while it's in the background or
+    // locked, and coming back used to blow straight through the limit; one more try at handing the photo over halfway)
+    let waited = 0, last = performance.now(), retried = false;
     while (!ready()) {
-      if (performance.now() - t0 > 15000) throw new Error('the editor never took the photo');
       await new Promise(r => setTimeout(r, 30));
+      const now = performance.now(); waited += Math.min(now - last, 250); last = now;
+      if (!retried && waited > 7000) { retried = true; liveCanvas._grayCache = null; fileInput.files = dt.files; fileInput.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (waited > 20000) { const L = currentStack()[0]; throw new Error('the editor never took the photo (' + (!L || !L.img || L.img === prevImg ? 'picture never arrived' : !L.img.naturalWidth ? 'picture never decoded' : !L.box || L.box === prevBox ? 'crop never set' : 'never drawn') + ')'); }
     }
     // …and then until the crop holds still (the page can still be settling — the crop area opening, the page
     // growing — and a late re-fit would leave the first frame on a different crop from the rest)

@@ -7011,7 +7011,7 @@ let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v
   btn.id = 'mockKindBtn';
   // (testing) in video mode, if videos keep failing the reason shows on the button (they fall back to photo cycles)
   // (a tally: videos made / videos that failed, and the last failure's reason — one bad clip among good ones is normal)
-  const label = () => { btn.textContent = 'samples: ' + MOCK_KIND_NAMES[mockKind][1] + (mockKind === 'collection' && bucketTrouble ? ' — ' + bucketTrouble : '') + (mockKind === 'lamp1' && lamp1Trouble ? ' — ' + lamp1Trouble : '') + (mockMotion() && (videoOk || videoBad) ? ' — ' + videoOk + ' ok · ' + videoBad + ' failed' + (videoTrouble ? ' (last: ' + videoTrouble.slice(0, 40) + ')' : '') : '') + (qualitySkips ? ' · ' + qualitySkips + ' dull skipped' : '') + ' ▸'; };
+  const label = () => { btn.textContent = 'samples: ' + MOCK_KIND_NAMES[mockKind][1] + (mockKind === 'collection' && bucketTrouble ? ' — ' + bucketTrouble : '') + (mockKind === 'lamp1' && lamp1Trouble ? ' — ' + lamp1Trouble : '') + (mockMotion() && (videoOk || videoBad) ? ' — ' + videoOk + ' ok · ' + videoBad + ' failed' + (videoTrouble ? ' (last: ' + videoTrouble.slice(0, 80) + ')' : '') : '') + (qualitySkips ? ' · ' + qualitySkips + ' dull skipped' : '') + ' ▸'; };
   window.__mockKindLabel = label;
   btn.addEventListener('click', (e) => {
     e.stopPropagation();

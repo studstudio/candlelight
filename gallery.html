@@ -180,7 +180,7 @@ async function makeCycleGif(sources, opts) {
     'body.pvPretty .pvPrettyRow a#pvPretty{color:#cfc4ff;text-decoration-color:#9ccfff}body.pvPretty #pvPanel,body.pvPretty #pvMotionBody{background:#191621;box-shadow:0 0 0 1px rgba(140,200,255,.45),0 0 18px rgba(170,150,255,.10)}' +
     'body.pvPretty .pvEdit input[type=range]{background:linear-gradient(to right,#c3b4ff var(--p,0%),rgba(190,175,255,.2) var(--p,0%)) center/100% 2px no-repeat}body.pvPretty .pvV,body.pvPretty .pvChip,body.pvPretty .pvSym,body.pvPretty .pvFoot a{color:#ddd4ff!important}' +
     'body.pvPretty #pvStrip{display:none}body.pvPretty .pvStage{box-shadow:0 0 0 1px rgba(140,200,255,.35)}body.pvPretty .pvStage canvas,body.pvPretty .pvStage img,body.pvPretty .pvLiveCv,body.pvPretty .pvStage video{image-rendering:pixelated!important}body.pvPretty #pvStrip canvas.on{outline-color:rgba(156,207,255,.45)}' +
-    '.pvStage video.pvPrettyVid{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;background:#000}.pvStage.pvHeld video.pvPrettyVid{display:none}' +
+    '.pvStage .pvPrettyVid{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;background:#000;image-rendering:pixelated;pointer-events:none}.pvStage.pvHeld .pvPrettyVid{display:none}' +
     '#pvPrettyBanner{width:100%;max-width:420px;margin:0 0 12px;text-align:left}#pvPrettyBanner .pbOff{background:none;border:0;color:#cfc4ff;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.08em;padding:4px 0;border-bottom:1px solid rgba(156,207,255,.45);cursor:pointer}#pvPrettyBanner .pbInfo{background:none;border:1px solid rgba(240,230,210,.3);color:rgba(240,230,210,.45);font:300 9px "SF Mono",Menlo,monospace;width:15px;height:15px;border-radius:50%;padding:0;margin-left:6px;vertical-align:middle;line-height:13px;cursor:pointer}#pvPrettyBanner p{margin:8px 0 0!important;max-width:360px;text-align:left!important;font-size:10px;line-height:1.55;color:rgba(214,206,255,.75)}' +
     '.pvLineage{margin-top:-4px!important;font-size:11px;color:rgba(240,230,210,.5)}.pvLineage a{color:inherit;text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}' +
     '.pvVerdictRow{margin-top:10px!important;display:flex;gap:16px;justify-content:center;align-items:baseline}.pvVerdictRow a{color:rgba(240,230,210,.5);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.25);font-size:11px}.pvVerdictRow a.on{color:#f0e6d2}.pvVerdictRow.sent a:not(.on){opacity:.3}#pvVerdictNote,.pvBucketNote{font-size:10px;color:rgba(240,230,210,.5)}.pvBucketRow{margin-top:4px!important}.pvBucketNote a{font-size:10px!important}' +
@@ -733,10 +733,10 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
     const row = document.querySelector('.pvPrettyRow'), link = row && row.querySelector('#pvPretty'), note = row && row.querySelector('#pvPrettyNote');
     if (row && typeof ed.curatorPretty === 'function') {
       row.hidden = false;
-      let gen = 0, timer = 0, vid = null, vidUrl = null, vidBlob = null;
+      let gen = 0, timer = 0, vidUrl = null, vidBlob = null;
       const say = (html) => { note.innerHTML = html || ''; };
-      let vidWatch = 0;
-      const dropVid = () => { clearInterval(vidWatch); vidWatch = 0; if (vid) { vid.remove(); vid = null; } if (P) P.prettyHold = false; if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; } vidBlob = null; };
+      let player = null; // the smooth cycle on show: { cv, raf }
+      const dropVid = () => { if (player) { clearTimeout(player.raf); player.cv.remove(); player = null; } if (P) P.prettyHold = false; if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; } vidBlob = null; };
       const lerpSt = (a, b, f) => { const o = JSON.parse(JSON.stringify(a)); for (const id of new Set([...Object.keys(a.sliders || {}), ...Object.keys(b.sliders || {})])) { const v = (+(a.sliders[id] || 0)) + ((+(b.sliders[id] || 0)) - (+(a.sliders[id] || 0))) * f; if (v > 0.05) o.sliders[id] = Math.round(v * 10) / 10; else delete o.sliders[id]; } return o; };
       const build = async () => {
         const my = ++gen, live = () => my === gen && prettyOn;
@@ -772,38 +772,64 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         }
         const order = []; for (let k = 0; k < count; k++) order.push(k);
         if (P.boom) for (let k = count - 2; k >= 1; k--) order.push(k);
-        say('making the smooth version…');
-        const blob = await ed.curatorEncodeMp4(count, order, fps, drawFrame, (j, m) => { if (live()) say('making the smooth version… ' + Math.round(j / m * 100) + '%'); }, () => !live());
-        if (!blob || !live()) return;
-        dropVid(); vidBlob = blob; vidUrl = URL.createObjectURL(blob);
-        vid = document.createElement('video'); vid.className = 'pvPrettyVid'; vid.muted = true; vid.loop = true; vid.autoplay = true; vid.playsInline = true; vid.setAttribute('playsinline', ''); vid.setAttribute('muted', ''); // (iPhone autoplay wants the muted attribute itself) vid.src = vidUrl;
-        // the video only takes over once it's really PLAYING (an iPhone can refuse to autoplay — Low Power Mode does —
-        // and a stopped video over the cycle looked like the cycle stalling). Until then, and whenever it stops
-        // moving, it steps aside and the cycle plays underneath; it's still there to save either way.
-        vid.style.visibility = 'hidden'; P.stage.appendChild(vid);
-        const showVid = (on) => { if (!vid) return; vid.style.visibility = on ? '' : 'hidden'; P.prettyHold = on; };
-        vid.addEventListener('playing', () => showVid(true));
-        vid.play().catch(() => showVid(false));
-        let lastT = -1, still = 0;
-        clearInterval(vidWatch); vidWatch = setInterval(() => {
-          if (!vid || document.hidden) return;
-          if (vid.paused || vid.currentTime === lastT) { still++; if (still === 1) vid.play().catch(() => {}); if (still >= 2) showVid(false); }
-          else { still = 0; if (vid.style.visibility === 'hidden') showVid(true); }
-          lastT = vid.currentTime;
-        }, 800);
-        say('<a href="#" id="pvPrettySave">save video</a> · ' + (blob.size / 1048576).toFixed(1) + ' MB');
-        note.querySelector('#pvPrettySave').onclick = async (e) => {
-          e.preventDefault(); const file = new File([vidBlob], 'pretty-' + Date.now() + '.mp4', { type: 'video/mp4' });
-          try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
-          window.open(vidUrl, '_blank');
+        // THE SMOOTH CYCLE: every frame made in pretty (two grays at full definition) and kept small (one byte a pixel),
+        // then played straight onto a canvas over the cycle at the GIF's / clip's own pace — the same kind of cycle, just
+        // many more frames. A video file is only made if you ask to save it.
+        say('making the smooth cycle…');
+        const frames = []; let W = 0, H = 0;
+        for (let k = 0; k < count; k++) {
+          if (!live()) return;
+          const src = await drawFrame(k); if (!live()) return;
+          if (!W) { W = src.width; H = src.height; }
+          const d = src.getContext('2d').getImageData(0, 0, W, H).data, f = new Uint8Array(W * H);
+          for (let i = 0, j = 0; i < f.length; i++, j += 4) f[i] = d[j];
+          frames.push(f);
+          if (k % 4 === 3) say('making the smooth cycle… ' + Math.round((k + 1) / count * 100) + '%');
+          await new Promise(r => setTimeout(r, 0)); // (the cycle underneath keeps playing meanwhile)
+        }
+        if (!live()) return;
+        dropVid();
+        const cv = document.createElement('canvas'); cv.className = 'pvPrettyVid'; cv.width = W; cv.height = H;
+        const cx = cv.getContext('2d'), img = cx.createImageData(W, H), px = img.data;
+        P.stage.appendChild(cv);
+        let shown = -1, t0 = performance.now();
+        const paint = (k) => { const f = frames[k]; for (let i = 0, j = 0; i < f.length; i++, j += 4) { const v = f[i]; px[j] = v; px[j + 1] = v; px[j + 2] = v; px[j + 3] = 255; } cx.putImageData(img, 0, 0); };
+        // (timed by the clock, like the 10-frame cycle: a frame is never skipped ahead of or bunched up)
+        const loop = () => {
+          if (!player || player.cv !== cv) return;
+          const el = performance.now() - t0, j = Math.floor(el * fps / 1000);
+          if (order[j % order.length] !== shown) { shown = order[j % order.length]; paint(shown); }
+          player.raf = setTimeout(loop, Math.max(4, (j + 1) * 1000 / fps - el)); // (wakes right at the next frame)
         };
+        player = { cv, raf: 0 }; paint(order[0]); shown = order[0]; player.raf = setTimeout(loop, 1000 / fps);
+        P.prettyHold = true; // (the smooth cycle covers the 10-frame one now — no need to keep drawing under it)
+        const secs = order.length / fps;
+        say(count + ' frames · ' + fps + ' fps · <a href="#" id="pvPrettySave">save video</a>');
+        const onSave = async (e) => {
+          e.preventDefault(); if (!live()) return;
+          // made only now, from the frames already here
+          if (!vidBlob) {
+            say('making the video…');
+            const fc = document.createElement('canvas'); fc.width = W; fc.height = H; const fx = fc.getContext('2d'), fi = fx.createImageData(W, H), fp = fi.data;
+            const fromFrame = async (k) => { const f = frames[k]; for (let i = 0, j = 0; i < f.length; i++, j += 4) { const v = f[i]; fp[j] = v; fp[j + 1] = v; fp[j + 2] = v; fp[j + 3] = 255; } fx.putImageData(fi, 0, 0); return fc; };
+            try { vidBlob = await ed.curatorEncodeMp4(count, order, fps, fromFrame, (j, m) => { if (live()) say('making the video… ' + Math.round(j / m * 100) + '%'); }, () => !live()); }
+            catch (er) { say('couldn’t make the video — ' + pvEsc(er.message || er)); return; }
+            if (!vidBlob || !live()) return;
+            say(count + ' frames · ' + fps + ' fps · <a href="#" id="pvPrettySave">save video</a> · ' + (vidBlob.size / 1048576).toFixed(1) + ' MB');
+            note.querySelector('#pvPrettySave').onclick = onSave;
+          }
+          const file = new File([vidBlob], 'pretty-' + Date.now() + '.mp4', { type: 'video/mp4' });
+          try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
+          if (vidUrl) URL.revokeObjectURL(vidUrl); vidUrl = URL.createObjectURL(vidBlob); window.open(vidUrl, '_blank');
+        };
+        note.querySelector('#pvPrettySave').onclick = onSave;
       };
       const schedule = () => {
         if (!prettyOn || !P) return;
-        gen++; dropVid(); say('…'); // (the cycle keeps playing — its frames re-made in pretty — until the smooth video is ready)
+        gen++; dropVid(); say('…'); // (the cycle keeps playing — its frames re-made in pretty — until the smooth cycle is ready)
         clearTimeout(timer);
         // (starts once the cycle's own frames have caught up with the edit — the two sharing the editor at once made both stall)
-        const go = () => { if (P.editHold) { timer = setTimeout(go, 250); return; } build().catch(e => { console.warn('pretty video', e); say('couldn’t make the video — ' + pvEsc(e.message || e)); }); };
+        const go = () => { if (P.editHold) { timer = setTimeout(go, 250); return; } build().catch(e => { console.warn('pretty cycle', e); say('couldn’t make the smooth cycle — ' + pvEsc(e.message || e)); }); };
         timer = setTimeout(go, 700);
       };
       if (P) P.onEdit = () => { if (prettyOn) schedule(); };

@@ -1289,6 +1289,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktRow.sel .near { text-decoration-color: rgba(255, 255, 255, 0.5); }
   #keyTicker .ktSubRow { padding: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktSubRow:active { opacity: 1; }
+  #keyTicker .ktSubRow.flying { opacity: 0.7; }
   #keyTicker .ktRow .ktTxt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktEmpty { padding: 6px 11px; opacity: 0.7; }
   #keyTicker .ktList { max-height: 110px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; position: relative; }
@@ -7374,9 +7375,12 @@ function keyTickerRefresh() {
     const th = '<span class="ktFrom' + (near === 'from' ? ' near' : '') + '">' + pvEscHtml(ktCity(x.ev.sentGeo)) + '</span> → <span class="ktTo' + (near === 'to' ? ' near' : '') + '">' + (toEv && toEv.downloadGeo ? pvEscHtml(ktCity(toEv.downloadGeo)) : '…') + '</span>';
     if (tx.dataset.h !== th) { tx.dataset.h = th; tx.innerHTML = th; }
     let sub = row.querySelector('.ktSub');
-    if (dests.length > 1) {
+    // copies of the send still on their way get a sub row of their own once another copy has landed (until then the row itself reads "→ …")
+    const flying = [...x.evs].filter(e => !e.downloadedAt && !isSelfSend(e));
+    if (dests.length > 1 || ((dests.length || x.part === 'received') && flying.length)) {
       if (!sub) { sub = document.createElement('div'); sub.className = 'ktSub'; row.appendChild(sub); }
-      const html = dests.slice(1).map(e => '<div class="ktSubRow" data-key="' + evKey(e) + '">' + pvEscHtml(ktCity(e.downloadGeo)) + '</div>').join('');
+      const html = dests.slice(1).map(e => '<div class="ktSubRow" data-key="' + evKey(e) + '">' + pvEscHtml(ktCity(e.downloadGeo)) + '</div>').join('')
+        + (flying.length ? '<div class="ktSubRow flying" data-key="' + evKey(flying[0]) + '" data-part="sent">' + (flying.length > 1 ? flying.length + ' in flight…' : 'in flight…') + '</div>' : '');
       if (sub.dataset.h !== html) { sub.dataset.h = html; sub.innerHTML = html; }
       const to = tx.querySelector('.ktTo'); if (to) sub.style.paddingLeft = Math.max(0, to.getBoundingClientRect().left - row.getBoundingClientRect().left - (parseFloat(getComputedStyle(row).paddingLeft) || 0)) + 'px';
     } else if (sub) sub.remove();
@@ -7417,7 +7421,7 @@ keyTickerEl.addEventListener('click', (e) => {
   const row = e.target.closest('.ktRow'); if (!row) return;
   const subRow = e.target.closest('.ktSubRow'); // (one of a send's places: go to where it landed)
   const ev = events.find(x => evKey(x) === (subRow ? subRow.dataset.key : row.dataset.key)); if (!ev) return;
-  const part = subRow ? 'received' : row.dataset.part || 'sent', ll = lightLonLat(ev, part); if (!ll) return;
+  const part = subRow ? (subRow.dataset.part || 'received') : row.dataset.part || 'sent', ll = lightLonLat(ev, part); if (!ll) return;
   clearTickerSelection();
   if (docked) undockWithFade(ll[0], ll[1], () => { openCardFramedAt(ev, part); wake(); });
   else { openCardFramedAt(ev, part); wake(); }

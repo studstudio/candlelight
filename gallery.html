@@ -6352,9 +6352,12 @@ function photoTitle(ev) {
 let videoWhy = '', videoTrouble = '', videoOk = 0, videoBad = 0, qualitySkips = 0, tasteSkips = 0; // (testing) how videos are faring, shown on the samples button
 // four kinds of sample: STILL (one picture), DRIFT (a photo cycle — the sliders drift over one photo),
 // GIF (a GIF cycle — from Are.na GIFs) and VIDEO (a video cycle — cut from a video clip)
-const MOCK_KIND_NAMES = { still: ['still', 'still'], cycle: ['drift', 'drift (photo cycle)'], gif: ['gif', 'gif cycle'], video: ['video', 'video cycle'] }; // [short name, button label]
+const MOCK_KIND_NAMES = { still: ['still', 'still'], cycle: ['drift', 'drift (photo cycle)'], gif: ['gif', 'gif cycle'], video: ['video', 'video cycle'], all: ['all', 'all kinds'] }; // [short name, button label]
+// ALL: each new sample is one of the four, at random — still 20% · drift 25% · gif 35% · video 20%
+const MOCK_ALL_MIX = [['still', 0.2], ['cycle', 0.25], ['gif', 0.35], ['video', 0.2]];
+const mockAllPick = () => { let r = Math.random(); for (const [k, w] of MOCK_ALL_MIX) { if ((r -= w) < 0) return k; } return 'gif'; };
 const dullRejects = []; // (see DULL REJECTS)
-const mockMotion = () => mockKind === 'gif' || mockKind === 'video'; // made from a GIF or a clip
+const mockMotion = () => mockKind === 'gif' || mockKind === 'video' || mockKind === 'all'; // made from a GIF or a clip (or might be)
 let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v3'); } catch (e) {} return MOCK_KIND_NAMES[v] ? v : 'gif'; })();
 // toggle (testing): sample photos made as cycles (default) or stills — applies to photos made from now on;
 // an open card starts / stops playing straight away
@@ -6367,7 +6370,7 @@ let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v
   window.__mockKindLabel = label;
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    mockKind = { gif: 'video', video: 'cycle', cycle: 'still', still: 'gif' }[mockKind]; // gif → video → drift → still → gif
+    mockKind = { gif: 'video', video: 'cycle', cycle: 'still', still: 'all', all: 'gif' }[mockKind]; // gif → video → drift → still → all → gif
     try { localStorage.setItem('mockKind.v3', mockKind); } catch (err) {}
     livePhotos.length = 0; // the ready-made ones were the other kind: make fresh ones of this kind
     if (selectedKey && cardEl.classList.contains('open')) { if (mockKind !== 'still') startCycle(events.find(x => evKey(x) === selectedKey)); else { stopCycle(); drawReveal(1); } }
@@ -7319,9 +7322,10 @@ const VIDEO_SOURCES = [[randomBlueskyVideo, 0], [randomArenaGif, 0.9], [randomCo
 const videoSourceStats = new Map(); // fn → { ok, bad }
 function videoSourceResult(fn, ok) { if (!fn) return; const st = videoSourceStats.get(fn) || { ok: 0, bad: 0 }; ok ? st.ok++ : st.bad++; videoSourceStats.set(fn, st); }
 const videoSourceTrust = (fn) => { const st = videoSourceStats.get(fn); return st ? Math.max(0.25, (st.ok + 1) / (st.ok + st.bad + 1)) : 1; };
-async function randomVideo() {
+async function randomVideo(want) { // want: 'gif' | 'video' (else the samples toggle decides)
+  want = want || mockKind;
   // GIF samples come only from Are.na GIFs; VIDEO samples only from real video clips
-  const live = VIDEO_SOURCES.filter(([fn, w]) => w > 0 && (mockKind === 'gif' ? fn === randomArenaGif : fn !== randomArenaGif)).map(([fn, w]) => [fn, w * videoSourceTrust(fn)]);
+  const live = VIDEO_SOURCES.filter(([fn, w]) => w > 0 && (want === 'gif' ? fn === randomArenaGif : fn !== randomArenaGif)).map(([fn, w]) => [fn, w * videoSourceTrust(fn)]);
   let r = Math.random() * live.reduce((n, [, w]) => n + w, 0), i = 0; while (i < live.length - 1 && (r -= live[i][1]) > 0) i++;
   const order = [live[i], ...live.filter((_, j) => j !== i)];
   let err;
@@ -7359,7 +7363,7 @@ function freshEditor() { // (re)loads the invisible editor frame and resolves on
 function noteDull(pic, e) {
   try {
     const url = pic.blob ? URL.createObjectURL(pic.blob) : null;
-    const d = { at: Date.now(), why: String(e.message || e).replace(/^skipped:\s*/, ''), url, type: pic.blob ? pic.blob.type : '', credit: pic.credit || '', source: pic.source || '', preview: e.preview || null, kind: MOCK_KIND_NAMES[mockKind][0], origin: pic.origin || null, stats: pic.stats || null };
+    const d = { at: Date.now(), why: String(e.message || e).replace(/^skipped:\s*/, ''), url, type: pic.blob ? pic.blob.type : '', credit: pic.credit || '', source: pic.source || '', preview: e.preview || null, kind: (MOCK_KIND_NAMES[pic.sub] || MOCK_KIND_NAMES[mockKind])[0], origin: pic.origin || null, stats: pic.stats || null };
     dullRejects.unshift(d);
     if (!d.stats) { const src = pic.blob && /^image\//.test(pic.blob.type) ? pic.blob : (pic.frameBlobs && pic.frameBlobs[0]); if (src) curMeasure(src).then(m => { d.stats = { srcBright: m.bright, srcContrast: m.contrast, srcSat: m.sat, srcEdges: m.edges }; }).catch(() => {}); }
     while (dullRejects.length > 40) { const old = dullRejects.pop(); if (old.url) URL.revokeObjectURL(old.url); }
@@ -7395,11 +7399,14 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     // (video mode: a video that won't work is skipped for the next; after 3 failures in a row ONE photo cycle is
     // made instead, then it goes back to videos — so video mode stays mostly videos even when sources are flaky)
     let ed = null, made = 0, vidFails = 0;
-    const kindNow = () => mockMotion() && vidFails < 3 ? 'video' : mockKind === 'still' ? 'still' : 'cycle';
-    const fetchFor = (k) => { const pr = waitCalm().then(() => k === 'video' ? randomVideo() : randomPhoto()); pr.catch(() => {}); return { k, pr }; }; // (downloads wait out a pan too, leaving the map tiles the bandwidth)
-    let next = fetchFor(kindNow());
+    // (all: each fetch draws its own kind — sub says which: still / cycle / gif / video)
+    const subNow = () => mockKind === 'all' ? mockAllPick() : mockKind;
+    const kindOf = (sub) => (sub === 'gif' || sub === 'video') && vidFails < 3 ? 'video' : sub === 'still' ? 'still' : 'cycle';
+    const kindNow = () => kindOf(mockKind === 'all' ? 'gif' : mockKind);
+    const fetchFor = (k0) => { const sub = k0 ? null : subNow(), k = k0 || kindOf(sub); const pr = waitCalm().then(() => k === 'video' ? randomVideo(sub === 'gif' || sub === 'video' ? sub : null) : randomPhoto()); pr.catch(() => {}); return { k, pr, sub }; }; // (downloads wait out a pan too, leaving the map tiles the bandwidth)
+    let next = fetchFor();
     while ((livePhotos.length < LIVE_READY || pendingPhotos.length) && !document.hidden && mockRate().label !== 'off') {
-      if (next.k !== kindNow()) next = fetchFor(kindNow()); // the toggle changed (or videos gave out)
+      if (mockKind === 'all' ? !next.sub : next.k !== kindNow()) next = fetchFor(); // the toggle changed (or videos gave out)
       const kind = next.k;
       if (mockMotion() && kind !== 'video') vidFails = 0; // (videos kept failing: one photo cycle as a breather, then straight back to trying videos)
       await waitCalm();
@@ -7411,8 +7418,9 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
         if (await makeMockRemix(ed).catch(e => { console.warn('gallery: sample remix failed —', e.message); return false; })) { fillPendingPhotos(); continue; }
       }
       let pic;
-      try { pic = await next.pr; } catch (e) { if (kind === 'video') { vidFails++; videoBad++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: no video —', e.message); next = fetchFor(kindNow()); continue; } throw e; }
-      next = fetchFor(kindNow()); // fetch ahead
+      try { pic = await next.pr; } catch (e) { if (kind === 'video') { vidFails++; videoBad++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: no video —', e.message); next = fetchFor(); continue; } throw e; }
+      pic.sub = next.sub || mockKind; mockOriginalsSinceRemix++;
+      next = fetchFor(); // fetch ahead
       if (await curTasteSkip(pic).catch(() => false)) { tasteSkips++; console.log('gallery: passed over (taste)'); continue; } // (CURATION)
       if (!ed || made % LIVE_EDITOR_REUSE === 0) { ed = await freshEditor(); try { const fp = await curGetFootprint(); if (ed.curatorSetBias) ed.curatorSetBias(curBias(fp)); } catch (e) {} }
       made++;
@@ -7464,16 +7472,28 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
 const MOCK_REMIX_MIN = 4, MOCK_REMIX_SHARE = 0.15;
 function mockRemixCandidates() {
   const kids = new Map(); for (const e of events) if (e.parent) kids.set(String(e.parent), (kids.get(String(e.parent)) || 0) + 1);
-  return events.filter(e => e.downloadedAt && e.downloadGeo && !e.selfSend && e.origUrl && e.imageUrl && (kids.get(String(e.itemId || e.id)) || 0) < 2);
+  return events.filter(e => e.downloadedAt && e.downloadGeo && !e.selfSend && e.origUrl && e.imageUrl && ((kids.get(String(e.itemId || e.id)) || 0) < 2 || remixDepth(e) >= 1));
 }
-function mockRemixDue() {
-  if (livePhotos.some(p => p.remix)) return false; // (one waiting to go out already)
+// how many remixes deep a light is: 0 = an original, 1 = a remix, 2 = a remix of a remix, …
+const remixDepth = (e) => Array.isArray(e.lineage) && e.lineage.length ? e.lineage.length : e.parent ? 1 : 0;
+// which light to remix next: first make sure one 3-deep and one 2-deep remix are always on the map (remixing
+// a 2-deep one, or a 1-deep one), then the plain ones until there are MOCK_REMIX_MIN, then now and then
+function mockRemixParent() {
+  if (livePhotos.some(p => p.remix)) return null; // (one waiting to go out already)
+  const cands = mockRemixCandidates(), onMap = (d) => events.some(e => remixDepth(e) >= d), pick = (list) => list.length ? list[Math.random() * list.length | 0] : null;
+  if (!onMap(3)) { const P = pick(cands.filter(e => remixDepth(e) === 2)); if (P) return P; }
+  if (!onMap(2) || !onMap(3)) { const P = pick(cands.filter(e => remixDepth(e) === 1)); if (P) return P; } // (a 2-deep one, on the way to a 3-deep)
   const n = new Set(events.filter(e => e.parent).map(e => e.imageId)).size;
-  return mockRemixCandidates().length > 0 && (n < MOCK_REMIX_MIN || Math.random() < MOCK_REMIX_SHARE);
+  return n < MOCK_REMIX_MIN || Math.random() < MOCK_REMIX_SHARE ? pick(cands) : null;
+}
+let mockRemixNext = null;
+let mockOriginalsSinceRemix = 99;
+function mockRemixDue() { // (at least 3 new originals between remixes, so remixes never crowd out new pictures)
+  if (mockOriginalsSinceRemix < 3) return false;
+  mockRemixNext = mockRemixParent(); if (mockRemixNext) mockOriginalsSinceRemix = 0; return !!mockRemixNext;
 }
 async function makeMockRemix(ed) {
-  const cands = mockRemixCandidates(); if (!cands.length) return false;
-  const P = cands[Math.random() * cands.length | 0];
+  const P = mockRemixNext; mockRemixNext = null; if (!P) return false;
   const blobOf = async (u) => (await fetch(u)).blob();
   let made1;
   try {
@@ -7519,6 +7539,7 @@ function mockSend(ageMs, inFlightFor) { // ageMs = how long ago it was sent; inF
   const ph = sender.lastImage, rx = ph.remix && ph.remix.home ? ph.remix : null;
   const from = rx ? { id: 'remixer-' + rx.id, home: rx.home } : sender; // (a remix: sent on from where its parent landed)
   if (rx) sender.lastImage = null;
+  if (rx && inFlightFor != null) inFlightFor = Math.min(inFlightFor, 15000 + Math.random() * 20000); // (sample remixes land soon, so remixes of them can follow)
   const u = Math.random(), n = rx ? 1 + (Math.random() < 0.3 ? 1 : 0) : u < 0.55 ? 1 : u < 0.8 ? 2 : u < 0.92 ? 3 : 4 + (Math.random() * 2 | 0);
   const out = [];
   for (let k = 0; k < n; k++) {

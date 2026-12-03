@@ -6911,6 +6911,7 @@ const livePhotos = [], liveUsed = new Set(), liveUrls = new Set();
 // frameMs, and its card plays them on loop / back and forth for as long as it's open. 'still' = as before.
 const PHOTO_FIELDS = ['imageUrl', 'origUrl', 'credit', 'source', 'look', 'frames', 'boomerang', 'frameMs', 'anim', 'srcs', 'video', 'clipUrl', 'origin', 'remix']; // what a light copies from its photo
 const photoFields = (p) => Object.fromEntries(PHOTO_FIELDS.map(k => [k, p[k] ?? null]));
+let liveRun = 0, liveBeat = 0; // (watchdog: a run that hangs — a fetch or the editor stuck after the phone slept — is abandoned and a fresh one starts)
 let liveBroken = !LIVE_CURATION, liveFilling = false, liveFails = 0, liveFrame = null, commonsLists = null;
 const commonsApi = async (params) => {
   const u = new URL('https://commons.wikimedia.org/w/api.php');
@@ -7419,7 +7420,7 @@ section{border-top:1px solid #3a3229;padding:12px 0}.why{color:#f0e6d8;font-size
 const LIVE_EDITOR_REUSE = 8; // photos made per editor load before it's reloaded fresh
 async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a time, never in the background
   if (liveBroken || liveFilling) return;
-  liveFilling = true;
+  liveFilling = true; const run = ++liveRun; liveBeat = Date.now();
   try {
     // the editor is loaded once per run and reused (a fresh load every photo was most of the wait), refreshed
     // every LIVE_EDITOR_REUSE photos; the next picture downloads while the current one is being made
@@ -7432,14 +7433,15 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     const kindNow = () => kindOf(mockKind === 'all' ? 'gif' : mockKind);
     const fetchFor = (k0) => { const sub = k0 ? null : subNow(), k = k0 || kindOf(sub); const pr = waitCalm().then(() => k === 'video' ? randomVideo(sub === 'gif' || sub === 'video' ? sub : null) : randomPhoto()); pr.catch(() => {}); return { k, pr, sub }; }; // (downloads wait out a pan too, leaving the map tiles the bandwidth)
     let next = fetchFor();
-    while ((livePhotos.length < LIVE_READY || pendingPhotos.length) && !document.hidden && mockRate().label !== 'off') {
+    while (run === liveRun && (livePhotos.length < LIVE_READY || pendingPhotos.length) && !document.hidden && mockRate().label !== 'off') {
+      liveBeat = Date.now();
       if (mockKind === 'all' ? !next.sub : next.k !== kindNow()) next = fetchFor(); // the toggle changed (or videos gave out)
       const kind = next.k;
       if (mockMotion() && kind !== 'video') vidFails = 0; // (videos kept failing: one photo cycle as a breather, then straight back to trying videos)
       await waitCalm();
       // SAMPLE REMIXES (testing): now and then — and always while fewer than 4 are on the map — the next sample is a
       // remix of a light already there: someone who received it gives it a new look and sends it on from there
-      if (mockRemixDue()) {
+      if (!pendingPhotos.length && mockRemixDue()) { // (not while lights are waiting on their photos)
         if (!ed || made % LIVE_EDITOR_REUSE === 0) ed = await freshEditor();
         made++;
         if (await makeMockRemix(ed).catch(e => { console.warn('gallery: sample remix failed —', e.message); return false; })) { fillPendingPhotos(); continue; }
@@ -7478,7 +7480,7 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
         // dials re-pick frames from it (and it's shown below there for moment / stretch / GIF cycles)
         clipUrl: made1.video && pic.blob ? (() => { const u = URL.createObjectURL(pic.blob); liveUrls.add(u); return u; })() : null });
       if (made1.video) console.log('gallery: video cycle —', pic.title, JSON.stringify(made1.video), made1.boomerang ? 'boomerang' : 'loop');
-      liveFails = 0;
+      liveFails = 0; liveBeat = Date.now();
       fillPendingPhotos(); // lights waiting on a photo get it first
     }
   } catch (e) {
@@ -7486,9 +7488,10 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     if (/not reachable/.test(e.message)) { liveBroken = true; console.warn('gallery: live curation unavailable here (open the page over http)'); }
     else { // a hiccup (Commons slow, a bad picture…): try again shortly, waiting a little longer each time
       const wait = Math.min(30000, 2000 * Math.pow(2, liveFails++));
-      setTimeout(() => fillLivePhotos(), wait);
+      if (run === liveRun) setTimeout(() => fillLivePhotos(), wait);
     }
-  } finally { liveFilling = false; }
+  } finally { if (run === liveRun) liveFilling = false; }
+  if (run !== liveRun) return; // (abandoned by the watchdog: the fresh run owns the editor now)
   if (liveFrame) liveFrame.src = 'about:blank'; // the editor doesn't sit there running between photos
 }
 
@@ -7562,7 +7565,8 @@ const makeMockSenders = () => { MOCK_SENDERS = Array.from({ length: 40 }, (_, i)
 // sharing senderId / imageId / imageUrl, like the real worker's events.
 function mockSend(ageMs, inFlightFor) { // ageMs = how long ago it was sent; inFlightFor = null → already delivered
   const sender = MOCK_SENDERS[Math.random() * MOCK_SENDERS.length | 0], now = Date.now();
-  if (!sender.lastImage || Math.random() < 0.65) sender.lastImage = mockNextPhoto();
+  const stale = sender.lastImage && sender.lastImage.pending && !pendingPhotos.includes(sender.lastImage); // (a placeholder dropped from the line would never be filled — "developing…" forever)
+  if (!sender.lastImage || stale || Math.random() < 0.65) sender.lastImage = mockNextPhoto();
   const ph = sender.lastImage, rx = ph.remix && ph.remix.home ? ph.remix : null;
   const from = rx ? { id: 'remixer-' + rx.id, home: rx.home } : sender; // (a remix: sent on from where its parent landed)
   if (rx) sender.lastImage = null;
@@ -7652,11 +7656,17 @@ function mountMockRateBtn() {
   });
   label(); document.querySelector('main').appendChild(btn);
 }
+let mockBacklog = [], mockStartedAt = Date.now();
 async function startMock() {
+  mockStartedAt = Date.now();
   await loadMockKit();
   makeMockSenders();
   events = [];
-  for (let i = 0; i < 9; i++) events.push(...mockSend((i + 1) * 4 * 60e3 + Math.random() * 120e3, null));
+  // the earlier sends: 3 straight away (they wait on "developing…"), the rest join the map as their photos are ready —
+  // rather than a dozen lights all developing at once on arrival
+  const backlog = []; for (let i = 0; i < 9; i++) backlog.push((i + 1) * 4 * 60e3 + Math.random() * 120e3);
+  for (const age of backlog.splice(0, 3)) events.push(...mockSend(age, null));
+  mockBacklog = backlog;
   events.push(...mockSend(6e3, 9e3), ...mockSend(2e3, 16e3)); // two already in flight
   mockNextSpawn = Date.now() + (mockRate().label === 'fast' ? 7000 : mockGap());
   mountMockRateBtn();
@@ -7666,6 +7676,13 @@ async function startMock() {
     if (document.hidden) return; // nothing runs while the page is in the background
     const now = Date.now(); let changed = false;
     for (const ev of events) if (ev._dueAt && now >= ev._dueAt) { mockDeliver(ev, now); changed = true; }
+    // lights whose placeholders have all gone don't hold up the line
+    for (let i = pendingPhotos.length - 1; i >= 0; i--) if (!events.some(e => e.imageId === pendingPhotos[i].imageId)) pendingPhotos.splice(i, 1);
+    if (mockBacklog.length && livePhotos.length && !pendingPhotos.length) { events.push(...mockSend(mockBacklog.shift() + (Date.now() - mockStartedAt), null)); changed = true; }
+    // a run stuck for over 2½ minutes (no photo, no progress) is abandoned and started again
+    if (liveFilling && now - liveBeat > 150e3) { console.warn('gallery: photo making stuck — starting it again'); liveRun++; liveFilling = false; }
+    // while 2 photos are already being waited on, new sends hold off (rather than pile up more "developing…" lights)
+    if (now >= mockNextSpawn && pendingPhotos.length >= 2 && !liveBroken) mockNextSpawn = now + 3000;
     // a send waits (up to 20 s) for its freshly curated photo rather than reuse an old one
     if (now >= mockNextSpawn && !(liveWaiting() && now - mockNextSpawn < 20e3)) { events.push(...mockSend(0, 10e3 + Math.random() * 12e3)); mockNextSpawn = now + mockGap(); changed = true; }
     if (livePhotos.length < LIVE_READY || pendingPhotos.length) fillLivePhotos();

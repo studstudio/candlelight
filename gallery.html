@@ -467,6 +467,8 @@ function pvCyclePlayer(im, cyc) {
   const srcOf = (i) => (P.edited && P.edited[i]) || orig[i];
   const ready = (x) => x instanceof HTMLCanvasElement || (x.complete && x.naturalWidth);
   P.thumb = (i) => { const x = srcOf(i); if (!ready(x)) return; const w = x.naturalWidth || x.width, h = x.naturalHeight || x.height, t = thumbs[i]; if (t.height !== Math.round(80 * h / w)) t.height = Math.round(80 * h / w); const tg = t.getContext('2d'); tg.imageSmoothingEnabled = true; tg.drawImage(x, 0, 0, t.width, t.height); };
+  // (pretty mode's smooth cycle draws its frames straight onto this same picture — no second canvas laid over it)
+  P.blit = (src) => { const w = src.width, h = src.height; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } g.imageSmoothingEnabled = false; g.drawImage(src, 0, 0); };
   P.draw = (i) => {
     P.cur = i; const x = srcOf(i);
     if (ready(x)) { const w = x.naturalWidth || x.width, h = x.naturalHeight || x.height; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } g.imageSmoothingEnabled = false; g.drawImage(x, 0, 0); }
@@ -803,7 +805,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         if (P.gifBlob) P.onGifReady();
       }
       let player = null; // the smooth cycle on show: { cv, raf }
-      const dropVid = () => { if (player) { clearTimeout(player.raf); player.cv.remove(); player = null; } if (P) P.prettyHold = false; if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; } vidBlob = null; };
+      const dropVid = () => { const had = !!player; if (player) { clearTimeout(player.raf); player = null; } if (P) { P.prettyHold = false; if (had) P.draw(P.cur); } if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; } vidBlob = null; };
       const lerpSt = (a, b, f) => { const o = JSON.parse(JSON.stringify(a)); for (const id of new Set([...Object.keys(a.sliders || {}), ...Object.keys(b.sliders || {})])) { const v = (+(a.sliders[id] || 0)) + ((+(b.sliders[id] || 0)) - (+(a.sliders[id] || 0))) * f; if (v > 0.05) o.sliders[id] = Math.round(v * 10) / 10; else delete o.sliders[id]; } return o; };
       const build = async () => {
         const my = ++gen, live = () => my === gen && prettyOn;
@@ -863,11 +865,12 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         const sig = (f) => { let h = 0; for (let i = 0; i < f.length; i += 997) h = (h * 31 + f[i]) | 0; return h; };
         const distinct = new Set(frames.map(sig)).size;
         dropVid();
-        const cv = document.createElement('canvas'); cv.className = 'pvPrettyVid'; cv.width = W; cv.height = H;
+        // played on the cycle's own picture (a second canvas laid over it stopped updating on the iPhone after a frame or two):
+        // each frame is put into a small off-screen canvas, then drawn onto the picture
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
         const cx = cv.getContext('2d'), img = cx.createImageData(W, H), px = img.data;
-        P.stage.appendChild(cv);
         let shown = -1, t0 = performance.now();
-        const paint = (k) => { const f = frames[k]; for (let i = 0, j = 0; i < f.length; i++, j += 4) { const v = f[i]; px[j] = v; px[j + 1] = v; px[j + 2] = v; px[j + 3] = 255; } cx.putImageData(img, 0, 0); };
+        const paint = (k) => { const f = frames[k]; for (let i = 0, j = 0; i < f.length; i++, j += 4) { const v = f[i]; px[j] = v; px[j + 1] = v; px[j + 2] = v; px[j + 3] = 255; } cx.putImageData(img, 0, 0); P.blit(cv); };
         // (timed by the clock, like the 10-frame cycle: a frame is never skipped ahead of or bunched up)
         const loop = () => {
           if (!player || player.cv !== cv) return;

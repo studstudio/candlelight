@@ -1285,6 +1285,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktRow .tmark { border-color: var(--lightgreen); }
   #keyTicker .ktRow { flex-wrap: wrap; }
   #keyTicker .ktSub { flex: 0 0 100%; padding-top: 1px; }
+  #keyTicker .near { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
   #keyTicker .ktSubRow { padding: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktSubRow:active { opacity: 1; }
   #keyTicker .ktRow .ktTxt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1426,7 +1427,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #peek .pk img, #peek .pk canvas { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: auto; } /* shrunk smoothly: hard pixels at a third of the size just picked every third dot of the dither — a plain grid */
   #peek .pk.seen { box-shadow: 0 0 0 1.5px var(--lightgreen), 0 4px 10px rgba(20, 14, 8, 0.35); }
   #peek .pk:active { box-shadow: 0 0 0 1.5px #fff; }
-  body.peeking #eventCard { opacity: 0.18; transition: opacity 0.2s; } /* (an open card steps back while the thumbnails are up) */
+  body.peeking #eventCard { opacity: 0; transition: opacity 0.2s; pointer-events: none; } /* (an open card steps away while the thumbnails are up) */
   #map, #map canvas, canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .ecGroup, #ecDestList .ecRoute { transition: box-shadow 0.45s ease, background-color 0.45s ease; }
   .ecGroup.tapped, #ecDestList .ecRoute.tapped { box-shadow: inset 0 0 0 1px var(--lightgreen); background-color: rgba(255, 255, 255, 0.14); transition: none; }
@@ -6813,7 +6814,7 @@ function peekOpen() {
     const { it } = r, cx = r.x + r.w / 2, cy = it.y < r.y ? r.y : r.y + r.h; // (the line leaves the near edge)
     const ln = document.createElementNS(svgNS, 'line'); r.ln = ln; ln.setAttribute('x1', it.x); ln.setAttribute('y1', it.y); ln.setAttribute('x2', cx); ln.setAttribute('y2', cy);
     ln.setAttribute('stroke', it.seen != null ? '#b5fb00' : 'rgba(242,233,216,0.55)'); ln.setAttribute('stroke-width', '1'); svg.appendChild(ln);
-    const pk = document.createElement('div'); r.pk = pk; pk.className = 'pk' + (it.seen != null ? ' seen' : ''); pk.style.left = r.x + 'px'; pk.style.top = r.y + 'px';
+    const pk = document.createElement('div'); r.pk = pk; pk.className = 'pk' + (it.seen != null ? ' seen' : ''); pk.dataset.key = evKey(it.ev); pk.style.left = r.x + 'px'; pk.style.top = r.y + 'px';
     // the picture shrunk properly (averaged, in halves): a dither pattern then reads as the shades it stands for
     const im = document.createElement('canvas'); pk.appendChild(im);
     { const src = new Image(); src.onload = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.round(64 * dpr), h = Math.round(48 * dpr);
@@ -6842,7 +6843,23 @@ function peekOpen() {
 }
 // they fade away about 1.5 s after the finger lifts (a tap on one before then opens it)
 let peekFadeT = 0;
-function peekFadeSoon() { clearTimeout(peekFadeT); const el = peekEl; if (!el) return; peekFadeT = setTimeout(() => { if (peekEl !== el) return; el.classList.add('fading'); setTimeout(() => { if (peekEl === el) peekClose(); }, 500); }, 1500); }
+function peekFadeSoon() { clearTimeout(peekFadeT); const el = peekEl; if (!el) return; peekFadeT = setTimeout(() => { if (peekEl !== el) return; peekCardFromThumb(el); el.classList.add('fading'); setTimeout(() => { if (peekEl === el) peekClose(); }, 500); }, 1500); }
+// as the thumbnails go, an open card whose light has one on screen grows back out of it (rather than that thumbnail
+// fading with the rest and the card fading in separately)
+function peekCardFromThumb(el) {
+  if (!cardEl.classList.contains('open') || !selectedKey) return;
+  const pk = el.querySelector('.pk[data-key="' + CSS.escape(selectedKey) + '"]'), pic = document.getElementById('ecImgWrap');
+  if (!pk || !pic) return;
+  const a = pk.getBoundingClientRect(), b = pic.getBoundingClientRect(), c = cardEl.getBoundingClientRect(); if (!b.width || !a.width) return;
+  const sc = a.width / b.width, ox = b.left - c.left, oy = b.top - c.top;
+  pk.style.transition = 'none'; pk.style.opacity = '0';
+  document.body.classList.remove('peeking');
+  cardEl.style.transition = 'none'; cardEl.style.opacity = '1'; cardEl.style.transformOrigin = ox + 'px ' + oy + 'px';
+  cardEl.style.transform = 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px) scale(' + sc + ')';
+  void cardEl.offsetWidth;
+  cardEl.style.transition = 'transform 0.38s cubic-bezier(.2,.9,.3,1)'; cardEl.style.transform = '';
+  setTimeout(() => { cardEl.style.transition = ''; cardEl.style.opacity = ''; cardEl.style.transformOrigin = ''; }, 420);
+}
 { // the press itself: held ~0.45 s on the open map without moving (one finger)
   let hold = null, fingers = 0;
   const onMap = (t) => t && (t === canvas || (terrainMapInstance && terrainMapInstance.getContainer().contains(t)));
@@ -7297,7 +7314,9 @@ function keyTickerRefresh() {
     // a send to two or more places: the first (farthest) on the row as usual, the others each on a row of their own
     // directly under it — lined up with that first place, without the sent-from city and arrow (tap one to go there)
     const dests = x.part === 'received' ? [] : ktDests(x), tx = row.querySelector('.ktTxt');
-    const th = dests.length > 1 ? '<span class="ktFrom">' + pvEscHtml(ktCity(x.ev.sentGeo)) + ' → </span><span class="ktTo">' + pvEscHtml(ktCity(dests[0].downloadGeo)) + '</span>' : pvEscHtml(ktText(x));
+    // every row reads sender → receiver; the city nearer where you're looking (the end a tap takes you to) is underlined
+    const near = x.part === 'received' ? 'to' : 'from', toEv = x.part === 'received' ? x.ev : dests[0];
+    const th = '<span class="ktFrom' + (near === 'from' ? ' near' : '') + '">' + pvEscHtml(ktCity(x.ev.sentGeo)) + '</span> → <span class="ktTo' + (near === 'to' ? ' near' : '') + '">' + (toEv && toEv.downloadGeo ? pvEscHtml(ktCity(toEv.downloadGeo)) : '…') + '</span>';
     if (tx.dataset.h !== th) { tx.dataset.h = th; tx.innerHTML = th; }
     let sub = row.querySelector('.ktSub');
     if (dests.length > 1) {

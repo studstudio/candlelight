@@ -1290,6 +1290,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktSubRow { padding: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktSubRow:active { opacity: 1; }
   #keyTicker .ktSubRow.flying { opacity: 0.7; }
+  #keyTicker .ktLoop { display: inline-block; vertical-align: -1px; margin-left: 5px; }
   #keyTicker .ktRow .ktTxt { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktEmpty { padding: 6px 11px; opacity: 0.7; }
   #keyTicker .ktList { max-height: 110px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; position: relative; }
@@ -7372,7 +7373,11 @@ function keyTickerRefresh() {
     const dests = x.part === 'received' ? [] : ktDests(x), tx = row.querySelector('.ktTxt');
     // every row reads sender → receiver; the city nearer where you're looking (the end a tap takes you to) is underlined
     const near = x.part === 'received' ? 'to' : 'from', toEv = x.part === 'received' ? x.ev : dests[0];
-    const th = '<span class="ktFrom' + (near === 'from' ? ' near' : '') + '">' + pvEscHtml(ktCity(x.ev.sentGeo)) + '</span> → <span class="ktTo' + (near === 'to' ? ' near' : '') + '">' + (toEv && toEv.downloadGeo ? pvEscHtml(ktCity(toEv.downloadGeo)) : '…') + '</span>';
+    const fromC = ktCity(x.ev.sentGeo), toC = toEv && toEv.downloadGeo ? ktCity(toEv.downloadGeo) : null;
+    // sent and received in the same city: the city once, then a little arrow curling back onto it (a backwards C)
+    const th = toC && toC === fromC && dests.length <= 1
+      ? '<span class="ktFrom ktTo near">' + pvEscHtml(fromC) + '</span><svg class="ktLoop" width="9" height="11" viewBox="0 0 9 11" aria-label="back to itself"><path d="M1.5 1.6H4a3.4 3.4 0 0 1 0 6.8H2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M3.6 6.6 1.6 8.4l2 1.8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      : '<span class="ktFrom' + (near === 'from' ? ' near' : '') + '">' + pvEscHtml(fromC) + '</span> → <span class="ktTo' + (near === 'to' ? ' near' : '') + '">' + (toC ? pvEscHtml(toC) : '…') + '</span>';
     if (tx.dataset.h !== th) { tx.dataset.h = th; tx.innerHTML = th; }
     let sub = row.querySelector('.ktSub');
     // copies of the send still on their way get a sub row of their own once another copy has landed (until then the row itself reads "→ …")
@@ -7632,7 +7637,7 @@ const paintedPhoto = () => { const imageId = 'img-' + (++mockImageSeq); return {
 // EVERY SEND ITS OWN PICTURE (one picture to several places at once is one send — a burst — and a rework is its own
 // picture too): no light borrows another's. While a photo is being made a light waits on "developing…"; at most
 // MOCK_MAX_WAITING wait at once — past that a send holds off (null) until one is done, rather than doubling up.
-const MOCK_MAX_WAITING = 6;
+const MOCK_MAX_WAITING = 8;
 function mockNextPhoto() {
   const live = takeLivePhoto();
   if (live) return live;
@@ -7669,7 +7674,7 @@ function fillPendingPhotos(usePainted) {
 // ============================================================
 const EDITOR_URL = 'index.html'; // the editor, next to this page
 const LIVE_CURATION = !new URLSearchParams(location.search).has('nolive');
-const LIVE_READY = 2; // photos kept ready ahead of the next send
+const LIVE_READY = 3; // photos kept ready ahead of the next send
 const COMMONS_CATEGORIES = [['Featured_pictures_of_landscapes', 4], ['Featured_pictures_of_architecture', 1.5], ['Featured_pictures_of_people', 1.2],
   ['Featured_pictures_of_mammals', 1], ['Featured_pictures_of_birds', 1], ['Featured_pictures_of_plants', 1], ['Featured_pictures_of_objects', 0.8], ['Featured_pictures_of_astronomy', 0.5]];
 const COMMONS_FREE = /^(public domain|pd\b|cc0|cc by(-sa)? ?\d|cc-by(-sa)?-\d)/i;
@@ -7689,8 +7694,12 @@ const livePhotos = [], liveUsed = new Set(), liveUrls = new Set();
 // frameMs, and its card plays them on loop / back and forth for as long as it's open. 'still' = as before.
 const PHOTO_FIELDS = ['imageUrl', 'origUrl', 'credit', 'source', 'look', 'frames', 'boomerang', 'frameMs', 'anim', 'srcs', 'video', 'clipUrl', 'origin', 'remix', 'bucketItem']; // what a light copies from its photo
 const photoFields = (p) => Object.fromEntries(PHOTO_FIELDS.map(k => [k, p[k] ?? null]));
-let liveRun = 0, liveBeat = 0; // (watchdog: a run that hangs — a fetch or the editor stuck after the phone slept — is abandoned and a fresh one starts)
-let liveBroken = !LIVE_CURATION, liveFilling = false, liveFails = 0, liveFrame = null, commonsLists = null;
+let liveRun = 0, liveBeat = 0; // (unused now: each lane below keeps its own)
+// TWO LANES: two hidden editors make sample pictures side by side (one at a time held the map to 7–10 lights)
+const LIVE_LANES = 2;
+const liveLanes = Array.from({ length: LIVE_LANES }, () => ({ run: 0, beat: 0, filling: false, frame: null }));
+// (watchdog: a run that hangs — a fetch or the editor stuck after the phone slept — is abandoned and a fresh one starts)
+let liveBroken = !LIVE_CURATION, liveFails = 0, commonsLists = null;
 const commonsApi = async (params) => {
   const u = new URL('https://commons.wikimedia.org/w/api.php');
   for (const [k, v] of Object.entries({ format: 'json', formatversion: '2', origin: '*', ...params })) u.searchParams.set(k, v);
@@ -8287,28 +8296,28 @@ async function randomVideo(want) { // want: 'gif' | 'video' (else the samples to
   for (const [fn] of order) { try { const v = await fn(); v.from = fn; return v; } catch (e) { err = e; videoSourceResult(fn, false); console.warn('gallery: video source failed —', e.message); } }
   throw err;
 }
-function freshEditor() { // (re)loads the invisible editor frame and resolves once curatorRender is ready
+function freshEditor(lane = 0) { const L = liveLanes[lane]; // (re)loads the invisible editor frame and resolves once curatorRender is ready
   return new Promise((resolve, reject) => {
-    if (!liveFrame) {
-      liveFrame = document.createElement('iframe');
-      liveFrame.setAttribute('aria-hidden', 'true'); liveFrame.tabIndex = -1;
+    if (!L.frame) {
+      L.frame = document.createElement('iframe');
+      L.frame.setAttribute('aria-hidden', 'true'); L.frame.tabIndex = -1;
       // laid out at phone size (the editor measures its crop area), invisible and behind everything, but INSIDE
       // the screen: browsers starve frames parked off screen of animation frames, which made photos take minutes
-      liveFrame.style.cssText = 'position:fixed;left:0;top:0;width:420px;height:900px;border:0;opacity:0;pointer-events:none;z-index:-1;';
-      document.body.appendChild(liveFrame);
+      L.frame.style.cssText = 'position:fixed;left:0;top:0;width:420px;height:900px;border:0;opacity:0;pointer-events:none;z-index:-1;';
+      document.body.appendChild(L.frame);
     }
     const t = setTimeout(() => reject(new Error('editor frame timed out')), 20000);
-    liveFrame.onload = () => {
+    L.frame.onload = () => {
       let tries = 0;
       const check = () => {
-        try { if (typeof liveFrame.contentWindow.curatorRender === 'function') { clearTimeout(t); resolve(liveFrame.contentWindow); return; } }
+        try { if (typeof L.frame.contentWindow.curatorRender === 'function') { clearTimeout(t); resolve(L.frame.contentWindow); return; } }
         catch (e) { clearTimeout(t); reject(new Error('editor frame not reachable (open the page over http, not as a file)')); return; }
         if (++tries > 100) { clearTimeout(t); reject(new Error('editor never got ready')); return; }
         setTimeout(check, 50);
       };
       check();
     };
-    liveFrame.src = EDITOR_URL + '?curator=1&n=' + Date.now();
+    L.frame.src = EDITOR_URL + '?curator=1&n=' + Date.now();
   });
 }
 
@@ -8433,9 +8442,14 @@ section{border-top:1px solid #3a3229;padding:12px 0}.why{color:#f0e6d8;font-size
   tab.document.close();
 }
 const LIVE_EDITOR_REUSE = 8; // photos made per editor load before it's reloaded fresh
-async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a time, never in the background
-  if (liveBroken || liveFilling) return;
-  liveFilling = true; const run = ++liveRun; liveBeat = Date.now();
+function fillLivePhotos() { // keeps LIVE_READY photos ready, never in the background: the second lane joins when there's more than one to make
+  const want = pendingPhotos.length + Math.max(0, LIVE_READY - livePhotos.length);
+  for (let i = 0; i < LIVE_LANES; i++) if (i === 0 || want > i) fillLane(i);
+}
+async function fillLane(lane) {
+  const L = liveLanes[lane];
+  if (liveBroken || L.filling) return;
+  L.filling = true; const run = ++L.run; L.beat = Date.now();
   try {
     // the editor is loaded once per run and reused (a fresh load every photo was most of the wait), refreshed
     // every LIVE_EDITOR_REUSE photos; the next picture downloads while the current one is being made
@@ -8452,9 +8466,9 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     // loads at the same time as the first download instead of after it
     let next = fetchFor(), next2 = fetchFor();
     const advance = () => { next = next2 || fetchFor(); next2 = fetchFor(); };
-    let edReady = freshEditor(); edReady.catch(() => {});
-    while (run === liveRun && (livePhotos.length < LIVE_READY || pendingPhotos.length) && bgOk() && mockRate().label !== 'off') {
-      liveBeat = Date.now();
+    let edReady = freshEditor(lane); edReady.catch(() => {});
+    while (run === L.run && (livePhotos.length < LIVE_READY || pendingPhotos.length) && bgOk() && mockRate().label !== 'off') {
+      L.beat = Date.now();
       const fits = mockKind === 'all' ? next.sub && next.sub !== 'collection' && next.sub !== 'lamp1' : mockKind === 'collection' || mockKind === 'lamp1' ? next.sub === mockKind : next.sub !== 'collection' && next.sub !== 'lamp1' && next.k === kindNow();
       if (!fits) { next = fetchFor(); next2 = fetchFor(); } // the toggle changed (or videos gave out)
       let kind = next.k;
@@ -8463,7 +8477,7 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       // SAMPLE REMIXES (testing): now and then — and always while fewer than 4 are on the map — the next sample is a
       // remix of a light already there: someone who received it gives it a new look and sends it on from there
       if (!pendingPhotos.length && mockRemixDue()) { // (not while lights are waiting on their photos)
-        if (!ed) { ed = await edReady; } else if (made % LIVE_EDITOR_REUSE === 0) ed = await freshEditor();
+        if (!ed) { ed = await edReady; } else if (made % LIVE_EDITOR_REUSE === 0) ed = await freshEditor(lane);
         made++;
         if (await makeMockRemix(ed).catch(e => { console.warn('gallery: sample remix failed —', e.message); return false; })) { fillPendingPhotos(); continue; }
       }
@@ -8474,7 +8488,7 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       const fromBucket = next.sub === 'collection';
       advance(); // fetch ahead
       if (await curTasteSkip(pic).catch(() => false)) { tasteSkips++; console.log('gallery: passed over (taste)'); continue; } // (CURATION)
-      if (!pic.__made && (!ed || made % LIVE_EDITOR_REUSE === 0)) { ed = !ed ? await edReady : await freshEditor(); try { const fp = await curGetFootprint(); if (ed.curatorSetBias) ed.curatorSetBias(curBias(fp)); } catch (e) {} }
+      if (!pic.__made && (!ed || made % LIVE_EDITOR_REUSE === 0)) { ed = !ed ? await edReady : await freshEditor(lane); try { const fp = await curGetFootprint(); if (ed.curatorSetBias) ed.curatorSetBias(curBias(fp)); } catch (e) {} }
       made++;
       await waitCalm();
       try { ed.__noGate = fromBucket; } catch (e) {} // (hand-picked: the dull gate doesn't second-guess the bucket)
@@ -8509,7 +8523,7 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
         // dials re-pick frames from it (and it's shown below there for moment / stretch / GIF cycles)
         clipUrl: made1.clipUrl ? made1.clipUrl : made1.video && pic.blob ? (() => { const u = URL.createObjectURL(pic.blob); liveUrls.add(u); return u; })() : null });
       if (made1.video) console.log('gallery: video cycle —', pic.title, JSON.stringify(made1.video), made1.boomerang ? 'boomerang' : 'loop');
-      liveFails = 0; liveBeat = Date.now();
+      liveFails = 0; L.beat = Date.now();
       fillPendingPhotos(); // lights waiting on a photo get it first
     }
   } catch (e) {
@@ -8517,11 +8531,11 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     if (/not reachable/.test(e.message)) { liveBroken = true; console.warn('gallery: live curation unavailable here (open the page over http)'); }
     else { // a hiccup (Commons slow, a bad picture…): try again shortly, waiting a little longer each time
       const wait = Math.min(30000, 2000 * Math.pow(2, liveFails++));
-      if (run === liveRun) setTimeout(() => fillLivePhotos(), wait);
+      if (run === L.run) setTimeout(() => fillLane(lane), wait);
     }
-  } finally { if (run === liveRun) liveFilling = false; }
-  if (run !== liveRun) return; // (abandoned by the watchdog: the fresh run owns the editor now)
-  if (liveFrame) liveFrame.src = 'about:blank'; // the editor doesn't sit there running between photos
+  } finally { if (run === L.run) L.filling = false; }
+  if (run !== L.run) return; // (abandoned by the watchdog: the fresh run owns the editor now)
+  if (L.frame) L.frame.src = 'about:blank'; // the editor doesn't sit there running between photos
 }
 
 // SAMPLE REMIXES (testing): a few lights on the map are always remixes of others, so origins can be tried out.
@@ -8577,7 +8591,7 @@ function takeLivePhoto() {
   fillLivePhotos();
   return p ? { imageId: p.imageId, ...photoFields(p) } : null;
 }
-const liveWaiting = () => !liveBroken && !livePhotos.length && liveFilling; // a fresh photo is on its way
+const liveWaiting = () => !liveBroken && !livePhotos.length && liveLanes.some(l => l.filling); // a fresh photo is on its way
 function releaseLiveUrls() { // photos whose lights have all gone are let go
   const inUse = new Set(events.flatMap(e => [e.imageUrl, e.origUrl, e.clipUrl, ...(e.frames || []), ...(e.srcs || [])]));
   for (const p of livePhotos) for (const u of [p.imageUrl, p.origUrl, p.clipUrl, ...(p.frames || []), ...(p.srcs || [])]) inUse.add(u);
@@ -8692,7 +8706,7 @@ async function startMock() {
   events = [];
   // the earlier sends, all on the map straight away: they share the first few photos being made (see mockNextPhoto)
   // (the earlier sends: as many as can wait on photos now; the rest join as photos are done — each its own picture)
-  mockBacklog = []; for (let i = 0; i < 9; i++) { const age = (i + 1) * 4 * 60e3 + Math.random() * 120e3, out = mockSend(age, null); if (out) events.push(...out); else mockBacklog.push(age); }
+  mockBacklog = []; for (let i = 0; i < 34; i++) { const age = (i + 1) * 70e3 + Math.random() * 120e3, out = mockSend(age, null); if (out) events.push(...out); else mockBacklog.push(age); }
   mockStartedAt = Date.now();
   events.push(...(mockSend(6e3, 9e3) || []), ...(mockSend(2e3, 16e3) || [])); // two already in flight
   mockNextSpawn = Date.now() + (mockRate().label === 'fast' ? 7000 : mockGap());
@@ -8706,7 +8720,7 @@ async function startMock() {
     // lights whose placeholders have all gone don't hold up the line
     for (let i = pendingPhotos.length - 1; i >= 0; i--) if (!events.some(e => e.imageId === pendingPhotos[i].imageId)) pendingPhotos.splice(i, 1);
     // a run stuck for over 2½ minutes (no photo, no progress) is abandoned and started again
-    if (liveFilling && !document.hidden && now - liveBeat > 150e3) { console.warn('gallery: photo making stuck — starting it again'); liveRun++; liveFilling = false; }
+    for (const l of liveLanes) if (l.filling && !document.hidden && now - l.beat > 150e3) { console.warn('gallery: photo making stuck — starting it again'); l.run++; l.filling = false; }
     // a send waits (up to 20 s) for its freshly curated photo rather than reuse an old one
     if (mockBacklog.length && pendingPhotos.length < MOCK_MAX_WAITING) { const out = mockSend(mockBacklog[0] + (now - mockStartedAt), null); if (out) { mockBacklog.shift(); events.push(...out); changed = true; } }
     if (now >= mockNextSpawn && !(liveWaiting() && now - mockNextSpawn < 20e3)) { const out = mockSend(0, 10e3 + Math.random() * 12e3); if (out) { events.push(...out); mockNextSpawn = now + mockGap(); changed = true; } else mockNextSpawn = now + 2000; }

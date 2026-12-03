@@ -838,7 +838,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           await ed.curatorPrepFrames(blobs); if (P.unprep) P.unprep(); if (!live()) return;
           drawFrame = async (k) => { const u = keyPos(k), k0 = Math.min(n - 1, Math.floor(u)); return ed.curatorSetFrame(k, lerpSt(keys[k0], keys[Math.min(n - 1, k0 + 1)], u - k0)); };
         } else { // a photo cycle: the one photo, gliding between the frames' settings
-          fps = 20; // (a glide between settings: 20 a second is smooth, and half the work of 30 — each frame is a full render)
+          fps = 30; // (a glide between settings, at a full 30 a second)
           const per = Math.max(1, Math.round(PV_PRETTY_KEY_SEC * fps));
           count = P.boom ? (n - 1) * per + 1 : n * per;
           drawFrame = async (k) => { const u = k / per, k0 = Math.floor(u) % n, k1 = P.boom ? Math.min(n - 1, k0 + 1) : (k0 + 1) % n; return ed.curatorSet(lerpSt(keys[k0], keys[k1], u - Math.floor(u))); };

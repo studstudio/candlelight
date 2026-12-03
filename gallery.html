@@ -7500,20 +7500,20 @@ async function gifPicFromBlock(b, pickGiven) { // one Are.na GIF block → { blo
       if (pickGiven && pickGiven.length) { pick = pickGiven.map(i => Math.max(0, Math.min(n - 1, i | 0))); span = 'gif · as saved'; }
       else if (n <= N) { pick = [...Array(n).keys()]; span = 'gif · every frame'; gStep = 1; }
       else {
-        // WHICH FRAMES (a longer GIF): by how long it runs and how much moves. A run is sized to cover a stretch worth
-        // seeing (about 1–3.5 s, never most of a long GIF in tiny steps), then a few spacings — the whole loop, that run,
-        // twice as spread, half as spread — are tried on the actual frames and the one with the liveliest steady motion
-        // wins (not so little that nothing seems to happen, not so much that it jumps about)
+        // WHICH FRAMES (a longer GIF): by how long it runs and how much moves. Runs covering about 1.5 s, 3 s, 6 s and 12 s
+        // (as many as fit in it) and the whole loop are tried on the actual frames; the one with the liveliest steady
+        // motion wins (not so little that nothing seems to happen, not so much that it jumps about), and a longer
+        // stretch gets a nudge — more of the GIF is better when the motion holds up
         const acc = [0]; for (const f of g0.frames) acc.push(acc[acc.length - 1] + (f.delay || 100)); const D = acc[n] / 1000, avg = D / n;
-        const T = Math.min(D * 0.85, 1 + Math.random() * 2.5), s0 = Math.max(1, Math.round(T / (N - 1) / avg));
         const maxStep = Math.max(1, Math.floor((n - 1) / (N - 1))), center = Math.random() * (n - 1);
         const run = (st) => { st = Math.max(1, Math.min(maxStep, st)); const len = (N - 1) * st, start = Math.max(0, Math.min(n - 1 - len, Math.round(center - len / 2))); return { pick: Array.from({ length: N }, (_, i) => start + i * st), start, step: st }; };
         const cands = [{ pick: Array.from({ length: N }, (_, i) => Math.floor(i * n / N)), whole: true }];
-        for (const st of new Set([s0, s0 * 2, Math.round(s0 / 2)].map(x => Math.max(1, Math.min(maxStep, x))))) cands.push(run(st));
+        const covSteps = [1.5, 3, 6, 12].filter(t => t < D * 0.9).map(t => Math.max(1, Math.min(maxStep, Math.round(t / (N - 1) / avg))));
+        for (const st of new Set(covSteps.length ? covSteps : [1])) cands.push(run(st));
         await waitCalm();
         g = gifDecode(buf, { keep: new Set(cands.flatMap(c => c.pick)) }); if (!g) return null;
         const motionOf = (pk) => { let t = 0; for (let j = 1; j < pk.length; j++) { const a = g.frames[pk[j - 1]].data, z = g.frames[pk[j]].data; let d = 0, m = 0; for (let k = 0; k < a.length; k += 4 * 7) { d += Math.abs(a[k] - z[k]) + Math.abs(a[k + 1] - z[k + 1]); m++; } t += d / (2 * m); } return t / (pk.length - 1); };
-        for (const c of cands) { c.motion = motionOf(c.pick); const cov = c.whole ? D : (N - 1) * c.step * avg; c.score = (c.motion < 1.2 ? -5 : 0) - Math.abs(Math.log((c.motion + 0.5) / 9)) - Math.max(0, 0.8 - cov) * 1.5 + (c.whole && D <= 6 ? 0.35 : 0) + Math.random() * 0.25; } // (cov: seconds the 10 frames cover — under ~0.8 s says little)
+        for (const c of cands) { c.motion = motionOf(c.pick); const cov = c.whole ? D : (N - 1) * c.step * avg; c.score = (c.motion < 1.2 ? -5 : 0) - Math.abs(Math.log((c.motion + 0.5) / 9)) - Math.max(0, 0.8 - cov) * 1.5 + 0.18 * Math.log2(Math.max(0.5, cov)) + (c.whole && D <= 6 ? 0.2 : 0) + Math.random() * 0.2; } // (cov: seconds the 10 frames cover — under ~0.8 s says little)
         cands.sort((a, b) => b.score - a.score); const best = cands[0];
         console.log('gallery: gif frames —', n + ' frames, ' + D.toFixed(1) + ' s; tried', cands.map(c => (c.whole ? 'whole' : 'every ' + c.step) + ' (motion ' + c.motion.toFixed(1) + ')').join(', '), '→', best.whole ? 'whole loop' : 'every ' + best.step);
         pick = best.pick; whole = !!best.whole;

@@ -7639,7 +7639,8 @@ const paintedPhoto = () => { const imageId = 'img-' + (++mockImageSeq); return {
 // MOCK_MAX_WAITING wait at once — past that a send holds off (null) until one is done, rather than doubling up.
 const MOCK_MAX_WAITING = 8;
 function mockNextPhoto() {
-  const live = takeLivePhoto();
+  if (pendingPhotos.length && livePhotos.length) fillPendingPhotos(); // (lights already waiting get the ready ones first)
+  const live = pendingPhotos.length ? null : takeLivePhoto(); // (a new send doesn't jump the queue)
   if (live) return live;
   if (pendingPhotos.length >= MOCK_MAX_WAITING && !liveBroken) return null;
   // (no painted stand-ins any more: a light waits on "developing…" until a real one is ready)
@@ -7651,6 +7652,9 @@ function mockNextPhoto() {
 // hand finished live photos to lights still waiting on one (oldest wait first)
 function fillPendingPhotos(usePainted) {
   let changed = false;
+  // the light sent longest ago first (the earlier sends join the map later, but they're further back in time)
+  const sentOf = (ph) => { let m = Infinity; for (const e of events) if (e.imageId === ph.imageId) m = Math.min(m, evSentMs(e) || Infinity); return m; };
+  if (pendingPhotos.length > 1) { const k = new Map(pendingPhotos.map(ph => [ph, sentOf(ph)])); pendingPhotos.sort((a, b) => k.get(a) - k.get(b)); }
   while (pendingPhotos.length && (livePhotos.length || usePainted)) {
     const ph = pendingPhotos.shift();
     if (!events.some(e => e.imageId === ph.imageId)) continue; // its lights have gone already

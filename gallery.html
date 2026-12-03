@@ -217,11 +217,11 @@ async function makeCycleGif(sources, opts) {
     '.pvVidInfo{font-size:10px!important;color:rgba(240,230,210,.45)!important}.pvClip{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;margin-top:10px}.pvClip video{width:100%;display:block;border-radius:4px;background:#000}.pvClip p{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
     '#pvMotion{width:100%;max-width:420px;margin-top:2px}#pvMotionBtn{color:rgba(240,230,210,.6);font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;padding:10px 0 8px}#pvMotionBtn svg{transition:transform .2s}#pvMotion.open #pvMotionBtn svg{transform:rotate(180deg)}#pvMotionBody{display:none;flex-direction:column;gap:10px;padding:12px 14px;border-radius:10px;background:#1e1712}#pvMotion.open #pvMotionBody{display:flex}.pvDial input[disabled]{opacity:.3}' +
     '#pvMotionBody,#pvMotionBody *{font:300 11px "SF Mono",Menlo,monospace!important;letter-spacing:.04em}#pvMotionBody .pvCell{display:flex;align-items:center;gap:12px}#pvMotionBody .pvL{flex:none;width:44px;color:rgba(240,230,210,.6)}#pvMotionBody .pvV{flex:none;min-width:120px;text-align:right;color:#f5eedc}#pvMotionBody .pvNote{color:rgba(240,230,210,.45)}' +
-'.pvPrettyRow{margin-top:14px!important;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center}.pvPrettyRow a{color:rgba(240,230,210,.6);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}#pvPrettyNote{font-size:10px;color:rgba(200,190,255,.6);line-height:1.6}#pvPrettyNote:empty{display:none}#pvPrettyNote a{color:#cfc4ff}' +
+'.pvPrLine{display:flex;gap:16px;align-items:baseline;justify-content:center}#pvSlow i{font-style:normal;opacity:.75;margin-left:5px}body.pvPretty #pvSlow{color:#cfc4ff;text-decoration-color:#9ccfff}.pvPrettyRow{margin-top:14px!important;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center}.pvPrettyRow a{color:rgba(240,230,210,.6);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}#pvPrettyNote{font-size:10px;color:rgba(200,190,255,.6);line-height:1.6}#pvPrettyNote:empty{display:none}#pvPrettyNote a{color:#cfc4ff}' +
     /* the pretty theme: lavender + cool blue, lightly — thin outlines round the settings and motion boxes, lavender slider fills */
     'body.pvPretty .pvPrettyRow a#pvPretty{color:#cfc4ff;text-decoration-color:#9ccfff}body.pvPretty #pvPanel,body.pvPretty #pvMotionBody{background:#191621;box-shadow:0 0 0 1px rgba(140,200,255,.45),0 0 18px rgba(170,150,255,.10)}' +
     'body.pvPretty .pvEdit input[type=range]{background:linear-gradient(to right,#c3b4ff var(--p,0%),rgba(190,175,255,.2) var(--p,0%)) center/100% 2px no-repeat}body.pvPretty .pvV,body.pvPretty .pvChip,body.pvPretty .pvSym,body.pvPretty .pvFoot a{color:#ddd4ff!important}body.pvPretty .pvBoom:not(.on){color:rgba(221,212,255,.3)!important}' +
-    'body.pvPretty #pvStrip{display:none}body.pvPretty .pvStage{box-shadow:0 0 0 1px rgba(140,200,255,.35)}body.pvPretty .pvStage canvas,body.pvPretty .pvStage img,body.pvPretty .pvLiveCv,body.pvPretty .pvStage video{image-rendering:pixelated!important}body.pvPretty #pvStrip canvas.on{outline-color:rgba(156,207,255,.45)}' +
+    'body.pvPretty #pvStrip{display:none}body.pvPretty .pvStage canvas,body.pvPretty .pvStage img,body.pvPretty .pvLiveCv,body.pvPretty .pvStage video{image-rendering:pixelated!important}body.pvPretty #pvStrip canvas.on{outline-color:rgba(156,207,255,.45)}' +
     '.pvStage .pvPrettyVid{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;background:#000;image-rendering:pixelated;pointer-events:none}.pvStage.pvHeld .pvPrettyVid{display:none}' +
     '#pvPrettyBanner{width:100%;max-width:420px;margin:0 0 12px;text-align:center}#pvPrettyBanner .pbOff{background:none;border:0;color:#cfc4ff;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.08em;padding:4px 0;border-bottom:1px solid rgba(156,207,255,.45);cursor:pointer}#pvPrettyBanner .pbInfo{background:none;border:1px solid rgba(240,230,210,.3);color:rgba(240,230,210,.45);font:300 9px "SF Mono",Menlo,monospace;width:15px;height:15px;border-radius:50%;padding:0;margin-left:6px;vertical-align:middle;line-height:13px;cursor:pointer}#pvPrettyBanner .pbVs{display:block;margin-top:6px;opacity:.6}#pvPrettyBanner .pbVs s{text-decoration-thickness:1px;opacity:.8}#pvPrettyBanner .pbFaint{opacity:.45}#pvPrettyBanner p{margin:8px auto 0!important;max-width:360px;text-align:left!important;font-size:10px;line-height:1.55;color:rgba(214,206,255,.75)}' +
     '.pvLineage{margin-top:-4px!important;font-size:11px;color:rgba(240,230,210,.8)}.pvLineage .brLabel{color:rgba(240,230,210,.5);white-space:nowrap}.pvLineage .brIcon{width:1.05em;height:1.05em;vertical-align:-.18em;margin-right:.15em;color:#b5fb00}.pvLineage a{color:#b5fb00;text-decoration:none;padding:8px 2px;margin:-8px -2px}.pvLineage a:active,.pvLineage a.tapped{text-decoration:underline;text-underline-offset:3px}' +
@@ -323,7 +323,7 @@ async function makeCycleGif(sources, opts) {
     }
     // PRETTY MODE (underlined, under the original): the same picture in 4 grays at full definition, a cycle as smooth video
     { const row = document.createElement('p'); row.className = 'pvPrettyRow'; row.hidden = true;
-      row.innerHTML = '<a href="#" id="pvPretty">pretty mode</a><span id="pvPrettyNote"></span>';
+      row.innerHTML = '<span class="pvPrLine"><a href="#" id="pvPretty">pretty mode</a><a href="#" id="pvSlow" hidden>slow-mo</a></span><span id="pvPrettyNote"></span>';
       v.append(row);
       row.querySelector('#pvPretty').addEventListener('click', (e) => { e.preventDefault(); if (window.__pvPrettyToggle) window.__pvPrettyToggle(); });
     }
@@ -341,10 +341,10 @@ async function makeCycleGif(sources, opts) {
         const add = async () => { bn.textContent = '…'; try {
           // with the settings it has now (any edits included), so the collection shows it just like this
           const saved = window.__pvSaved ? window.__pvSaved() : null, item = saved ? { ...bItem, saved, id: bItem.id + '#' + curHash(JSON.stringify(saved)) } : bItem; addedId = item.id;
-          const r = await curBucketAdd(item); ba.classList.add('on'); bn.innerHTML = (r.added ? 'in the bucket' : 'already in the bucket') + ' (' + r.n + ') · <a href="#" class="pvBucketUndo">undo</a>'; } catch (er) { bn.textContent = 'couldn’t add (' + (er.message || er) + ')'; } };
+          const r = await curBucketAdd(item); ba.classList.add('on'); ba.textContent = 'add this version too'; bn.innerHTML = (r.added ? 'in the bucket' : 'already in the bucket') + ' (' + r.n + ') · <a href="#" class="pvBucketUndo">undo</a>'; } catch (er) { bn.textContent = 'couldn’t add (' + (er.message || er) + ')'; } };
         br.addEventListener('click', async (e) => {
           const a = e.target.closest('a'); if (!a) return; e.preventDefault();
-          if (a.classList.contains('pvBucket')) { if (!ba.classList.contains('on')) add(); return; }
+          if (a.classList.contains('pvBucket')) { add(); return; } // (tweaked since? that's a new version — it's added as its own item)
           if (a.classList.contains('pvBucketUndo')) { bn.textContent = '…'; try { await curBucketRemove(addedId); ba.classList.remove('on'); bn.textContent = 'taken out'; } catch (er) { bn.textContent = 'couldn’t undo (' + (er.message || er) + ')'; } }
         });
       }
@@ -496,7 +496,7 @@ function pvCyclePlayer(im, cyc) {
   const buildGif = () => {
     if (!gifFrom || gifBuilt === gifFrom) return gifBusy;
     const from = gifFrom;
-    gifBusy = makeCycleGif(from, { ms: P.ms, boomerang: P.boom }).then(b => { if (!b || gifFrom !== from) return; const u = URL.createObjectURL(b); if (P.gifUrl) URL.revokeObjectURL(P.gifUrl); P.gifUrl = u; P.gifBlob = b; im.src = u; gifBuilt = from; });
+    gifBusy = makeCycleGif(from, { ms: P.ms, boomerang: P.boom }).then(b => { if (!b || gifFrom !== from) return; const u = URL.createObjectURL(b); if (P.gifUrl) URL.revokeObjectURL(P.gifUrl); P.gifUrl = u; P.gifBlob = b; if (!P.prettyGif) im.src = u; gifBuilt = from; }); // (in pretty, press-and-hold keeps pretty's GIF)
     return gifBusy;
   };
   im.addEventListener('touchstart', buildGif, { passive: true });
@@ -814,7 +814,15 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         P.onGifReady = () => { if (prettyOn || !P.gifBlob) return; say('<a href="#" id="pvCycGif">save gif</a> · ' + (P.gifBlob.size / 1048576).toFixed(1) + ' MB'); note.querySelector('#pvCycGif').onclick = (e) => { e.preventDefault(); shareBlob(P.gifBlob, 'cycle-' + Date.now() + '.gif', 'image/gif'); }; };
         if (P.gifBlob) P.onGifReady();
       }
-      let player = null; // the smooth cycle on show: { cv, raf, reorder }
+      let player = null; // the smooth cycle on show: { cv, raf, reorder, reslow }
+      // SLOW-MO (pretty): each tap halves the speed — ½, ¼, ⅛ — then back to normal. What's saved plays the same.
+      let slow = 1; const slowLink = row && row.querySelector('#pvSlow');
+      const slowLabel = () => { if (slowLink) slowLink.innerHTML = 'slow-mo' + (slow < 1 ? '<i>' + ({ 0.5: '½', 0.25: '¼', 0.125: '⅛' })[slow] + '</i>' : ''); };
+      if (slowLink) slowLink.addEventListener('click', (e) => { e.preventDefault(); const was = slow; slow = slow === 1 ? 0.5 : slow === 0.5 ? 0.25 : slow === 0.25 ? 0.125 : 1; slowLabel(); if (player && player.reslow) player.reslow(was); });
+      // press-and-hold's GIF: pretty's own while pretty is on, the regular cycle's otherwise
+      let pressUrl = null;
+      const setPressGif = (b) => { if (!P) return; P.prettyGif = true; if (pressUrl) URL.revokeObjectURL(pressUrl); pressUrl = URL.createObjectURL(b); im.src = pressUrl; };
+      const unsetPressGif = () => { if (!P || !P.prettyGif) return; P.prettyGif = false; if (pressUrl) { URL.revokeObjectURL(pressUrl); pressUrl = null; } if (P.gifUrl) im.src = P.gifUrl; };
       window.__pvPrettyBoom = (boom) => { if (!prettyOn || !player || !player.reorder) return false; player.reorder(boom); return true; };
       const dropVid = () => { const had = !!player; if (player) { clearTimeout(player.raf); player = null; } if (P) { P.prettyHold = false; if (had) P.draw(P.cur); } if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; } vidBlob = null; };
       const lerpSt = (a, b, f) => { const o = JSON.parse(JSON.stringify(a)); for (const id of new Set([...Object.keys(a.sliders || {}), ...Object.keys(b.sliders || {})])) { const v = (+(a.sliders[id] || 0)) + ((+(b.sliders[id] || 0)) - (+(a.sliders[id] || 0))) * f; if (v > 0.05) o.sliders[id] = Math.round(v * 10) / 10; else delete o.sliders[id]; } return o; };
@@ -888,16 +896,17 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         // (timed by the clock, like the 10-frame cycle: a frame is never skipped ahead of or bunched up)
         const loop = () => {
           if (!player || player.cv !== cv) return;
-          const el = performance.now() - t0, j = Math.floor(el * fps / 1000);
+          const f = fps * slow, el = performance.now() - t0, j = Math.floor(el * f / 1000); // (slow-mo: the same frames, played slower)
           if (order[j % order.length] !== shown) { shown = order[j % order.length]; paint(shown); }
-          player.raf = setTimeout(loop, Math.max(4, (j + 1) * 1000 / fps - el)); // (wakes right at the next frame)
+          player.raf = setTimeout(loop, Math.max(4, (j + 1) * 1000 / f - el)); // (wakes right at the next frame)
         };
         // (boomerang on / off just changes the order the same frames play in — nothing to re-make)
-        player = { cv, raf: 0, reorder: (boom) => { const was = order.length; order = []; for (let k = 0; k < count; k++) order.push(k); if (boom) for (let k = count - 2; k >= 1; k--) order.push(k); t0 = performance.now(); vidBlob = null; gifBlob = null; if (gifEst != null) gifEst = gifEst * order.length / Math.max(1, was); sayLinks(); } }; paint(order[0]); shown = order[0]; player.raf = setTimeout(loop, 1000 / fps);
+        player = { cv, raf: 0, reslow: (from) => { const now = performance.now(), j = Math.floor((now - t0) * fps * from / 1000); t0 = now - j * 1000 / (fps * slow); vidBlob = null; gifBlob = null; sayLinks(); keepPressGif(); }, // (slow-mo changed: carry on from the same frame)
+          reorder: (boom) => { const was = order.length; order = []; for (let k = 0; k < count; k++) order.push(k); if (boom) for (let k = count - 2; k >= 1; k--) order.push(k); t0 = performance.now(); vidBlob = null; gifBlob = null; if (gifEst != null) gifEst = gifEst * order.length / Math.max(1, was); sayLinks(); keepPressGif(); } }; paint(order[0]); shown = order[0]; player.raf = setTimeout(loop, 1000 / fps);
         P.prettyHold = true; // (the smooth cycle covers the 10-frame one now — no need to keep drawing under it)
         const secs = order.length / fps;
         // SAVE GIF: its size is worked out from a few frames straight away (the whole GIF is made when you tap)
-        const GIF_UP = 2, gifCs = Math.max(2, Math.round(100 / fps)); let gifBlob = null, gifEst = null;
+        const GIF_UP = 2, gifCs = () => Math.max(2, Math.round(100 / (fps * slow))); let gifBlob = null, gifEst = null; // (gifCs: each frame's time, slow-mo included)
         const links = () => '<span style="opacity:.6">(' + distinct + ' different · ' + W + '×' + H + ')</span> · <a href="#" id="pvPrettySave">save mp4</a>' + (vidBlob ? ' · ' + (vidBlob.size / 1048576).toFixed(1) + ' MB' : '') +
           ' · <a href="#" id="pvPrettyGif">save gif</a> · ' + (gifBlob ? (gifBlob.size / 1048576).toFixed(1) + ' MB' : gifEst != null ? '~' + gifEst.toFixed(1) + ' MB' : '…');
         const sayLinks = () => { say(count + ' frames · ' + fps + ' fps · ' + links()); note.querySelector('#pvPrettySave').onclick = onSave; note.querySelector('#pvPrettyGif').onclick = onGif; };
@@ -910,7 +919,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           e.preventDefault(); if (!live()) return;
           if (!gifBlob) {
             say('making the gif…');
-            gifBlob = await gifEncodeGray(frames, order, W, H, gifCs, GIF_UP, (j, m) => { if (live() && j % 6 === 0) say('making the gif… ' + Math.round(j / m * 100) + '%'); }, () => !live());
+            gifBlob = await gifEncodeGray(frames, order, W, H, gifCs(), GIF_UP, (j, m) => { if (live() && j % 6 === 0) say('making the gif… ' + Math.round(j / m * 100) + '%'); }, () => !live());
             if (!gifBlob || !live()) return; sayLinks();
           }
           share(gifBlob, 'pretty-' + Date.now() + '.gif', 'image/gif');
@@ -922,7 +931,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
             say('making the video…');
             const fc = document.createElement('canvas'); fc.width = W; fc.height = H; const fx = fc.getContext('2d'), fi = fx.createImageData(W, H), fp = fi.data;
             const fromFrame = async (k) => { const f = frames[k]; for (let i = 0, j = 0; i < f.length; i++, j += 4) { const v = f[i]; fp[j] = v; fp[j + 1] = v; fp[j + 2] = v; fp[j + 3] = 255; } fx.putImageData(fi, 0, 0); return fc; };
-            try { vidBlob = await ed.curatorEncodeMp4(count, order, fps, fromFrame, (j, m) => { if (live()) say('making the video… ' + Math.round(j / m * 100) + '%'); }, () => !live()); }
+            try { vidBlob = await ed.curatorEncodeMp4(count, order, fps * slow, fromFrame, (j, m) => { if (live()) say('making the video… ' + Math.round(j / m * 100) + '%'); }, () => !live()); }
             catch (er) { say('couldn’t make the video — ' + pvEsc(er.message || er)); return; }
             if (!vidBlob || !live()) return;
             sayLinks();
@@ -930,8 +939,13 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           share(vidBlob, 'pretty-' + Date.now() + '.mp4', 'video/mp4');
         };
         sayLinks();
+        // PRESS AND HOLD in pretty saves this same GIF (the one "save gif" makes): it's made in the background once
+        // the smooth cycle is up — and again after a boomerang / slow-mo change — and put behind the picture
+        let pressT = 0;
+        const keepPressGif = () => { clearTimeout(pressT); pressT = setTimeout(async () => { if (!live()) return; const b = gifBlob || await gifEncodeGray(frames, order, W, H, gifCs(), GIF_UP, null, () => !live()); if (!b || !live()) return; gifBlob = b; sayLinks(); setPressGif(b); }, 600); };
+        keepPressGif();
         // the GIF's size, estimated from 3 frames spread through it
-        (async () => { const pick = [...new Set([0, order.length >> 1, order.length - 1])].map(j => order[j]); const b = await gifEncodeGray(frames, pick, W, H, gifCs, GIF_UP, null, () => !live()); if (!b || !live()) return; gifEst = Math.max(0.05, (b.size - 800) / pick.length * order.length / 1048576); if (!gifBlob) sayLinks(); })();
+        (async () => { const pick = [...new Set([0, order.length >> 1, order.length - 1])].map(j => order[j]); const b = await gifEncodeGray(frames, pick, W, H, gifCs(), GIF_UP, null, () => !live()); if (!b || !live()) return; gifEst = Math.max(0.05, (b.size - 800) / pick.length * order.length / 1048576); if (!gifBlob) sayLinks(); })();
       };
       const schedule = () => {
         if (!prettyOn || !P) return;
@@ -959,7 +973,8 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         } else if (!prettyOn && ban) ban.remove();
         ed.curatorPretty(prettyOn);
         if (prettyOn && P && P.paused) { P.paused = false; const st = document.getElementById('pvStrip'); if (st) st.classList.remove('paused'); if (P.stage) P.stage.classList.remove('pvHeld'); } // (no strip in pretty: nothing stays held)
-        if (!prettyOn) { gen++; clearTimeout(timer); dropVid(); say(''); if (P) { P.prettyHold = false; P.onGifReady(); } }
+        if (slowLink) { slowLink.hidden = !prettyOn || !P; if (!prettyOn) { slow = 1; slowLabel(); } }
+        if (!prettyOn) { gen++; clearTimeout(timer); dropVid(); unsetPressGif(); say(''); if (P) { P.prettyHold = false; P.onGifReady(); } }
         remake(); // (a cycle: re-makes its frames, and schedules the smooth video through P.onEdit)
       };
     }

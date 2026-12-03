@@ -2850,6 +2850,9 @@ function updatePanBounds() {
 }
 const zoomBehavior = d3.zoom()
   .scaleExtent([0.25, 38])
+  // glides (going to a light) slide straight there at the same zoom — d3's default zooms out and back in on the way,
+  // which made jumps across the map feel jolting
+  .interpolate(d3.interpolate)
 
   .on('zoom', (event) => {
     const se = event.sourceEvent;

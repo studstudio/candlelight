@@ -6291,7 +6291,9 @@ const mk = () => document.createElement('canvas');
 const grayCv = mk(), halfCv = mk(), qCv = mk(), midCv = mk();
 let grayFor = '', revealRaf = 0;
 function sizeReveal(cssW, cssH) {
-  const k = cssW >= 200 || cssH >= 200 ? Math.min(2, Math.max(1, Math.round(window.devicePixelRatio || 1))) : 1;
+  // (drawn at the screen's real pixels — 3 per point on most iPhones — so the browser never stretches the canvas;
+  // a lamp photo that doesn't land on a whole number of screen pixels is fitted by fitCopy, below)
+  const k = cssW >= 200 || cssH >= 200 ? Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1))) : 1;
   const w = cssW * k, h = cssH * k;
   cardCssW = cssW; cardCssH = cssH;
   VW = w; VH = h; imgWrap.style.width = cssW + 'px'; imgWrap.style.height = cssH + 'px';
@@ -6498,6 +6500,22 @@ function buildGray() { // area-average the photo down 4x (two exact 2:1 halvings
 // the same crisp black & white look, just smaller. Card-sized pictures are drawn as they are.
 // (a cycle's frames each get their own copy, kept while the card shows them)
 const cardCopies = new Map();
+// FITTING A LAMP PHOTO to the card's screen pixels: at a whole-number scale (1:1, 2x…) every lamp pixel is drawn as an
+// even block. At an in-between scale (a 400-wide photo on a 600-pixel card: 1.5x) plain hard pixels come out 1 and 2
+// wide in turn, which tears fine patterns (grids, scan lines, ordered dither) into a cut-up mess. Then the photo is
+// blown up by a whole number with hard pixels first and brought down smoothly: every lamp pixel the same size, with
+// soft edges where it can't line up — the pattern stays even.
+function fitCopy(im, sx, sy, sw, sh) {
+  const r = VW / sw; if (Math.abs(r - Math.round(r)) < 0.02 && Math.round(r) >= 1) return null; // (a whole number: drawn as it is, hard pixels)
+  const key = 'fit|' + im.src + '|' + VW + 'x' + VH + '|' + [sx, sy, sw, sh].join(',');
+  if (cardCopies.has(key)) return cardCopies.get(key);
+  if (cardCopies.size > 48) cardCopies.clear();
+  const U = Math.max(2, Math.ceil(2 * VW / sw)), up = mk(); up.width = Math.round(sw * U); up.height = Math.round(sh * U);
+  const ug = up.getContext('2d'); ug.imageSmoothingEnabled = false; ug.drawImage(im, sx, sy, sw, sh, 0, 0, up.width, up.height);
+  let src = up; while (src.width / 2 >= VW) { const c = mk(); c.width = Math.round(src.width / 2); c.height = Math.round(src.height / 2); const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, c.width, c.height); src = c; }
+  const out = mk(); out.width = VW; out.height = VH; const og = out.getContext('2d'); og.imageSmoothingEnabled = true; og.imageSmoothingQuality = 'high'; og.drawImage(src, 0, 0, VW, VH);
+  out.src = key; cardCopies.set(key, out); return out;
+}
 function cardImage(im = imgEl) {
   const iw = im.naturalWidth, ih = im.naturalHeight;
   if (iw <= VW * 1.25 && ih <= VH * 1.25) return null;
@@ -6570,7 +6588,8 @@ function startCycle(ev) {
     lookShowFrame(idx);
     const [sx, sy, sw, sh] = coverRect(im), card = cardImage(im);
     showCtx.globalAlpha = 1; showCtx.clearRect(0, 0, VW, VH); showCtx.imageSmoothingEnabled = false;
-    if (card) showCtx.drawImage(card, 0, 0); else showCtx.drawImage(im, sx, sy, sw, sh, 0, 0, VW, VH);
+    const fit = card ? null : fitCopy(im, sx, sy, sw, sh);
+    if (card) showCtx.drawImage(card, 0, 0); else if (fit) showCtx.drawImage(fit, 0, 0); else showCtx.drawImage(im, sx, sy, sw, sh, 0, 0, VW, VH);
   };
   const step = () => {
     if (!live()) return;
@@ -6602,7 +6621,8 @@ function drawReveal(t) { // t: 0 → 1
   showCtx.imageSmoothingEnabled = true; showCtx.globalAlpha = a; showCtx.drawImage(grayCv, 0, 0);
   const card = cardImage();
   showCtx.imageSmoothingEnabled = false; showCtx.globalAlpha = a * sharp;
-  if (card) showCtx.drawImage(card, 0, 0); else showCtx.drawImage(imgEl, sx, sy, sw, sh, 0, 0, VW, VH);
+  const fit = card ? null : fitCopy(imgEl, sx, sy, sw, sh);
+  if (card) showCtx.drawImage(card, 0, 0); else if (fit) showCtx.drawImage(fit, 0, 0); else showCtx.drawImage(imgEl, sx, sy, sw, sh, 0, 0, VW, VH);
   // the picture comes in as a soft wavefront travelling away from the text: downward if the photo sits below
   // the text, upward if it sits above (the front is wide and feathered, and has passed everything by ~90 %)
   const up = !!(cardAnchor && cardAnchor.imgAbove), FW = 0.6, c = ease01(t / 0.9) * (1 + FW), wave = showCtx.createLinearGradient(0, 0, 0, VH);

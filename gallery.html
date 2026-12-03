@@ -179,11 +179,11 @@ async function makeCycleGif(sources, opts) {
     /* the pretty theme: lavender + cool blue, lightly — thin outlines round the settings and motion boxes, lavender slider fills */
     'body.pvPretty .pvPrettyRow a#pvPretty{color:#cfc4ff;text-decoration-color:#9ccfff}body.pvPretty #pvPanel,body.pvPretty #pvMotionBody{background:#191621;box-shadow:0 0 0 1px rgba(140,200,255,.45),0 0 18px rgba(170,150,255,.10)}' +
     'body.pvPretty .pvEdit input[type=range]{background:linear-gradient(to right,#c3b4ff var(--p,0%),rgba(190,175,255,.2) var(--p,0%)) center/100% 2px no-repeat}body.pvPretty .pvV,body.pvPretty .pvChip,body.pvPretty .pvSym,body.pvPretty .pvFoot a{color:#ddd4ff!important}' +
-    'body.pvPretty .pvStage{box-shadow:0 0 0 1px rgba(140,200,255,.35)}body.pvPretty .pvStage canvas,body.pvPretty .pvStage img,body.pvPretty .pvLiveCv,body.pvPretty .pvStage video{image-rendering:pixelated!important}body.pvPretty #pvStrip canvas.on{outline-color:rgba(156,207,255,.45)}' +
+    'body.pvPretty #pvStrip{display:none}body.pvPretty .pvStage{box-shadow:0 0 0 1px rgba(140,200,255,.35)}body.pvPretty .pvStage canvas,body.pvPretty .pvStage img,body.pvPretty .pvLiveCv,body.pvPretty .pvStage video{image-rendering:pixelated!important}body.pvPretty #pvStrip canvas.on{outline-color:rgba(156,207,255,.45)}' +
     '.pvStage video.pvPrettyVid{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;background:#000}.pvStage.pvHeld video.pvPrettyVid{display:none}' +
     '#pvPrettyBanner{width:100%;max-width:420px;margin:0 0 12px;text-align:center}#pvPrettyBanner .pbOff{background:none;border:0;color:#cfc4ff;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.08em;padding:4px 10px;border-bottom:1px solid rgba(156,207,255,.45);cursor:pointer}#pvPrettyBanner .pbInfo{background:none;border:1px solid rgba(240,230,210,.3);color:rgba(240,230,210,.45);font:300 9px "SF Mono",Menlo,monospace;width:15px;height:15px;border-radius:50%;padding:0;margin-left:6px;vertical-align:middle;line-height:13px;cursor:pointer}#pvPrettyBanner p{margin:8px auto 0!important;max-width:360px;font-size:10px;line-height:1.55;color:rgba(214,206,255,.75)}' +
     '.pvLineage{margin-top:-4px!important;font-size:11px;color:rgba(240,230,210,.5)}.pvLineage a{color:inherit;text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}' +
-    '.pvVerdictRow{margin-top:10px!important;display:flex;gap:16px;justify-content:center;align-items:baseline}.pvVerdictRow a{color:rgba(240,230,210,.5);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.25);font-size:11px}.pvVerdictRow a.on{color:#f0e6d2}.pvVerdictRow.sent a:not(.on){opacity:.3}#pvVerdictNote{font-size:10px;color:rgba(240,230,210,.5)}' +
+    '.pvVerdictRow{margin-top:10px!important;display:flex;gap:16px;justify-content:center;align-items:baseline}.pvVerdictRow a{color:rgba(240,230,210,.5);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.25);font-size:11px}.pvVerdictRow a.on{color:#f0e6d2}.pvVerdictRow.sent a:not(.on){opacity:.3}#pvVerdictNote,.pvBucketNote{font-size:10px;color:rgba(240,230,210,.5)}.pvBucketRow{margin-top:4px!important}.pvBucketNote a{font-size:10px!important}' +
     '.pvFoot2{margin-top:6px}#pvSend{-webkit-touch-callout:default}.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
   const blackBar = () => { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#000000')); }; // the address bar: black here, not the gallery's beige
   blackBar();
@@ -280,6 +280,19 @@ async function makeCycleGif(sources, opts) {
     { const vr = document.createElement('p'); vr.className = 'pvVerdictRow';
       vr.innerHTML = '<a href="#" data-v="exceptional">exceptional</a><a href="#" data-v="ok">ok</a><a href="#" data-v="underwhelming">underwhelming</a><span id="pvVerdictNote"></span>';
       v.append(vr);
+      // THE BUCKET: keep this source for good (the "collection" samples draw from it)
+      let bItem = null; try { bItem = JSON.parse(q.get('bucket') || 'null'); } catch (e) {}
+      if (bItem) {
+        const br = document.createElement('p'); br.className = 'pvVerdictRow pvBucketRow';
+        br.innerHTML = '<a href="#" class="pvBucket">add to bucket</a><span class="pvBucketNote"></span>'; v.append(br);
+        const bn = br.querySelector('.pvBucketNote'), ba = br.querySelector('.pvBucket');
+        const add = async () => { bn.textContent = '…'; try { const r = await curBucketAdd(bItem); ba.classList.add('on'); bn.innerHTML = (r.added ? 'in the bucket' : 'already in the bucket') + ' (' + r.n + ') · <a href="#" class="pvBucketUndo">undo</a>'; } catch (er) { bn.textContent = 'couldn’t add (' + (er.message || er) + ')'; } };
+        br.addEventListener('click', async (e) => {
+          const a = e.target.closest('a'); if (!a) return; e.preventDefault();
+          if (a.classList.contains('pvBucket')) { if (!ba.classList.contains('on')) add(); return; }
+          if (a.classList.contains('pvBucketUndo')) { bn.textContent = '…'; try { await curBucketRemove(bItem.id); ba.classList.remove('on'); bn.textContent = 'taken out'; } catch (er) { bn.textContent = 'couldn’t undo (' + (er.message || er) + ')'; } }
+        });
+      }
       const note = vr.querySelector('#pvVerdictNote');
       vr.addEventListener('click', async (e) => {
         const a = e.target.closest('a[data-v]'); if (!a) return; e.preventDefault();
@@ -741,6 +754,8 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         timer = setTimeout(() => { build().catch(e => { console.warn('pretty video', e); say('couldn’t make the video — ' + pvEsc(e.message || e)); }); }, 700);
       };
       if (P) P.onEdit = () => { if (prettyOn) schedule(); };
+      // (pretty has no frame strip — it's hundreds of frames: a tap on the picture pauses / plays the smooth video)
+      if (P && P.stage) P.stage.addEventListener('click', () => { if (!prettyOn || !vid) return; if (vid.paused) vid.play().catch(() => {}); else vid.pause(); });
       window.__pvPrettyToggle = () => {
         prettyOn = !prettyOn;
         document.body.classList.toggle('pvPretty', prettyOn);
@@ -755,6 +770,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } else if (!prettyOn && ban) ban.remove();
         ed.curatorPretty(prettyOn);
+        if (prettyOn && P && P.paused) { P.paused = false; const st = document.getElementById('pvStrip'); if (st) st.classList.remove('paused'); if (P.stage) P.stage.classList.remove('pvHeld'); } // (no strip in pretty: nothing stays held)
         if (!prettyOn) { gen++; clearTimeout(timer); dropVid(); say(''); if (P) P.prettyHold = false; }
         remake(); // (a cycle: re-makes its frames, and schedules the smooth video through P.onEdit)
       };
@@ -1398,6 +1414,15 @@ const curChange = (a, b) => { if (!a || !b) return null; let t = 0; for (let i =
 async function curVerdict(body) {
   const r = await fetch(CANDLE_WORKER + '/curate/verdict', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error('verdict ' + r.status); return r.json();
+}
+// THE BUCKET (the "collection"): sources kept for good — links only, on the worker
+async function curBucketAdd(item) {
+  const r = await fetch(CANDLE_WORKER + '/curate/bucket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item }) });
+  if (!r.ok) throw new Error('bucket ' + r.status); return r.json();
+}
+async function curBucketRemove(id) {
+  const r = await fetch(CANDLE_WORKER + '/curate/bucket?id=' + encodeURIComponent(id), { method: 'DELETE' });
+  if (!r.ok) throw new Error('bucket ' + r.status); return r.json();
 }
 async function curUndo(r) { // takes back a verdict just sent (r = what /curate/verdict answered: {id, undo})
   const x = await fetch(CANDLE_WORKER + '/curate/verdict?id=' + encodeURIComponent(r.id) + '&undo=' + encodeURIComponent(r.undo), { method: 'DELETE' });
@@ -6329,6 +6354,7 @@ function openPhotoTab(forEv) { // (forEv: a light other than the card's — from
     (ev && ev.source ? '&source=' + encodeURIComponent(ev.source) : '') +
     (ev ? '&kind=' + MOCK_KIND_NAMES[ev.video ? (/^gif/.test(ev.video.span || '') ? 'gif' : 'video') : (cyc ? 'cycle' : 'still')][0] : '') + // (CURATION: what it is, where it came from)
     (ev && ev.origin ? '&origin=' + encodeURIComponent(JSON.stringify(ev.origin)) : '') +
+    (ev && ev.bucketItem ? '&bucket=' + encodeURIComponent(JSON.stringify(ev.bucketItem)) : '') + // (THE BUCKET: what to keep if it's added)
     (ev ? '&light=' + encodeURIComponent(String(ev.itemId || ev.id || evKey(ev))) + '&place=' + encodeURIComponent(placeName(ev.sentGeo) || '') : '') +
     (ev && remixChain(ev).length ? '&chain=' + encodeURIComponent(JSON.stringify(remixChain(ev).map(c => ({ id: String(c.id), place: c.place })))) : ''), '_blank'); // (REMIX LINEAGE: which light, from where) // source: its page on Commons (the credit links there) // src: the original picture, so the tab can re-edit it
 }
@@ -6379,12 +6405,13 @@ function photoTitle(ev) {
 let videoWhy = '', videoTrouble = '', videoOk = 0, videoBad = 0, qualitySkips = 0, tasteSkips = 0; // (testing) how videos are faring, shown on the samples button
 // four kinds of sample: STILL (one picture), DRIFT (a photo cycle — the sliders drift over one photo),
 // GIF (a GIF cycle — from Are.na GIFs) and VIDEO (a video cycle — cut from a video clip)
-const MOCK_KIND_NAMES = { still: ['still', 'still'], cycle: ['drift', 'drift (photo cycle)'], gif: ['gif', 'gif cycle'], video: ['video', 'video cycle'], all: ['all', 'all kinds'] }; // [short name, button label]
+const MOCK_KIND_NAMES = { still: ['still', 'still'], cycle: ['drift', 'drift (photo cycle)'], gif: ['gif', 'gif cycle'], video: ['video', 'video cycle'], all: ['all', 'all kinds'], collection: ['collection', 'collection (the bucket)'] }; // [short name, button label]
 // ALL: each new sample is one of the four, at random — still 20% · drift 25% · gif 35% · video 20%
 const MOCK_ALL_MIX = [['still', 0.2], ['cycle', 0.25], ['gif', 0.35], ['video', 0.2]];
 const mockAllPick = () => { let r = Math.random(); for (const [k, w] of MOCK_ALL_MIX) { if ((r -= w) < 0) return k; } return 'gif'; };
 const dullRejects = []; // (see DULL REJECTS)
-const mockMotion = () => mockKind === 'gif' || mockKind === 'video' || mockKind === 'all'; // made from a GIF or a clip (or might be)
+let bucketCache = null, bucketAt = 0, bucketTrouble = ''; // (see THE COLLECTION)
+const mockMotion = () => mockKind === 'gif' || mockKind === 'video' || mockKind === 'all' || mockKind === 'collection'; // made from a GIF or a clip (or might be)
 let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v3'); } catch (e) {} return MOCK_KIND_NAMES[v] ? v : 'gif'; })();
 // toggle (testing): sample photos made as cycles (default) or stills — applies to photos made from now on;
 // an open card starts / stops playing straight away
@@ -6393,11 +6420,12 @@ let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v
   btn.id = 'mockKindBtn';
   // (testing) in video mode, if videos keep failing the reason shows on the button (they fall back to photo cycles)
   // (a tally: videos made / videos that failed, and the last failure's reason — one bad clip among good ones is normal)
-  const label = () => { btn.textContent = 'samples: ' + MOCK_KIND_NAMES[mockKind][1] + (mockMotion() && (videoOk || videoBad) ? ' — ' + videoOk + ' ok · ' + videoBad + ' failed' + (videoTrouble ? ' (last: ' + videoTrouble.slice(0, 40) + ')' : '') : '') + (qualitySkips ? ' · ' + qualitySkips + ' dull skipped' : '') + ' ▸'; };
+  const label = () => { btn.textContent = 'samples: ' + MOCK_KIND_NAMES[mockKind][1] + (mockKind === 'collection' && bucketTrouble ? ' — ' + bucketTrouble : '') + (mockMotion() && (videoOk || videoBad) ? ' — ' + videoOk + ' ok · ' + videoBad + ' failed' + (videoTrouble ? ' (last: ' + videoTrouble.slice(0, 40) + ')' : '') : '') + (qualitySkips ? ' · ' + qualitySkips + ' dull skipped' : '') + ' ▸'; };
   window.__mockKindLabel = label;
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    mockKind = { gif: 'video', video: 'cycle', cycle: 'still', still: 'all', all: 'gif' }[mockKind]; // gif → video → drift → still → all → gif
+    mockKind = { gif: 'video', video: 'cycle', cycle: 'still', still: 'all', all: 'collection', collection: 'gif' }[mockKind]; // gif → video → drift → still → all → collection → gif
+    bucketAt = 0; // (collection: re-read the bucket — something may have just been added)
     try { localStorage.setItem('mockKind.v3', mockKind); } catch (err) {}
     livePhotos.length = 0; // the ready-made ones were the other kind: make fresh ones of this kind
     if (selectedKey && cardEl.classList.contains('open')) { if (mockKind !== 'still') startCycle(events.find(x => evKey(x) === selectedKey)); else { stopCycle(); drawReveal(1); } }
@@ -6909,7 +6937,7 @@ const livePhotos = [], liveUsed = new Set(), liveUrls = new Set();
 // little animation made from its one Commons picture — the editor just moves its settings frame to frame
 // (curatorRenderCycle). A photo then carries frames: [frame URLs] (frames[0] is imageUrl), boomerang and
 // frameMs, and its card plays them on loop / back and forth for as long as it's open. 'still' = as before.
-const PHOTO_FIELDS = ['imageUrl', 'origUrl', 'credit', 'source', 'look', 'frames', 'boomerang', 'frameMs', 'anim', 'srcs', 'video', 'clipUrl', 'origin', 'remix']; // what a light copies from its photo
+const PHOTO_FIELDS = ['imageUrl', 'origUrl', 'credit', 'source', 'look', 'frames', 'boomerang', 'frameMs', 'anim', 'srcs', 'video', 'clipUrl', 'origin', 'remix', 'bucketItem']; // what a light copies from its photo
 const photoFields = (p) => Object.fromEntries(PHOTO_FIELDS.map(k => [k, p[k] ?? null]));
 let liveRun = 0, liveBeat = 0; // (watchdog: a run that hangs — a fetch or the editor stuck after the phone slept — is abandoned and a fresh one starts)
 let liveBroken = !LIVE_CURATION, liveFilling = false, liveFails = 0, liveFrame = null, commonsLists = null;
@@ -6965,7 +6993,8 @@ async function randomCommonsPhoto() { // a free-licence picture not used yet in 
     const res = await fetch(ii.thumburl || ii.url); if (!res.ok) continue;
     const artist = (stripTags(m.Artist?.value) || 'unknown').slice(0, 80);
     const source = ii.descriptionurl || 'https://commons.wikimedia.org/wiki/' + encodeURIComponent(title.replace(/ /g, '_')); // its page on Commons
-    return { blob: await res.blob(), credit: `${artist} · ${license} · Wikimedia Commons`.slice(0, 150), title: name, source };
+    const credit = `${artist} · ${license} · Wikimedia Commons`.slice(0, 150);
+    return { blob: await res.blob(), credit, title: name, source, item: { id: 'commons:' + title, kind: 'photo', url: ii.thumburl || ii.url, title: name, credit, page: source, host: 'commons' } };
   }
   throw new Error('no usable picture after 8 tries');
 }
@@ -7024,7 +7053,8 @@ async function randomCommonsVideo() { // { blob, credit, title, source, duration
     const res = await fetch(pick.src); if (!res.ok) { videoWhy = 'download ' + res.status; continue; }
     const artist = (stripTags(m.Artist?.value) || 'unknown').slice(0, 80);
     const source = vi.descriptionurl || 'https://commons.wikimedia.org/wiki/' + encodeURIComponent(title.replace(/ /g, '_'));
-    return { blob: await res.blob(), credit: `${artist} · ${license} · Wikimedia Commons`.slice(0, 150), title: name, source, duration: dur };
+    const credit = `${artist} · ${license} · Wikimedia Commons`.slice(0, 150);
+    return { blob: await res.blob(), credit, title: name, source, duration: dur, item: { id: 'commons:' + title, kind: 'video', url: pick.src, title: name, credit, page: source, host: 'commons', duration: dur } };
   }
   throw new Error('no usable video after 10 tries (last: ' + videoWhy + ')');
 }
@@ -7207,7 +7237,8 @@ async function randomArenaPhoto() { // { blob, credit, title, source }
       const res = await fetch(url); if (!res.ok) continue;
       const blob = await res.blob(); if (blob.size < 15000) continue; // icons / tiny scraps
       const who = (b.user && (b.user.full_name || b.user.username)) || (b.connected_by_username) || 'someone';
-      return { blob, credit: (who + ' · Are.na').slice(0, 150), title: (b.title || b.generated_title || 'Are.na image').slice(0, 60), source: 'https://www.are.na/block/' + b.id };
+      const credit = (who + ' · Are.na').slice(0, 150), title = (b.title || b.generated_title || 'Are.na image').slice(0, 60), source = 'https://www.are.na/block/' + b.id;
+      return { blob, credit, title, source, item: { id: key, kind: 'photo', url, title, credit, page: source, host: 'arena', channel: slug || '', user: who } };
     } catch (e) {}
   }
   throw new Error('no usable Are.na image after 8 tries');
@@ -7277,7 +7308,8 @@ async function gifPicFromBlock(b) { // one Are.na GIF block → { blob, frameBlo
       const secs = pick.reduce((t, i, j) => t + (j ? g.frames.slice(pick[j - 1], i).reduce((u, f) => u + f.delay, 0) : 0), 0) / 1000;
       const who = (b.user && (b.user.full_name || b.user.username)) || 'someone';
       return { blob: new Blob([buf], { type: 'image/gif' }), frameBlobs, boomerang, meta: { span, seconds: +secs.toFixed(2), start: 0, duration: +(g.frames.reduce((t, f) => t + f.delay, 0) / 1000).toFixed(2), motion: null, frames: n, gifStart: gStart, gifStep: gStep },
-        credit: (who + ' · Are.na').slice(0, 150), title: (b.title || b.generated_title || 'Are.na GIF').slice(0, 60), source: 'https://www.are.na/block/' + b.id };
+        credit: (who + ' · Are.na').slice(0, 150), title: (b.title || b.generated_title || 'Are.na GIF').slice(0, 60), source: 'https://www.are.na/block/' + b.id,
+        item: { id: 'arena:' + b.id, kind: 'gif', url: b.image.original.url, title: (b.title || b.generated_title || 'Are.na GIF').slice(0, 60), credit: (who + ' · Are.na').slice(0, 150), page: 'https://www.are.na/block/' + b.id, host: 'arena', channel: b.__slug || '', user: who } };
     } catch (e) { videoWhy = 'gif: ' + e.message; }
     return null;
 }
@@ -7308,34 +7340,56 @@ async function fetchMedia(u) { // straight from the source, else through the wor
   try { const r = await fetch(u); if (r.ok) return r; } catch (e) {}
   const r2 = await fetch(`${WORKER_BASE_URL}/curate/media?u=${encodeURIComponent(u)}`); if (!r2.ok) throw new Error('media ' + r2.status); return r2;
 }
-async function photoFromPool() {
-  for (let t = 0; t < 4; t++) {
-    const it = await poolTake('photo'); if (!it) return null;
-    try { const blob = await (await fetchMedia(it.url)).blob(); if (blob.size < 15000) continue; return { blob, credit: it.credit, title: it.title, source: it.page, origin: originOf(it) }; } catch (e) {}
+// one candidate (a pool's, or the bucket's — same shape) → a picture ready to be made, or null if it won't do
+async function photoFromItem(it) {
+  try { const blob = await (await fetchMedia(it.url)).blob(); if (blob.size < 15000 && !it.addedAt) return null; return { blob, credit: it.credit, title: it.title, source: it.page, origin: originOf(it), item: it }; } catch (e) { return null; }
+}
+async function gifFromItem(it) {
+  const b = { id: String(it.id).replace(/^arena:/, ''), title: it.title, image: { original: { url: it.url } }, user: { full_name: String(it.credit || '').replace(/ · Are\.na$/, '') }, __slug: it.channel };
+  const pic = await gifPicFromBlock(b); if (pic) { pic.origin = originOf(it); pic.item = it; } return pic;
+}
+async function videoFromItem(it) {
+  const probe = document.createElement('video');
+  const ders = it.derivatives && it.derivatives.length ? it.derivatives : it.url ? [{ src: it.url, type: '', h: 360 }] : [];
+  let playable = ders.filter(x => !x.type || probe.canPlayType(x.type) !== '');
+  if (!playable.length) playable = ders.filter(x => /vp9/i.test(x.type || '') && !/vorbis/i.test(x.type || ''));
+  playable.sort((a, b) => (/vp9|av01|avc|hvc/i.test(b.type) ? 1 : 0) - (/vp9|av01|avc|hvc/i.test(a.type) ? 1 : 0));
+  const pick = playable.filter(x => x.h >= 340).sort((a, b) => a.h - b.h)[0] || playable.sort((a, b) => b.h - a.h)[0];
+  if (!pick) { videoWhy = 'no playable copy'; return null; }
+  try { const blob = await (await fetchMedia(pick.src)).blob(); if (blob.size > VIDEO_MAX_BYTES) return null;
+    return { blob, credit: it.credit, title: it.title, source: it.page, duration: it.duration || 0, origin: originOf(it), item: { ...it, derivatives: [pick] } }; } catch (e) { videoWhy = 'download'; return null; }
+}
+// THE COLLECTION: samples drawn from the bucket (hand-picked sources kept on the worker), each item once before
+// any comes round again. A photo is made as a still or a drift (half each), a GIF as a GIF cycle, a clip as a video cycle.
+const bucketRound = new Set();
+async function collectionPic() {
+  if (!bucketCache || Date.now() - bucketAt > 120e3) {
+    const r = await fetch(WORKER_BASE_URL + '/curate/bucket'); if (!r.ok) throw new Error('bucket ' + r.status);
+    bucketCache = (await r.json()).items || []; bucketAt = Date.now();
   }
+  if (!bucketCache.length) { bucketTrouble = 'the bucket is empty'; window.__mockKindLabel && window.__mockKindLabel(); throw new Error('the bucket is empty — add some from a photo tab or the dull page'); }
+  for (let t = 0; t < 6; t++) {
+    let pool = bucketCache.filter(it => !bucketRound.has(it.id)); if (!pool.length) { bucketRound.clear(); pool = bucketCache; }
+    const it = pool[Math.random() * pool.length | 0]; bucketRound.add(it.id);
+    const pic = it.kind === 'gif' ? await gifFromItem(it) : it.kind === 'video' ? await videoFromItem(it) : await photoFromItem(it);
+    if (!pic) continue;
+    pic.__sub = it.kind === 'photo' ? (Math.random() < 0.5 ? 'cycle' : 'still') : it.kind;
+    pic.__k = it.kind === 'photo' ? (pic.__sub === 'still' ? 'still' : 'cycle') : 'video';
+    bucketTrouble = ''; return pic;
+  }
+  bucketTrouble = 'bucket items won’t load'; window.__mockKindLabel && window.__mockKindLabel();
+  throw new Error('no usable bucket item after 6 tries');
+}
+async function photoFromPool() {
+  for (let t = 0; t < 4; t++) { const it = await poolTake('photo'); if (!it) return null; const pic = await photoFromItem({ ...it, kind: 'photo' }); if (pic) return pic; }
   return null;
 }
 async function gifFromPool() {
-  for (let t = 0; t < 4; t++) {
-    const it = await poolTake('gif'); if (!it) return null;
-    const b = { id: String(it.id).replace(/^arena:/, ''), title: it.title, image: { original: { url: it.url } }, user: { full_name: String(it.credit || '').replace(/ · Are\.na$/, '') }, __slug: it.channel };
-    const pic = await gifPicFromBlock(b); if (pic) { pic.origin = originOf(it); return pic; }
-  }
+  for (let t = 0; t < 4; t++) { const it = await poolTake('gif'); if (!it) return null; const pic = await gifFromItem({ ...it, kind: 'gif' }); if (pic) return pic; }
   return null;
 }
 async function videoFromPool() {
-  const probe = document.createElement('video');
-  for (let t = 0; t < 4; t++) {
-    const it = await poolTake('video'); if (!it) return null;
-    const ders = it.derivatives || [];
-    let playable = ders.filter(x => probe.canPlayType(x.type) !== '');
-    if (!playable.length) playable = ders.filter(x => /vp9/i.test(x.type || '') && !/vorbis/i.test(x.type || ''));
-    playable.sort((a, b) => (/vp9|av01|avc|hvc/i.test(b.type) ? 1 : 0) - (/vp9|av01|avc|hvc/i.test(a.type) ? 1 : 0));
-    const pick = playable.filter(x => x.h >= 340).sort((a, b) => a.h - b.h)[0] || playable.sort((a, b) => b.h - a.h)[0];
-    if (!pick) { videoWhy = 'no playable copy'; continue; }
-    try { const blob = await (await fetchMedia(pick.src)).blob(); if (blob.size > VIDEO_MAX_BYTES) continue;
-      return { blob, credit: it.credit, title: it.title, source: it.page, duration: it.duration || 0, origin: originOf(it) }; } catch (e) { videoWhy = 'download'; }
-  }
+  for (let t = 0; t < 4; t++) { const it = await poolTake('video'); if (!it) return null; const pic = await videoFromItem({ ...it, kind: 'video' }); if (pic) return pic; }
   return null;
 }
 async function randomPhoto() {
@@ -7391,7 +7445,7 @@ function freshEditor() { // (re)loads the invisible editor frame and resolves on
 function noteDull(pic, e) {
   try {
     const url = pic.blob ? URL.createObjectURL(pic.blob) : null;
-    const d = { at: Date.now(), why: String(e.message || e).replace(/^skipped:\s*/, ''), url, type: pic.blob ? pic.blob.type : '', credit: pic.credit || '', source: pic.source || '', preview: e.preview || null, kind: (MOCK_KIND_NAMES[pic.sub] || MOCK_KIND_NAMES[mockKind])[0], origin: pic.origin || null, stats: pic.stats || null };
+    const d = { at: Date.now(), why: String(e.message || e).replace(/^skipped:\s*/, ''), url, type: pic.blob ? pic.blob.type : '', credit: pic.credit || '', source: pic.source || '', preview: e.preview || null, kind: (MOCK_KIND_NAMES[pic.sub] || MOCK_KIND_NAMES[mockKind])[0], item: pic.item || null, origin: pic.origin || null, stats: pic.stats || null };
     dullRejects.unshift(d);
     if (!d.stats) { const src = pic.blob && /^image\//.test(pic.blob.type) ? pic.blob : (pic.frameBlobs && pic.frameBlobs[0]); if (src) curMeasure(src).then(m => { d.stats = { srcBright: m.bright, srcContrast: m.contrast, srcSat: m.sat, srcEdges: m.edges }; }).catch(() => {}); }
     while (dullRejects.length > 40) { const old = dullRejects.pop(); if (old.url) URL.revokeObjectURL(old.url); }
@@ -7406,15 +7460,16 @@ function openDullPage() {
     const media = !d.url ? '' : /^video/.test(d.type) ? `<video src="${d.url}" muted loop autoplay playsinline></video>` : `<img src="${d.url}" alt="">`;
     const seen = d.preview ? `<figure><img class="px" src="${d.preview}" alt=""><figcaption>what the gate looked at</figcaption></figure>` : '';
     const src = d.source && /^https:\/\//.test(d.source) ? ` · <a href="${esc(d.source)}" target="_blank" rel="noopener">source</a>` : '';
-    const vote = `<div class="vote" data-i="${dullRejects.indexOf(d)}"><button data-v="reject-valid">right call</button><button data-v="reject-wrong">wrong call — it's fine</button><span class="done"></span></div>`;
+    const vote = `<div class="vote" data-i="${dullRejects.indexOf(d)}"><button data-v="reject-valid">right call</button><button data-v="reject-wrong">wrong call — it's fine</button><span class="done"></span></div>` +
+      (d.item ? `<div class="bucket" data-i="${dullRejects.indexOf(d)}"><button class="bk">add to bucket</button><span class="bdone"></span></div>` : '');
     return `<section><div class="why">${esc(d.why)}</div>${vote}<div class="meta">${esc(d.kind)} · ${time(d.at)} · ${esc(d.credit)}${src}</div><div class="row"><figure>${media}<figcaption>original</figcaption></figure>${seen}</div></section>`;
   }).join('') || '<p>no dull rejects yet</p>';
   tab.document.open();
   tab.document.write(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>dull rejects</title><style>
 body{margin:0;background:#14100d;color:#d9cfbd;font:12px ui-monospace,Menlo,monospace;padding:16px 14px 60px}h1{font-size:13px;font-weight:400;margin:0 0 14px;opacity:.7}
 section{border-top:1px solid #3a3229;padding:12px 0}.why{color:#f0e6d8;font-size:13px;margin-bottom:4px}.meta{opacity:.55;margin-bottom:8px;line-height:1.4}.meta a{color:inherit}
-.vote{display:flex;gap:8px;align-items:center;margin:2px 0 8px}.vote button{background:none;border:1px solid #4a4036;color:#d9cfbd;border-radius:999px;padding:5px 10px;font:inherit;font-size:11px}.vote.voted button{opacity:.35;pointer-events:none}.vote .done{font-size:10px;opacity:.6}.row{display:flex;gap:8px}figure{margin:0;flex:1 1 0;min-width:0}figcaption{font-size:10px;opacity:.45;margin-top:3px}img,video{width:100%;display:block;background:#000;border-radius:3px}img.px{image-rendering:pixelated}
-</style><h1>dull rejects — ${dullRejects.length} (newest first, kept while the gallery tab is open)</h1>${items}<script>const W=${JSON.stringify(WORKER_BASE_URL)},D=${JSON.stringify(dullRejects.map(d => ({ why: d.why, kind: d.kind, origin: d.origin, stats: d.stats, source: d.source }))).replace(/</g, '\\u003c')};document.addEventListener('click',async e=>{const un=e.target.closest('.vote .undo');if(un){e.preventDefault();const v=un.closest('.vote'),dn=v.querySelector('.done');dn.textContent='…';try{const r=await fetch(W+'/curate/verdict?id='+encodeURIComponent(v.dataset.id)+'&undo='+encodeURIComponent(v.dataset.undo),{method:'DELETE'});if(r.ok||r.status===404){dn.textContent='undone';v.classList.remove('voted');}else dn.textContent='couldn\\'t undo ('+r.status+')';}catch(er){dn.textContent='couldn\\'t undo';}return;}const b=e.target.closest('.vote button');if(!b)return;const v=b.closest('.vote'),d=D[+v.dataset.i];if(!d)return;v.classList.add('voted');const o=d.origin||{};try{const r=await fetch(W+'/curate/verdict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({verdict:b.dataset.v,kind:d.kind,why:d.why,item:{id:o.id||d.source||'',host:o.host||'',channel:o.channel||'',user:o.user||'',page:o.page||d.source||''},look:{},stats:d.stats||{}})});const j=r.ok?await r.json().catch(()=>({})):{};const dn=v.querySelector('.done');if(!r.ok){dn.textContent='failed ('+r.status+')';v.classList.remove('voted');return;}dn.innerHTML='noted'+(j.id&&j.undo?' · <a href=\\"#\\" class=\\"undo\\">undo</a>':'');v.dataset.id=j.id||'';v.dataset.undo=j.undo||'';}catch(er){v.querySelector('.done').textContent='failed';v.classList.remove('voted');}});<\/script>`);
+.vote{display:flex;gap:8px;align-items:center;margin:2px 0 8px}.vote button{background:none;border:1px solid #4a4036;color:#d9cfbd;border-radius:999px;padding:5px 10px;font:inherit;font-size:11px}.vote.voted button{opacity:.35;pointer-events:none}.vote .done,.bucket .bdone{font-size:10px;opacity:.6}.bucket{display:flex;gap:8px;align-items:center;margin:0 0 8px}.bucket button{background:none;border:1px solid #4a4036;color:#d9cfbd;border-radius:999px;padding:5px 10px;font:inherit;font-size:11px}.bucket.in button{opacity:.35;pointer-events:none}.bucket a{color:inherit}.row{display:flex;gap:8px}figure{margin:0;flex:1 1 0;min-width:0}figcaption{font-size:10px;opacity:.45;margin-top:3px}img,video{width:100%;display:block;background:#000;border-radius:3px}img.px{image-rendering:pixelated}
+</style><h1>dull rejects — ${dullRejects.length} (newest first, kept while the gallery tab is open)</h1>${items}<script>const W=${JSON.stringify(WORKER_BASE_URL)},D=${JSON.stringify(dullRejects.map(d => ({ why: d.why, kind: d.kind, origin: d.origin, stats: d.stats, source: d.source, item: d.item || null }))).replace(/</g, '\\u003c')};document.addEventListener('click',async e=>{const bk=e.target.closest('.bucket button, .bucket .bundo');if(bk){e.preventDefault();const w=bk.closest('.bucket'),d=D[+w.dataset.i],dn=w.querySelector('.bdone');if(!d||!d.item)return;const undo=bk.classList.contains('bundo');dn.textContent='…';try{const r=undo?await fetch(W+'/curate/bucket?id='+encodeURIComponent(d.item.id),{method:'DELETE'}):await fetch(W+'/curate/bucket',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({item:d.item})});if(!r.ok)throw new Error(r.status);const j=await r.json();if(undo){w.classList.remove('in');dn.textContent='taken out';}else{w.classList.add('in');dn.innerHTML=(j.added?'in the bucket':'already in the bucket')+' ('+j.n+') · <a href=\\"#\\" class=\\"bundo\\">undo</a>';}}catch(er){dn.textContent='failed ('+(er.message||er)+')';}return;}const un=e.target.closest('.vote .undo');if(un){e.preventDefault();const v=un.closest('.vote'),dn=v.querySelector('.done');dn.textContent='…';try{const r=await fetch(W+'/curate/verdict?id='+encodeURIComponent(v.dataset.id)+'&undo='+encodeURIComponent(v.dataset.undo),{method:'DELETE'});if(r.ok||r.status===404){dn.textContent='undone';v.classList.remove('voted');}else dn.textContent='couldn\\'t undo ('+r.status+')';}catch(er){dn.textContent='couldn\\'t undo';}return;}const b=e.target.closest('.vote button');if(!b)return;const v=b.closest('.vote'),d=D[+v.dataset.i];if(!d)return;v.classList.add('voted');const o=d.origin||{};try{const r=await fetch(W+'/curate/verdict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({verdict:b.dataset.v,kind:d.kind,why:d.why,item:{id:o.id||d.source||'',host:o.host||'',channel:o.channel||'',user:o.user||'',page:o.page||d.source||''},look:{},stats:d.stats||{}})});const j=r.ok?await r.json().catch(()=>({})):{};const dn=v.querySelector('.done');if(!r.ok){dn.textContent='failed ('+r.status+')';v.classList.remove('voted');return;}dn.innerHTML='noted'+(j.id&&j.undo?' · <a href=\\"#\\" class=\\"undo\\">undo</a>':'');v.dataset.id=j.id||'';v.dataset.undo=j.undo||'';}catch(er){v.querySelector('.done').textContent='failed';v.classList.remove('voted');}});<\/script>`);
   tab.document.close();
 }
 const LIVE_EDITOR_REUSE = 8; // photos made per editor load before it's reloaded fresh
@@ -7429,14 +7484,16 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     let ed = null, made = 0, vidFails = 0;
     // (all: each fetch draws its own kind — sub says which: still / cycle / gif / video)
     const subNow = () => mockKind === 'all' ? mockAllPick() : mockKind;
+    // (collection: the picture comes from the bucket, and its own kind decides what it's made as — see collectionPic)
     const kindOf = (sub) => (sub === 'gif' || sub === 'video') && vidFails < 3 ? 'video' : sub === 'still' ? 'still' : 'cycle';
     const kindNow = () => kindOf(mockKind === 'all' ? 'gif' : mockKind);
-    const fetchFor = (k0) => { const sub = k0 ? null : subNow(), k = k0 || kindOf(sub); const pr = waitCalm().then(() => k === 'video' ? randomVideo(sub === 'gif' || sub === 'video' ? sub : null) : randomPhoto()); pr.catch(() => {}); return { k, pr, sub }; }; // (downloads wait out a pan too, leaving the map tiles the bandwidth)
+    const fetchFor = (k0) => { const sub = k0 ? null : subNow(), k = k0 || (sub === 'collection' ? null : kindOf(sub)); const pr = waitCalm().then(() => sub === 'collection' && !k0 ? collectionPic() : k === 'video' ? randomVideo(sub === 'gif' || sub === 'video' ? sub : null) : randomPhoto()); pr.catch(() => {}); return { k, pr, sub }; }; // (downloads wait out a pan too, leaving the map tiles the bandwidth)
     let next = fetchFor();
     while (run === liveRun && (livePhotos.length < LIVE_READY || pendingPhotos.length) && !document.hidden && mockRate().label !== 'off') {
       liveBeat = Date.now();
-      if (mockKind === 'all' ? !next.sub : next.k !== kindNow()) next = fetchFor(); // the toggle changed (or videos gave out)
-      const kind = next.k;
+      const fits = mockKind === 'all' ? next.sub && next.sub !== 'collection' : mockKind === 'collection' ? next.sub === 'collection' : next.sub !== 'collection' && next.k === kindNow();
+      if (!fits) next = fetchFor(); // the toggle changed (or videos gave out)
+      let kind = next.k;
       if (mockMotion() && kind !== 'video') vidFails = 0; // (videos kept failing: one photo cycle as a breather, then straight back to trying videos)
       await waitCalm();
       // SAMPLE REMIXES (testing): now and then — and always while fewer than 4 are on the map — the next sample is a
@@ -7448,12 +7505,15 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       }
       let pic;
       try { pic = await next.pr; } catch (e) { if (kind === 'video') { vidFails++; videoBad++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: no video —', e.message); next = fetchFor(); continue; } throw e; }
-      pic.sub = next.sub || mockKind; mockOriginalsSinceRemix++;
+      if (pic.__k) kind = pic.__k; // (collection: what this bucket item is made as)
+      pic.sub = pic.__sub || next.sub || mockKind; mockOriginalsSinceRemix++;
+      const fromBucket = next.sub === 'collection';
       next = fetchFor(); // fetch ahead
       if (await curTasteSkip(pic).catch(() => false)) { tasteSkips++; console.log('gallery: passed over (taste)'); continue; } // (CURATION)
       if (!ed || made % LIVE_EDITOR_REUSE === 0) { ed = await freshEditor(); try { const fp = await curGetFootprint(); if (ed.curatorSetBias) ed.curatorSetBias(curBias(fp)); } catch (e) {} }
       made++;
       await waitCalm();
+      try { ed.__noGate = fromBucket; } catch (e) {} // (hand-picked: the dull gate doesn't second-guess the bucket)
       let made1;
       if (kind === 'video') {
         try { made1 = pic.frameBlobs ? await ed.curatorRenderFrames(pic.frameBlobs, null, { boomerang: pic.boomerang, video: pic.meta }) : await ed.curatorRenderVideo(pic.blob); vidFails = 0; videoOk++; videoSourceResult(pic.from, true); window.__mockKindLabel && window.__mockKindLabel(); }
@@ -7473,7 +7533,7 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
       // keeps each frame's own picture (srcs), and its first stands in as the original
       const srcs = made1.srcBlobs ? made1.srcBlobs.map(b => { const u = URL.createObjectURL(b); liveUrls.add(u); return u; }) : null;
       const origUrl = srcs ? srcs[0] : URL.createObjectURL(pic.blob); liveUrls.add(origUrl);
-      livePhotos.push({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, origUrl, credit: pic.credit, source: pic.source, look, origin: pic.origin || null,
+      livePhotos.push({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, origUrl, credit: pic.credit, source: pic.source, look, origin: pic.origin || null, bucketItem: pic.item || null,
         frames, boomerang: frames ? !!made1.boomerang : null, frameMs: frames ? made1.frameMs || 500 : null, anim: frames ? made1.anim || null : null,
         srcs, video: made1.video ? { ...made1.video, loop: !made1.boomerang } : null,
         // every video / GIF cycle keeps its downloaded clip / GIF while its lights are around: the photo tab's motion

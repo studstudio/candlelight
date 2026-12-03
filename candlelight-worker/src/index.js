@@ -493,7 +493,7 @@ export default {
 
     // ---- curate/…: candidate pools, media pass-through, verdicts and the footprint (curate.js) ----
     if (parts[0] === 'curate') {
-      if ((request.method === 'POST' || request.method === 'DELETE') && parts[1] === 'verdict' && await overLimit(env.WRITE_LIMITER, request)) return tooMany();
+      if ((request.method === 'POST' || request.method === 'DELETE') && (parts[1] === 'verdict' || parts[1] === 'bucket') && await overLimit(env.WRITE_LIMITER, request)) return tooMany();
       return handleCurate(request, env, url, parts, { json, CORS_HEADERS, isAdmin });
     }
 

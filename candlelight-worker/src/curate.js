@@ -16,12 +16,16 @@
 //     small record (curate/verdicts/…, ~1 KB), and folded into the footprint.
 //   GET  /curate/footprint → a running tally (for a glance; nothing steers from it yet — the full records are the data).
 //   DELETE /curate/verdicts (admin) → wipes the records and the footprint (a fresh start).
+//   THE BUCKET (the "collection"): sources hand-picked from the photo tab / dull page to keep — links only, like the
+//     pools, but never trimmed by a refresh. POST /curate/bucket {item} adds one · GET /curate/bucket lists them ·
+//     DELETE /curate/bucket?id=… takes one out. The Gallery's "collection" samples draw from it.
 // ============================================================
 
 const POOL_MAX = 500;
 const CHANNEL_STEER = false; // see /curate/pick
 const POOL_KEY = (kind) => `curate/pool/${kind}.json`;
 const FOOTPRINT_KEY = 'curate/footprint.json';
+const BUCKET_KEY = 'curate/bucket.json', BUCKET_MAX = 3000;
 const KINDS = ['photo', 'gif', 'video'];
 const MEDIA_HOSTS = /(^|\.)(are\.na|cloudfront\.net|wikimedia\.org)$/i;
 const UA = { 'User-Agent': 'candlelight-gallery/1.0 (https://studstudio.github.io)' };
@@ -194,6 +198,15 @@ function cleanVerdict(body) {
   };
 }
 
+function cleanBucketItem(it) {
+  if (!it || typeof it !== 'object' || !KINDS.includes(it.kind)) return null;
+  const s = (v, n = 80) => typeof v === 'string' ? v.slice(0, n) : '', https = (v) => /^https:\/\//.test(v || '') ? s(v, 600) : '';
+  const derivatives = (Array.isArray(it.derivatives) ? it.derivatives : []).slice(0, 4).map(d => ({ src: https(d && d.src), type: s(d && d.type, 80), h: +(d && d.h) || 0 })).filter(d => d.src);
+  const out = { id: s(it.id, 200), kind: it.kind, url: https(it.url), title: s(it.title, 120), credit: s(it.credit, 150), page: https(it.page), host: s(it.host, 20), channel: s(it.channel), user: s(it.user), duration: +it.duration || 0, addedAt: Date.now() };
+  if (derivatives.length) out.derivatives = derivatives;
+  return out.id && (out.url || derivatives.length) ? out : null;
+}
+
 // ---------- the routes ----------
 export async function handleCurate(request, env, url, parts, { json, CORS_HEADERS, isAdmin }) {
   const action = parts[1];
@@ -249,6 +262,24 @@ export async function handleCurate(request, env, url, parts, { json, CORS_HEADER
     const fp = fold(await readJson(env, FOOTPRINT_KEY, blankFootprint()), rec, -1);
     await Promise.all([env.LAMP_IMAGES.delete(key), writeJson(env, FOOTPRINT_KEY, fp)]);
     return json({ ok: true, n: fp.n });
+  }
+
+  // ---- THE BUCKET ----
+  if (action === 'bucket' && request.method === 'GET') return json({ items: await readJson(env, BUCKET_KEY, []) });
+  if (action === 'bucket' && request.method === 'POST') {
+    const it = cleanBucketItem((await request.json().catch(() => null) || {}).item);
+    if (!it) return json({ error: 'expected {item: {id, kind: photo|gif|video, url or derivatives, …}}' }, 400);
+    const list = await readJson(env, BUCKET_KEY, []), had = list.findIndex(x => x.id === it.id);
+    if (had >= 0) return json({ ok: true, n: list.length, added: false });
+    list.unshift(it); if (list.length > BUCKET_MAX) list.length = BUCKET_MAX;
+    await writeJson(env, BUCKET_KEY, list);
+    return json({ ok: true, n: list.length, added: true });
+  }
+  if (action === 'bucket' && request.method === 'DELETE') {
+    const id = url.searchParams.get('id') || ''; if (!id) return json({ error: 'expected ?id=' }, 400);
+    const list = await readJson(env, BUCKET_KEY, []), out = list.filter(x => x.id !== id);
+    if (out.length !== list.length) await writeJson(env, BUCKET_KEY, out);
+    return json({ ok: true, n: out.length, removed: list.length - out.length });
   }
 
   if (action === 'footprint' && request.method === 'GET') {

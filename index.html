@@ -7812,7 +7812,8 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
   // detail. Measured on the source (centre 4:3 crop, small), before any look is applied: a tone curve can't put
   // back texture that isn't there. Then, after rendering, the 1-bit result must have a real mix of ink and paper
   // (15–90% black): if not, one more look is tried before giving up on the picture.
-  const QUALITY = { maxWhite: 0.45, maxBlack: 0.6, minMid: 0.3, minStd: 20, minDetail: 2.5, minInk: 0.15, maxInk: 0.9 };
+  const QUALITY = { maxWhite: 0.45, maxBlack: 0.6, minMid: 0.3, minStd: 20, minDetail: 2.5, minInk: 0.15, maxInk: 0.9,
+    cellDetail: 4, minSpread: 0.55, minSpreadMoving: 0.2, liveMotion: 10, minInkInteresting: 0.05, maxInkInteresting: 0.96 };
   const qCanvas = document.createElement('canvas'); qCanvas.width = 128; qCanvas.height = 96;
   const sourceStats = (src) => {
     const w = src.naturalWidth || src.videoWidth || src.width, h = src.naturalHeight || src.videoHeight || src.height;
@@ -7820,21 +7821,31 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     const g = qCanvas.getContext('2d', { willReadFrequently: true }); g.drawImage(src, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, 128, 96);
     const d = g.getImageData(0, 0, 128, 96).data, n = 128 * 96, a = new Float32Array(n);
     let sum = 0, white = 0, black = 0, mid = 0; for (let i = 0; i < n; i++) { const v = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11; a[i] = v; sum += v; if (v >= 230) white++; else if (v <= 25) black++; if (v > 40 && v < 215) mid++; }
-    const mean = sum / n; let vs = 0, det = 0; for (let i = 0; i < n; i++) { vs += (a[i] - mean) ** 2; if (i % 128 < 127) det += Math.abs(a[i + 1] - a[i]); if (i < n - 128) det += Math.abs(a[i + 128] - a[i]); }
-    return { white: white / n, black: black / n, mid: mid / n, std: Math.sqrt(vs / n), detail: det / (2 * n) };
+    const mean = sum / n; let vs = 0, det = 0; const cell = new Float32Array(16); // (detail per cell of a 4×4 grid)
+    for (let i = 0; i < n; i++) { vs += (a[i] - mean) ** 2; let dd = 0; if (i % 128 < 127) dd += Math.abs(a[i + 1] - a[i]); if (i < n - 128) dd += Math.abs(a[i + 128] - a[i]); det += dd; cell[((i / 128 | 0) / 24 | 0) * 4 + ((i % 128) / 32 | 0)] += dd; }
+    // SPREAD: how much of the frame has something going on — the share of the 16 cells with real detail in them
+    let busy = 0; for (let c = 0; c < 16; c++) if (cell[c] / (2 * 32 * 24) > QUALITY.cellDetail) busy++;
+    return { white: white / n, black: black / n, mid: mid / n, std: Math.sqrt(vs / n), detail: det / (2 * n), spread: busy / 16, lum: a };
   };
-  const sourceProblem = (st) => st.white > QUALITY.maxWhite ? 'washed out (' + Math.round(st.white * 100) + '% white)' : st.black > QUALITY.maxBlack ? 'mostly black' : st.mid < QUALITY.minMid ? 'hardly any mid-tones' : st.std < QUALITY.minStd ? 'flat (low contrast)' : st.detail < QUALITY.minDetail ? 'flat (no detail)' : '';
+  // a lot of white or black isn't dull in itself: it passes when there's visual interest spread across the frame,
+  // or plenty of motion (with at least a little spread) — only the tone checks are let off, flat stays flat
+  const interesting = (st, motion) => st.spread >= QUALITY.minSpread || (motion >= QUALITY.liveMotion && st.spread >= QUALITY.minSpreadMoving);
+  let qInteresting = false; // (the last clip checked passed on interest: its rendering may lean whiter / blacker too)
+  const sourceProblem = (st, motion = 0) => (qInteresting = interesting(st, motion)) && st.std >= QUALITY.minStd && st.detail >= QUALITY.minDetail ? '' : st.white > QUALITY.maxWhite ? 'washed out (' + Math.round(st.white * 100) + '% white)' : st.black > QUALITY.maxBlack ? 'mostly black' : st.mid < QUALITY.minMid ? 'hardly any mid-tones' : st.std < QUALITY.minStd ? 'flat (low contrast)' : st.detail < QUALITY.minDetail ? 'flat (no detail)' : '';
   // (each carries a small picture of what was judged — the source, or how it came out — for the Gallery's dull-rejects page)
   const qualityError = (why, seen) => { let preview = null; try { preview = (seen || liveCanvas).toDataURL('image/png'); } catch (e) {} return Object.assign(new Error('skipped: ' + why), { quality: true, preview }); };
   const inkOf = () => { const g = liveCanvas.getContext('2d'), d = g.getImageData(0, 0, liveCanvas.width, liveCanvas.height).data; let dark = 0, n = 0; for (let k = 0; k < d.length; k += 4 * 5) { n++; if (d[k] < 128) dark++; } return dark / n; };
-  const inkOk = () => { const ink = inkOf(); return ink >= QUALITY.minInk && ink <= QUALITY.maxInk; };
-  const checkLoadedSource = () => { const L = currentStack()[0]; const why = L && L.img ? sourceProblem(sourceStats(L.img)) : ''; if (why) throw qualityError(why, qCanvas); };
+  const inkOk = () => { const ink = inkOf(); return qInteresting ? ink >= QUALITY.minInkInteresting && ink <= QUALITY.maxInkInteresting : ink >= QUALITY.minInk && ink <= QUALITY.maxInk; };
+  const checkLoadedSource = () => { const L = currentStack()[0]; qInteresting = false; const why = L && L.img ? sourceProblem(sourceStats(L.img)) : ''; if (why) throw qualityError(why, qCanvas); };
   // (frames: checks a few of them — the first, middle and last — and averages)
   const checkFrameBlobs = async (blobs) => {
+    if (window.__noGate) { qInteresting = true; return; } // (the Gallery's collection: hand-picked, not second-guessed)
     const pick = [...new Set([0, blobs.length >> 1, blobs.length - 1])], sts = [];
     for (const i of pick) { const bm = await createImageBitmap(blobs[i]); sts.push(sourceStats(bm)); bm.close && bm.close(); }
-    const avg = {}; for (const k of Object.keys(sts[0])) avg[k] = sts.reduce((t, x) => t + x[k], 0) / sts.length;
-    const why = sourceProblem(avg); if (why) throw qualityError(why, qCanvas);
+    const avg = {}; for (const k of Object.keys(sts[0])) if (k !== 'lum') avg[k] = sts.reduce((t, x) => t + x[k], 0) / sts.length;
+    // motion: how much the checked frames differ (grey levels per pixel, on average)
+    let motion = 0; if (sts.length > 1) { for (let j = 1; j < sts.length; j++) { const A = sts[j - 1].lum, B = sts[j].lum; let d = 0; for (let i = 0; i < A.length; i++) d += Math.abs(A[i] - B[i]); motion += d / A.length; } motion /= sts.length - 1; }
+    const why = sourceProblem(avg, motion); if (why) throw qualityError(why + ' · spread ' + Math.round(avg.spread * 100) + '% · motion ' + motion.toFixed(1), qCanvas);
   };
   // inside the gallery's hidden frame: between frames, wait while the gallery's map is being touched (it shares our thread)
   const calmParent = () => { try { return parent !== window && parent.__waitCalm ? parent.__waitCalm() : null; } catch (e) { return null; } };

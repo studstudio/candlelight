@@ -1306,7 +1306,7 @@ html, body { background-color: #fdd48d; background-image: none; }
 <div class="reset-row"><div id="randomLookBtn" role="button" tabindex="0" style="margin:0; font-size:10px; opacity:.55; color:var(--neutral-grey); text-decoration:underline; text-underline-offset:3px; cursor:pointer; user-select:none; -webkit-user-select:none;">random</div><div id="autoCycleBtn" role="button" tabindex="0" style="display:none; margin:0 auto 0 14px; font-size:10px; opacity:.55; color:var(--neutral-grey); text-decoration:underline; text-underline-offset:3px; cursor:pointer; user-select:none; -webkit-user-select:none;">auto</div><button class="link-btn" id="applyAllBtn" type="button" style="display:none;">apply to all</button><div id="resetSlidersBtn" role="button" tabindex="0" style="margin:0 0 0 auto; text-align:right; font-size:10px; opacity:.55; color:var(--neutral-grey); text-decoration:underline; text-underline-offset:3px; cursor:pointer; user-select:none; -webkit-user-select:none;">reset sliders</div></div>
 <p class="crop-hint" id="cropHint" style="display:none;">drag box to move · drag corners to reshape · drag preview up/down for shading · tap preview to cycle filter · <span id="activeFontLabel" style="color:var(--ember);white-space:nowrap;">font: Pixelcastle</span></p>
 
-<hr class="divider">
+<div style="height:22px"></div>
 
 <div class="contacts-row" id="contactsRow"><div class="contacts-track" id="contactsTrack">
   <div class="contact-chip add-chip" id="addContactBtn">
@@ -1348,7 +1348,7 @@ html, body { background-color: #fdd48d; background-image: none; }
 <div class="modal-backdrop" id="modalBackdrop">
   <div class="modal-sheet">
     <h2 id="modalTitle">add a lamp</h2>
-    <label>name</label>
+    <label>name <span style="opacity:.55">(optional)</span></label>
     <input type="text" id="contactName" placeholder="Sarah">
     <label>lamp id</label>
     <input type="text" id="contactId" placeholder="paste the code they gave you">
@@ -2540,7 +2540,9 @@ function renderContacts() {
     const chip = document.createElement('div');
     chip.className = 'contact-chip' + (selectedContact === i ? ' selected' : '');
     const shortId = c.id.length > 10 ? c.id.slice(0, 10) + '…' : c.id;
-    chip.innerHTML = `<div class="contact-avatar">${c.name.charAt(0).toUpperCase()}</div><div class="contact-name">${c.name}</div><div class="contact-id">${shortId}</div>`;
+    // (a name is optional: a lamp with only its id shows the id where the name would be)
+    chip.innerHTML = c.name ? `<div class="contact-avatar">${c.name.charAt(0).toUpperCase()}</div><div class="contact-name">${c.name}</div><div class="contact-id">${shortId}</div>`
+      : `<div class="contact-avatar">${(c.id.replace(/[^a-z0-9]/gi, '').charAt(0) || '#').toUpperCase()}</div><div class="contact-name">${shortId}</div>`;
 
     // press-and-hold to edit: the avatar eases down while you hold, a short buzz + the sheet on fire.
     // pointer events, no text selection or callout, and the click that trails a hold is swallowed.
@@ -2657,7 +2659,7 @@ function openModal(idx) {
   const contacts = loadContacts();
   if (idx !== null) {
     modalTitle.textContent = 'edit lamp';
-    contactNameInput.value = contacts[idx].name;
+    contactNameInput.value = contacts[idx].name || '';
     contactIdInput.value = contacts[idx].id;
     modalRemove.style.display = 'block';
   } else {
@@ -2674,7 +2676,7 @@ modalBackdrop.onclick = (e) => { if (e.target === modalBackdrop) modalBackdrop.c
 modalSave.onclick = () => {
   const name = contactNameInput.value.trim();
   const id = contactIdInput.value.trim();
-  if (!name || !id) { alert('Enter both a name and the lamp id'); return; }
+  if (!id) { alert('Enter the lamp id'); return; } // (the name is optional)
   const contacts = loadContacts();
   if (editingContactIdx !== null) contacts[editingContactIdx] = { name, id };
   else { contacts.push({ name, id }); selectedContact = contacts.length - 1; }

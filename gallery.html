@@ -193,7 +193,7 @@ async function makeCycleGif(sources, opts) {
     im.onerror = () => { v.querySelector('p').textContent = 'this photo is no longer available here — reopen it from the gallery'; };
     const cap = document.createElement('p');
     // the credit ("photo: … · Wikimedia Commons") links to the original on Commons, in a new tab
-    const source = q.get('source'), m = /^(.*?)((?:photo|video): .*)$/.exec(title);
+    const source = q.get('source'), m = /^(.*?)((?:photo|video|gif): .*)$/.exec(title);
     if (source && /^https:\/\//.test(source) && m) {
       cap.append(m[1]);
       const a = document.createElement('a'); a.className = 'pvSrc'; a.href = source; a.target = '_blank'; a.rel = 'noopener'; a.textContent = m[2];
@@ -234,7 +234,7 @@ async function makeCycleGif(sources, opts) {
       const V = cyc.video, f = (x) => (+x).toFixed(x < 10 ? 2 : 1).replace(/\.?0+$/, '') + ' s';
       const info = document.createElement('p'); info.className = 'pvVidInfo';
       // (the same "covers" figure as the motion dials below — a whole GIF loop covers all of it — and kept in step when they change)
-      const infoText = (secs, from) => 'video · ' + V.span + ' · covers ' + f(secs) + ' of ' + f(V.duration) + ', from ' + f(from) + ' · ' + (V.loop ? 'loop' : 'boomerang') + (V.motion != null ? ' · motion ' + V.motion : '');
+      const infoText = (secs, from) => (/^gif/.test(V.span || '') ? '' : 'video · ') + V.span + ' · covers ' + f(secs) + ' of ' + f(V.duration) + ', from ' + f(from) + ' · ' + (V.loop ? 'loop' : 'boomerang') + (V.motion != null ? ' · motion ' + V.motion : '');
       info.textContent = infoText(/whole loop/.test(V.span || '') ? V.duration : V.seconds, V.start || 0);
       window.__pvSetCovers = (secs, from) => { info.textContent = infoText(secs, from); };
       cap.after(info);
@@ -6064,7 +6064,7 @@ function renderCard() {
     imgWrap.classList.add('has-photo');
   } else { img.style.display = 'none'; noImg.style.display = ''; noImg.textContent = /^pending-/.test(ev.imageId || '') ? 'developing…' : 'no image'; img.dataset.src = ''; imgWrap.classList.remove('has-photo'); }
   const credEl = document.getElementById('ecCredit');
-  credEl.textContent = url && ev.credit ? (ev.video ? 'video: ' : 'photo: ') + ev.credit : '';
+  credEl.textContent = url && ev.credit ? creditWord(ev) + ev.credit : '';
   const src = url && (ev.source || ev.sourceUrl || ev.creditUrl); // where it came from — its Commons page, Are.na block or Bluesky post — when known
   if (src && /^https:\/\//.test(src)) credEl.dataset.href = src; else delete credEl.dataset.href;
   credEl.classList.toggle('link', !!(url && credEl.textContent)); // any credit taps through to the photo tab
@@ -6307,6 +6307,8 @@ function openPhotoTab(forEv) { // (forEv: a light other than the card's — from
     (ev ? '&light=' + encodeURIComponent(String(ev.itemId || ev.id || evKey(ev))) + '&place=' + encodeURIComponent(placeName(ev.sentGeo) || '') : '') +
     (ev && remixChain(ev).length ? '&chain=' + encodeURIComponent(JSON.stringify(remixChain(ev).map(c => ({ id: String(c.id), place: c.place })))) : ''), '_blank'); // (REMIX LINEAGE: which light, from where) // source: its page on Commons (the credit links there) // src: the original picture, so the tab can re-edit it
 }
+// "gif: …" for a GIF cycle, "video: …" for a clip, "photo: …" otherwise
+const creditWord = (ev) => ev.video ? (/^gif/.test(ev.video.span || '') ? 'gif: ' : 'video: ') : 'photo: ';
 // a title for the photo's own tab, from what's known about it: "Toronto → Rome · Nov 30, 12:13 AM · photo: <credit>"
 function photoTitle(ev) {
   if (!ev) return 'candlelight photo';
@@ -6314,7 +6316,7 @@ function photoTitle(ev) {
   const t = toMs(ev.downloadedAt) || evSentMs(ev);
   const when = t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const route = from && to && !isSelfSend(ev) ? (from === to ? 'around ' + from : from + ' → ' + to) : (from || to || 'candlelight');
-  return [route, when, ev.credit ? (ev.video ? 'video: ' : 'photo: ') + ev.credit : ''].filter(Boolean).join(' · ');
+  return [route, when, ev.credit ? creditWord(ev) + ev.credit : ''].filter(Boolean).join(' · ');
 }
 // TEMPORARY dev aid: switch the card photo between the two sizes
 (function () {

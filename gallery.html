@@ -1485,6 +1485,7 @@ async function curVerdict(body) {
   if (!r.ok) throw new Error('verdict ' + r.status); return r.json();
 }
 // THE BUCKET (the "collection"): sources kept for good — links only, on the worker
+function curHash(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, '0'); } // (FNV-1a, same as the worker's — shared: the photo tab uses it for bucket ids)
 async function curBucketAdd(item) {
   const r = await fetch(CANDLE_WORKER + '/curate/bucket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item }) });
   if (!r.ok) throw new Error('bucket ' + r.status); return r.json();
@@ -7566,7 +7567,6 @@ async function poolTake(kind) {
   if (it) { liveUsed.add(it.id); markSeen(it.id); }
   return it;
 }
-function curHash(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, '0'); } // (FNV-1a, same as the worker's)
 const originOf = (it) => ({ id: it.id, host: it.host || '', channel: it.channel || '', user: it.user || '', page: it.page || '' });
 async function fetchMedia(u) { // straight from the source, else through the worker
   try { const r = await fetch(u); if (r.ok) return r; } catch (e) {}
@@ -7944,7 +7944,7 @@ async function makeMockRemix(ed) {
   const url = frames ? frames[0] : (() => { const u = URL.createObjectURL(made1.blob); liveUrls.add(u); return u; })();
   const pid = String(P.itemId || P.id), place = placeName(P.sentGeo) || '';
   const lineage = [{ id: pid, place }, ...(Array.isArray(P.lineage) ? P.lineage : P.parent ? [{ id: String(P.parent), place: P.parentPlace || '' }] : [])].slice(0, 5);
-  livePhotos.unshift({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, origUrl: P.origUrl, credit: P.credit, source: P.source, look: made1.settings || made1.look, origin: P.origin || null,
+  livePhotos.unshift({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, origUrl: P.origUrl, credit: P.credit, source: P.source, look: made1.settings || made1.look, origin: P.origin || null, bucketItem: P.bucketItem || null,
     frames, boomerang: frames ? !!made1.boomerang : null, frameMs: frames ? made1.frameMs || 500 : null, anim: frames ? made1.anim || null : null,
     srcs: P.srcs || null, video: P.video || null, clipUrl: P.clipUrl || null,
     remix: { id: pid, place, lineage, home: { city: P.downloadGeo.city, region: P.downloadGeo.region, country: P.downloadGeo.country, lat: P.downloadGeo.lat, lon: P.downloadGeo.lon } } });

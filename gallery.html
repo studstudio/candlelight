@@ -8802,7 +8802,7 @@ document.body.appendChild(barsHit);
 // bottom edge (the ticker has a hard edge, so the hand-over is exactly where it visibly ends); off the
 // docked view, a modest strip above the bars. The timeline (bottom bar) takes everything below that, down into
 // the top of the dashboard.
-const BARS_HIT_UP_UNDOCKED = 26;  // px above the bars for reach when the ticker isn't showing
+const BARS_HIT_UP_UNDOCKED = 10;  // px above the bars for reach on the open map (kept tight: anything higher blocked panning there)
 const BARS_HIT_DOWN = 44;         // px below the bars' canvas (into the dashboard) for the timeline
 let barsSplitY = 0, barsHitSig = '';
 function layoutBarsHit() {

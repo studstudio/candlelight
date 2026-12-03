@@ -419,7 +419,8 @@ function pvCyclePlayer(im, cyc) {
   im.addEventListener('pointerdown', buildGif);
   im.addEventListener('contextmenu', buildGif);
   P.stage = stage;
-  const tick = () => { if (!P.paused && !P.editHold && !P.prettyHold) { P.k = (P.k + 1) % order.length; P.draw(order[P.k]); } setTimeout(tick, P.ms); };
+  const tick = () => { const held = P.editHold && (!document.body.classList.contains('pvPretty') || performance.now() - (P.lastInput || 0) < 350); // (pretty: the cycle only holds while you're actually dragging, not while its frames catch up)
+    if (!P.paused && !held && !P.prettyHold) { P.k = (P.k + 1) % order.length; P.draw(order[P.k]); } setTimeout(tick, P.ms); };
   thumbs.forEach((t, i) => t.addEventListener('click', () => {
     if (P.paused && P.cur === i) { P.paused = false; P.k = Math.max(0, order.indexOf(i)); }
     else { P.paused = true; P.draw(i); }
@@ -579,7 +580,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
     };
     const step = async () => {
       raf = 0;
-      try { await prepare(); } catch (e) { console.warn('photo tab: frames not ready —', e.message); running = false; return; }
+      try { await prepare(); } catch (e) { console.warn('photo tab: frames not ready —', e.message); running = false; P.editHold = false; return; } // (never left holding)
       const editing = performance.now() - lastInput < HOLD_MS;
       try {
         if (editing) { if (dirty.has(P.cur)) { dirty.delete(P.cur); paint(P.cur); } }
@@ -599,7 +600,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
     };
     P.unretime = () => { if (!P.retimed) return; srcBlobs = srcBlobs0; P.src = src0; P.retimed = false; if (P.onUnretime) P.onUnretime(); };
     remake = () => {
-      lastInput = performance.now(); P.editHold = true; clearTimeout(gifTimer);
+      lastInput = P.lastInput = performance.now(); P.editHold = true; clearTimeout(gifTimer);
       if (P.onEdit) P.onEdit();
       if (isOriginal()) { dirty.clear(); P.edited = null; P.editHold = false; P.orig.forEach((x, i) => P.thumb(i)); P.draw(P.cur); P.setGif(P.orig); return; }
       P.edited = P.edited || Array(P.n).fill(null);
@@ -769,11 +770,12 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         if (!prettyOn || !P) return;
         gen++; dropVid(); say('…'); // (the cycle keeps playing — its frames re-made in pretty — until the smooth video is ready)
         clearTimeout(timer);
-        timer = setTimeout(() => { build().catch(e => { console.warn('pretty video', e); say('couldn’t make the video — ' + pvEsc(e.message || e)); }); }, 700);
+        // (starts once the cycle's own frames have caught up with the edit — the two sharing the editor at once made both stall)
+        const go = () => { if (P.editHold) { timer = setTimeout(go, 250); return; } build().catch(e => { console.warn('pretty video', e); say('couldn’t make the video — ' + pvEsc(e.message || e)); }); };
+        timer = setTimeout(go, 700);
       };
       if (P) P.onEdit = () => { if (prettyOn) schedule(); };
-      // (pretty has no frame strip — it's hundreds of frames: a tap on the picture pauses / plays the smooth video)
-      if (P && P.stage) P.stage.addEventListener('click', () => { if (!prettyOn || !vid) return; if (vid.paused) vid.play().catch(() => {}); else vid.pause(); });
+
       window.__pvPrettyToggle = () => {
         prettyOn = !prettyOn;
         document.body.classList.toggle('pvPretty', prettyOn);

@@ -1425,13 +1425,13 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #peek.fading { opacity: 0; }
   #peek svg { display: none; } /* (no lines down to the lights) */
   #peek .pk { position: absolute; width: 64px; height: 48px; border-radius: 3px; overflow: hidden; pointer-events: auto; cursor: pointer; background: #000;
-              box-shadow: 0 0 0 1px rgba(242, 233, 216, 0.55), 0 4px 10px rgba(20, 14, 8, 0.35); transform: scale(0.5); opacity: 0;
-              transition: transform 0.22s cubic-bezier(.2,1.4,.4,1), opacity 0.18s ease; -webkit-tap-highlight-color: transparent; }
+              box-shadow: 0 0 0 1px rgba(242, 233, 216, 0.55), 0 4px 10px rgba(20, 14, 8, 0.35); transform: scale(0.88); opacity: 0;
+              transition: transform 0.5s cubic-bezier(.22,1,.36,1), opacity 0.45s ease; will-change: transform, opacity; /* (a gentle rise, no bounce) */ -webkit-tap-highlight-color: transparent; }
   #peek .pk.in { transform: scale(1); opacity: 1; }
   #peek .pk img, #peek .pk canvas { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: auto; } /* shrunk smoothly: hard pixels at a third of the size just picked every third dot of the dither — a plain grid */
   #peek .pk.seen { box-shadow: 0 0 0 1.5px var(--lightgreen), 0 4px 10px rgba(20, 14, 8, 0.35); }
   #peek .pk:active { box-shadow: 0 0 0 1.5px #fff; }
-  body.peeking #eventCard { opacity: 0; transition: opacity 0.2s; pointer-events: none; } /* (an open card steps away while the thumbnails are up) */
+  body.peeking #eventCard { opacity: 0; transition: opacity 0.35s ease; pointer-events: none; } /* (an open card steps away while the thumbnails are up) */
   #map, #map canvas, canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .ecGroup, #ecDestList .ecRoute { transition: box-shadow 0.45s ease, background-color 0.45s ease; }
   .ecGroup.tapped, #ecDestList .ecRoute.tapped { box-shadow: inset 0 0 0 1px var(--lightgreen); background-color: rgba(255, 255, 255, 0.14); transition: none; }
@@ -6885,7 +6885,7 @@ function peekOpen() {
       src.src = it.ev.imageUrl || it.ev.frames[0]; }
     pk.addEventListener('pointerdown', (e) => e.stopPropagation());
     pk.addEventListener('click', (e) => { e.stopPropagation(); cardTapAt = performance.now(); peekClose(); openCardFramedAt(it.ev, it.part); wake(); });
-    el.appendChild(pk); setTimeout(() => pk.classList.add('in'), 12 + i * 14);
+    el.appendChild(pk); setTimeout(() => pk.classList.add('in'), 20 + Math.min(i, 12) * 28);
   });
   document.body.appendChild(el); peekEl = el; document.body.classList.add('peeking');
   // they stay with their lights, like the cards: as the map moves, each keeps its place beside its light

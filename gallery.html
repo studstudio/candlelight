@@ -7172,6 +7172,13 @@ const COMMONS_CATEGORIES = [['Featured_pictures_of_landscapes', 4], ['Featured_p
   ['Featured_pictures_of_mammals', 1], ['Featured_pictures_of_birds', 1], ['Featured_pictures_of_plants', 1], ['Featured_pictures_of_objects', 0.8], ['Featured_pictures_of_astronomy', 0.5]];
 const COMMONS_FREE = /^(public domain|pd\b|cc0|cc by(-sa)? ?\d|cc-by(-sa)?-\d)/i;
 const COMMONS_BLOCK = /x-?ray|radiograph|polydactyl|surgery|surgical|autopsy|corpse|cadaver|dead|wound|lesion|disease|tumou?r|skull|skeleton|execution|war\b|weapon|gun|rifle|nude|naked|slaughter|flood|disaster|stranded|carcass|injur|victim|refugee|funeral/i;
+// IN THE BACKGROUND: sample making, new sample lights and the live poll keep going for a while when the tab isn't in
+// front (BG_CAP_MS), then stop until it's back — so a tab left open overnight isn't working all night. (The map
+// itself isn't drawn while hidden. iPhone Safari freezes background tabs on its own after a short while.)
+const BG_CAP_MS = 15 * 60e3;
+let hiddenSince = document.hidden ? performance.now() : 0;
+document.addEventListener('visibilitychange', () => { hiddenSince = document.hidden ? performance.now() : 0; });
+const bgOk = () => !document.hidden || performance.now() - hiddenSince < BG_CAP_MS;
 const livePhotos = [], liveUsed = new Set(), liveUrls = new Set();
 
 // SAMPLE PHOTOS AS CYCLES (testing): with mockKind 'cycle' (the default for now) every new sample light gets a
@@ -7865,7 +7872,7 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     let next = fetchFor(), next2 = fetchFor();
     const advance = () => { next = next2 || fetchFor(); next2 = fetchFor(); };
     let edReady = freshEditor(); edReady.catch(() => {});
-    while (run === liveRun && (livePhotos.length < LIVE_READY || pendingPhotos.length) && !document.hidden && mockRate().label !== 'off') {
+    while (run === liveRun && (livePhotos.length < LIVE_READY || pendingPhotos.length) && bgOk() && mockRate().label !== 'off') {
       liveBeat = Date.now();
       const fits = mockKind === 'all' ? next.sub && next.sub !== 'collection' : mockKind === 'collection' ? next.sub === 'collection' : next.sub !== 'collection' && next.k === kindNow();
       if (!fits) { next = fetchFor(); next2 = fetchFor(); } // the toggle changed (or videos gave out)
@@ -8107,13 +8114,13 @@ async function startMock() {
   fillLivePhotos();
   emptyEl.style.display = 'none';
   setInterval(() => {
-    if (document.hidden) return; // nothing runs while the page is in the background
+    if (!bgOk()) return; // in the background: keeps going for BG_CAP_MS, then waits for the page to come back
     const now = Date.now(); let changed = false;
     for (const ev of events) if (ev._dueAt && now >= ev._dueAt) { mockDeliver(ev, now); changed = true; }
     // lights whose placeholders have all gone don't hold up the line
     for (let i = pendingPhotos.length - 1; i >= 0; i--) if (!events.some(e => e.imageId === pendingPhotos[i].imageId)) pendingPhotos.splice(i, 1);
     // a run stuck for over 2½ minutes (no photo, no progress) is abandoned and started again
-    if (liveFilling && now - liveBeat > 150e3) { console.warn('gallery: photo making stuck — starting it again'); liveRun++; liveFilling = false; }
+    if (liveFilling && !document.hidden && now - liveBeat > 150e3) { console.warn('gallery: photo making stuck — starting it again'); liveRun++; liveFilling = false; }
     // a send waits (up to 20 s) for its freshly curated photo rather than reuse an old one
     if (now >= mockNextSpawn && !(liveWaiting() && now - mockNextSpawn < 20e3)) { events.push(...mockSend(0, 10e3 + Math.random() * 12e3)); mockNextSpawn = now + mockGap(); changed = true; }
     if (livePhotos.length < LIVE_READY || pendingPhotos.length) fillLivePhotos();
@@ -8126,7 +8133,7 @@ async function startMock() {
 
 async function poll() {
   if (USE_MOCK) return; // sample lights are driven by startMock() instead
-  if (document.hidden) return; // no fetching in the background — catches up on return
+  if (!bgOk()) return; // in the background: keeps polling for BG_CAP_MS, then stops — catches up on return
   if (performance.now() - lastActivity > POLL_IDLE_MS) { // nobody's touched the page for a while: stop asking the worker
     if (!pollPausedIdle) { pollPausedIdle = true; statusEl.textContent = 'paused (idle) — touch to resume'; statusEl.classList.remove('live'); }
     return;

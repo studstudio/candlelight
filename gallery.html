@@ -1294,8 +1294,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   /* LIVELY: a faint white line sweeps down the list now and then, a row that moves up flashes white for a moment,
      and a small white dot breathes beside the arrow */
   #keyTicker { isolation: isolate; }
-  #keyTicker .ktRow.moved { animation: ktFlash 1.4s ease-out; }
-  @keyframes ktFlash { from { background: rgba(255, 255, 255, 0.1); } to { background: transparent; } }
+  #keyTicker .ktRow.moved { animation: ktFlash 1.4s ease-out both; animation-delay: var(--kd, 0s); }
+  @keyframes ktFlash { 0% { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0); } 15% { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55); } 100% { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0); } } /* a thin white outline, no fill */
   #keyTicker .ktRow.sel.moved { animation: none; }
   #keyTicker .ktFold { position: relative; }
   /* the arrow: folds the list up into a small tab (the arrow alone); tap the tab to open it again. The key closes it completely */
@@ -7280,6 +7280,7 @@ function keyTickerRefresh() {
   const rows = keyTickerRows(), L = keyTickerList;
   if (!rows.length) { L.innerHTML = '<div class="ktEmpty">no lights yet</div>'; return; }
   L.querySelector('.ktEmpty')?.remove();
+  let flashN = 0;
   const have = new Map([...L.querySelectorAll('.ktRow')].map(r => [r.dataset.g, r])), was = new Map([...L.children].map((r, i) => [r.dataset.g, i]));
   rows.forEach((x, i) => {
     let row = have.get(x.g);
@@ -7290,7 +7291,7 @@ function keyTickerRefresh() {
     const t = ktText(x), tx = row.querySelector('.ktTxt'); if (tx.textContent !== t) tx.textContent = t;
     if (L.children[i] !== row) {
       L.insertBefore(row, L.children[i] || null); // (moves it into place; the scroll stays put)
-      if (was.has(x.g) && i < was.get(x.g)) { row.classList.remove('moved'); void row.offsetWidth; row.classList.add('moved'); } // (moved up: a white flash)
+      if (was.has(x.g) && i < was.get(x.g)) { row.style.setProperty('--kd', (flashN++ * 0.12) + 's'); row.classList.remove('moved'); void row.offsetWidth; row.classList.add('moved'); } // (moved up: a white outline, one after another down the list)
     }
   });
   for (const r of have.values()) r.remove();

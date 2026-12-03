@@ -26,7 +26,6 @@ const CHANNEL_STEER = false; // see /curate/pick
 const POOL_KEY = (kind) => `curate/pool/${kind}.json`;
 const FOOTPRINT_KEY = 'curate/footprint.json';
 const BUCKET_KEY = 'curate/bucket.json', BUCKET_MAX = 3000;
-const NOLIST_KEY = 'curate/nolist.json', NOLIST_MAX = 5000; // THE NO LIST: sources never to draw again (ids)
 const KINDS = ['photo', 'gif', 'video'];
 const MEDIA_HOSTS = /(^|\.)(are\.na|cloudfront\.net|wikimedia\.org)$/i;
 const UA = { 'User-Agent': 'candlelight-gallery/1.0 (https://studstudio.github.io)' };
@@ -164,7 +163,7 @@ const STAT_KEYS = ['ink', 'edges', 'change', 'srcBright', 'srcContrast', 'srcSat
 function fold(fp, rec, sign = 1) { // (sign -1 takes a verdict back out — an undo)
   // ok = the middle: half good, half bad — it doesn't lean either way, but it does say "this much is known", so
   // one exceptional among many oks counts for less than one exceptional alone
-  if (rec.verdict === 'nolist') { // the SOURCE is the problem, not the look: only where it's from and the source's own numbers count
+  if (rec.verdict === 'badpick') { // BAD PICK: the source picture / GIF itself wasn't a good choice — whatever the look. Only where it's from and the source's own numbers are tallied (no dither, sliders or how it came out)
     fp.n = Math.max(0, fp.n + sign); fp.updated = Date.now(); const it = rec.item || {};
     bump(fp.hosts, it.host, 0, sign); bump(fp.channels, it.channel, 0, sign); bump(fp.users, it.user, 0, sign); bump(fp.kinds, rec.kind, 0, sign);
     for (const k of ['srcBright', 'srcContrast', 'srcSat', 'srcEdges']) { const v = rec.stats && rec.stats[k]; if (Number.isFinite(v)) { const bins = fp.stats[k] || (fp.stats[k] = Array.from({ length: 10 }, () => ({ g: 0, b: 0 }))); const t = bins[Math.max(0, Math.min(9, Math.floor(v * 10)))]; t.b = +(t.b + sign).toFixed(2); } }
@@ -187,7 +186,7 @@ function fold(fp, rec, sign = 1) { // (sign -1 takes a verdict back out — an u
 const favour = (t) => t ? Math.pow(2, (((t.g + 1) / (t.g + t.b + 2)) - 0.5) * 4) : 1;
 
 function cleanVerdict(body) {
-  const V = ['exceptional', 'ok', 'underwhelming', 'reject-valid', 'reject-wrong', 'nolist'];
+  const V = ['exceptional', 'ok', 'underwhelming', 'reject-valid', 'reject-wrong', 'badpick'];
   if (!body || !V.includes(body.verdict)) return null;
   const s = (v, n = 80) => typeof v === 'string' ? v.slice(0, n) : '';
   const it = body.item || {}, look = body.look || {}, stats = {};
@@ -244,8 +243,7 @@ export async function handleCurate(request, env, url, parts, { json, CORS_HEADER
     let pool = await readJson(env, POOL_KEY(kind), []);
     if (pool.length < 10) { await refreshPool(env, kind); pool = await readJson(env, POOL_KEY(kind), []); } // (first use: fill it now)
     const fp = await readJson(env, FOOTPRINT_KEY, blankFootprint());
-    const nolist = new Set(await readJson(env, NOLIST_KEY, []));
-    const cand = pool.filter(p => !skip.has(p.id) && !skip.has(hashId(p.id)) && !nolist.has(p.id));
+    const cand = pool.filter(p => !skip.has(p.id) && !skip.has(hashId(p.id)));
     // an even draw: channels, people and hosts are only NOTED in the footprint for now, never used to steer —
     // one great GIF says little about the rest of its channel. (CHANNEL_STEER turns it back on, gently, later.)
     const w = cand.map(p => CHANNEL_STEER ? Math.pow(favour(fp.channels[p.channel]), 0.25) : 1);
@@ -274,11 +272,9 @@ export async function handleCurate(request, env, url, parts, { json, CORS_HEADER
     const rec = cleanVerdict(await request.json().catch(() => null));
     if (!rec) return json({ error: 'expected {verdict: exceptional|ok|underwhelming|reject-valid|reject-wrong, kind, item, look, stats}' }, 400);
     const key = `curate/verdicts/${rec.at}-${crypto.randomUUID().slice(0, 8)}.json`;
-    if (rec.verdict === 'nolist') { rec.look = null; rec.video = null; } // (the look doesn't come into it)
+    if (rec.verdict === 'badpick') { rec.look = null; for (const k of ['ink', 'edges', 'change']) delete rec.stats[k]; } // (the look doesn't come into it: only the source's own numbers stay)
     const fp = fold(await readJson(env, FOOTPRINT_KEY, blankFootprint()), rec);
-    const jobs = [writeJson(env, key, rec), writeJson(env, FOOTPRINT_KEY, fp)];
-    if (rec.verdict === 'nolist' && rec.item && rec.item.id) { const nl = await readJson(env, NOLIST_KEY, []); if (!nl.includes(rec.item.id)) { nl.unshift(rec.item.id); if (nl.length > NOLIST_MAX) nl.length = NOLIST_MAX; jobs.push(writeJson(env, NOLIST_KEY, nl)); } }
-    await Promise.all(jobs);
+    await Promise.all([writeJson(env, key, rec), writeJson(env, FOOTPRINT_KEY, fp)]);
     return json({ ok: true, n: fp.n, id: key.slice('curate/verdicts/'.length, -5), undo: rec.undo });
   }
 
@@ -290,14 +286,11 @@ export async function handleCurate(request, env, url, parts, { json, CORS_HEADER
     if (!rec) return json({ error: 'not found (already undone?)' }, 404);
     if (rec.undo !== tok) return json({ error: 'wrong undo token' }, 403);
     const fp = fold(await readJson(env, FOOTPRINT_KEY, blankFootprint()), rec, -1);
-    const jobs = [env.LAMP_IMAGES.delete(key), writeJson(env, FOOTPRINT_KEY, fp)];
-    if (rec.verdict === 'nolist' && rec.item && rec.item.id) { const nl = await readJson(env, NOLIST_KEY, []); jobs.push(writeJson(env, NOLIST_KEY, nl.filter(x => x !== rec.item.id))); }
-    await Promise.all(jobs);
+    await Promise.all([env.LAMP_IMAGES.delete(key), writeJson(env, FOOTPRINT_KEY, fp)]);
     return json({ ok: true, n: fp.n });
   }
 
   // ---- THE BUCKET ----
-  if (action === 'nolist' && request.method === 'GET') return json({ ids: await readJson(env, NOLIST_KEY, []) });
   if (action === 'bucket' && request.method === 'GET') return json({ items: await readJson(env, BUCKET_KEY, []) });
   if (action === 'bucket' && request.method === 'POST') {
     const it = cleanBucketItem((await request.json().catch(() => null) || {}).item);

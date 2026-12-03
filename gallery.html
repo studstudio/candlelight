@@ -297,20 +297,21 @@ async function makeCycleGif(sources, opts) {
           if (a.classList.contains('pvBucketUndo')) { bn.textContent = '…'; try { await curBucketRemove(addedId); ba.classList.remove('on'); bn.textContent = 'taken out'; } catch (er) { bn.textContent = 'couldn’t undo (' + (er.message || er) + ')'; } }
         });
       }
-      // THE NO LIST: this SOURCE is never to come up again — judged on the picture alone (the look and sliders don't count)
+      // BAD PICK: the source picture / GIF itself wasn't a good choice, whatever the look — only the source is tallied
+      // (where it's from, and its own brightness / contrast / colour / detail), never the dither or sliders
       let nlOrigin = null; try { nlOrigin = JSON.parse(q.get('origin') || 'null'); } catch (e) {}
       if (nlOrigin && nlOrigin.id) {
         const nr = document.createElement('p'); nr.className = 'pvVerdictRow pvBucketRow';
-        nr.innerHTML = '<a href="#" class="pvNo">add to no list</a><span class="pvBucketNote"></span>'; v.append(nr);
+        nr.innerHTML = '<a href="#" class="pvNo">bad pick</a><span class="pvBucketNote"></span>'; v.append(nr);
         const nn = nr.querySelector('.pvBucketNote'), na = nr.querySelector('.pvNo'); let sent = null;
         nr.addEventListener('click', async (e) => {
           const a = e.target.closest('a'); if (!a) return; e.preventDefault();
           if (a.classList.contains('pvNo')) {
             if (na.classList.contains('on')) return; nn.textContent = '…';
-            try { sent = await curVerdict(await pvVerdictBody('nolist', q, im, cyc, srcUrl)); na.classList.add('on'); nn.innerHTML = 'on the no list — won’t come up again · <a href="#" class="pvNoUndo">undo</a>'; }
+            try { sent = await curVerdict(await pvVerdictBody('badpick', q, im, cyc, srcUrl)); na.classList.add('on'); nn.innerHTML = 'noted — the source, not the look · <a href="#" class="pvNoUndo">undo</a>'; }
             catch (er) { nn.textContent = 'couldn’t add (' + (er.message || er) + ')'; }
           } else if (a.classList.contains('pvNoUndo') && sent) {
-            nn.textContent = '…'; try { await curUndo(sent); na.classList.remove('on'); nn.textContent = 'taken off the no list'; sent = null; } catch (er) { nn.textContent = 'couldn’t undo (' + (er.message || er) + ')'; }
+            nn.textContent = '…'; try { await curUndo(sent); na.classList.remove('on'); nn.textContent = 'undone'; sent = null; } catch (er) { nn.textContent = 'couldn’t undo (' + (er.message || er) + ')'; }
           }
         });
       }
@@ -7172,10 +7173,7 @@ const COMMONS_CATEGORIES = [['Featured_pictures_of_landscapes', 4], ['Featured_p
 const COMMONS_FREE = /^(public domain|pd\b|cc0|cc by(-sa)? ?\d|cc-by(-sa)?-\d)/i;
 const COMMONS_BLOCK = /x-?ray|radiograph|polydactyl|surgery|surgical|autopsy|corpse|cadaver|dead|wound|lesion|disease|tumou?r|skull|skeleton|execution|war\b|weapon|gun|rifle|nude|naked|slaughter|flood|disaster|stranded|carcass|injur|victim|refugee|funeral/i;
 const livePhotos = [], liveUsed = new Set(), liveUrls = new Set();
-// THE NO LIST (worker): sources marked "no list" in a photo tab never come up again — the pools skip them, and so does
-// the phone's own hunting (they count as used). Read on load and every 10 minutes.
-async function loadNoList() { try { const r = await fetch(WORKER_BASE_URL + '/curate/nolist'); if (r.ok) for (const id of (await r.json()).ids || []) { liveUsed.add(id); if (/^commons:/.test(id)) liveUsed.add(id.slice(8)); } } catch (e) {} }
-loadNoList(); setInterval(() => { if (!document.hidden) loadNoList(); }, 10 * 60e3);
+
 // SAMPLE PHOTOS AS CYCLES (testing): with mockKind 'cycle' (the default for now) every new sample light gets a
 // little animation made from its one Commons picture — the editor just moves its settings frame to frame
 // (curatorRenderCycle). A photo then carries frames: [frame URLs] (frames[0] is imageUrl), boomerang and
@@ -7862,29 +7860,33 @@ async function fillLivePhotos() { // keeps LIVE_READY photos ready; one at a tim
     const kindOf = (sub) => (sub === 'gif' || sub === 'video') && vidFails < 3 ? 'video' : sub === 'still' ? 'still' : 'cycle';
     const kindNow = () => kindOf(mockKind === 'all' ? 'gif' : mockKind);
     const fetchFor = (k0) => { const sub = k0 ? null : subNow(), k = k0 || (sub === 'collection' ? null : kindOf(sub)); const pr = waitCalm().then(() => sub === 'collection' && !k0 ? collectionPic() : k === 'video' ? randomVideo(sub === 'gif' || sub === 'video' ? sub : null) : randomPhoto()); pr.catch(() => {}); return { k, pr, sub }; }; // (downloads wait out a pan too, leaving the map tiles the bandwidth)
-    let next = fetchFor();
+    // TWO pictures download ahead (one at a time left the maker idle, waiting on the network), and the editor frame
+    // loads at the same time as the first download instead of after it
+    let next = fetchFor(), next2 = fetchFor();
+    const advance = () => { next = next2 || fetchFor(); next2 = fetchFor(); };
+    let edReady = freshEditor(); edReady.catch(() => {});
     while (run === liveRun && (livePhotos.length < LIVE_READY || pendingPhotos.length) && !document.hidden && mockRate().label !== 'off') {
       liveBeat = Date.now();
       const fits = mockKind === 'all' ? next.sub && next.sub !== 'collection' : mockKind === 'collection' ? next.sub === 'collection' : next.sub !== 'collection' && next.k === kindNow();
-      if (!fits) next = fetchFor(); // the toggle changed (or videos gave out)
+      if (!fits) { next = fetchFor(); next2 = fetchFor(); } // the toggle changed (or videos gave out)
       let kind = next.k;
       if (mockMotion() && kind !== 'video') vidFails = 0; // (videos kept failing: one photo cycle as a breather, then straight back to trying videos)
       await waitCalm();
       // SAMPLE REMIXES (testing): now and then — and always while fewer than 4 are on the map — the next sample is a
       // remix of a light already there: someone who received it gives it a new look and sends it on from there
       if (!pendingPhotos.length && mockRemixDue()) { // (not while lights are waiting on their photos)
-        if (!ed || made % LIVE_EDITOR_REUSE === 0) ed = await freshEditor();
+        if (!ed) { ed = await edReady; } else if (made % LIVE_EDITOR_REUSE === 0) ed = await freshEditor();
         made++;
         if (await makeMockRemix(ed).catch(e => { console.warn('gallery: sample remix failed —', e.message); return false; })) { fillPendingPhotos(); continue; }
       }
       let pic;
-      try { pic = await next.pr; } catch (e) { if (kind === 'video') { vidFails++; videoBad++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: no video —', e.message); next = fetchFor(); continue; } throw e; }
+      try { pic = await next.pr; } catch (e) { if (kind === 'video') { vidFails++; videoBad++; videoTrouble = e.message; window.__mockKindLabel && window.__mockKindLabel(); console.warn('gallery: no video —', e.message); advance(); continue; } throw e; }
       if (pic.__k) kind = pic.__k; // (collection: what this bucket item is made as)
       pic.sub = pic.__sub || next.sub || mockKind; mockOriginalsSinceRemix++;
       const fromBucket = next.sub === 'collection';
-      next = fetchFor(); // fetch ahead
+      advance(); // fetch ahead
       if (await curTasteSkip(pic).catch(() => false)) { tasteSkips++; console.log('gallery: passed over (taste)'); continue; } // (CURATION)
-      if (!ed || made % LIVE_EDITOR_REUSE === 0) { ed = await freshEditor(); try { const fp = await curGetFootprint(); if (ed.curatorSetBias) ed.curatorSetBias(curBias(fp)); } catch (e) {} }
+      if (!ed || made % LIVE_EDITOR_REUSE === 0) { ed = !ed ? await edReady : await freshEditor(); try { const fp = await curGetFootprint(); if (ed.curatorSetBias) ed.curatorSetBias(curBias(fp)); } catch (e) {} }
       made++;
       await waitCalm();
       try { ed.__noGate = fromBucket; } catch (e) {} // (hand-picked: the dull gate doesn't second-guess the bucket)

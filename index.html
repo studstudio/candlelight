@@ -7778,6 +7778,9 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
       if (!sliders.hatchSlider) sliders.hatchSlider = val();
       if (Math.random() < 0.6) { if (!sliders.scanSlider) sliders.scanSlider = val(); if (!sliders.gridSlider) sliders.gridSlider = val(); }
       else if (!sliders.scanSlider && !sliders.gridSlider) sliders[Math.random() < 0.5 ? 'scanSlider' : 'gridSlider'] = val();
+      // and together they sit strong and level: one shared value between 50 and 100, each within a few points of it
+      const lvl = 50 + 50 * Math.random();
+      for (const id of ['hatchSlider', 'scanSlider', 'gridSlider']) if (sliders[id]) sliders[id] = Math.round(Math.max(45, Math.min(100, lvl + (Math.random() - 0.5) * 10)));
     }
     const inv = Math.random() < 0.15; // invert on 15% of the time
     return { tone, filter, pattern, invert: inv, sliders };

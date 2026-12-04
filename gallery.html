@@ -916,8 +916,9 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       // FAST-MO beside it: 1.5×, 2×, 4×, then back to normal. The two share one speed — picking one resets the other.
       const fastLink = row && row.querySelector('#pvFast');
       const slowLabel = () => {
-        if (slowLink) slowLink.innerHTML = '<u>slow-mo</u><i>' + (slow < 1 ? ({ 0.5: '½', 0.25: '¼', 0.125: '⅛' })[slow] : '1') + '</i>'; // (the speed on the right, like the dials' values above)
-        if (fastLink) fastLink.innerHTML = '<u>fast-mo</u><i>' + (slow > 1 ? slow + '×' : '1') + '</i>';
+        // (the speed on the right, like the dials' values above; off: no value, and the words not underlined)
+        if (slowLink) slowLink.innerHTML = slow < 1 ? '<u>slow-mo</u><i>' + ({ 0.5: '½', 0.25: '¼', 0.125: '⅛' })[slow] + '</i>' : '<span>slow-mo</span>';
+        if (fastLink) fastLink.innerHTML = slow > 1 ? '<u>fast-mo</u><i>' + slow + '×</i>' : '<span>fast-mo</span>';
       };
       slowLabel();
       if (slowLink) slowLink.addEventListener('click', (e) => { e.preventDefault(); const was = slow; slow = slow === 0.5 ? 0.25 : slow === 0.25 ? 0.125 : slow === 0.125 ? 1 : 0.5; slowLabel(); if (player && player.reslow) player.reslow(was); });

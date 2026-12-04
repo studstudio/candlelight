@@ -1404,7 +1404,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktSubRow { padding: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktSubRow:active { opacity: 1; }
   #keyTicker .ktSubRow.flying { opacity: 0.7; }
-  #keyTicker .ktLoop { display: inline-block; vertical-align: -1px; margin-left: 5px; }
+  #keyTicker .ktLoop { display: inline-block; vertical-align: 0; margin-left: 6px; } /* (no taller than the letters, as thin as the → arrow) */
   #keyTicker .ktRow .ktTxt { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktEmpty { padding: 6px 11px; opacity: 0.7; }
   #keyTicker .ktList { max-height: 110px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; position: relative; }
@@ -7906,7 +7906,7 @@ function keyTickerRefresh() {
     const fromC = ktCity(x.ev.sentGeo), toC = toEv && toEv.downloadGeo ? ktCity(toEv.downloadGeo) : null;
     // sent and received in the same city: the city once, then a little arrow curling back onto it (a backwards C)
     const th = toC && toC === fromC && dests.length <= 1
-      ? '<span class="ktFrom ktTo near">' + pvEscHtml(fromC) + '</span><svg class="ktLoop" width="9" height="11" viewBox="0 0 9 11" aria-label="back to itself"><path d="M1.5 1.6H4a3.4 3.4 0 0 1 0 6.8H2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M3.6 6.6 1.6 8.4l2 1.8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      ? '<span class="ktFrom ktTo near">' + pvEscHtml(fromC) + '</span><svg class="ktLoop" width="6.6" height="8" viewBox="0 0 9 11" aria-label="back to itself"><path d="M1.5 1.6H4a3.4 3.4 0 0 1 0 6.8H2" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/><path d="M3.6 6.6 1.6 8.4l2 1.8" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>'
       : '<span class="ktFrom' + (near === 'from' ? ' near' : '') + '">' + pvEscHtml(fromC) + '</span> → <span class="ktTo' + (near === 'to' ? ' near' : '') + '">' + (toC ? pvEscHtml(toC) : '…') + '</span>';
     if (tx.dataset.h !== th) { tx.dataset.h = th; tx.innerHTML = th; }
     let sub = row.querySelector('.ktSub');

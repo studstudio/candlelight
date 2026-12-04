@@ -1289,6 +1289,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktRow .tmark { border-color: var(--lightgreen); }
   #keyTicker .ktRow { flex-wrap: wrap; }
   #keyTicker .ktSub { flex: 0 0 100%; padding-top: 1px; }
+  #keyTicker .ktList { scrollbar-width: none; } #keyTicker .ktList::-webkit-scrollbar { display: none; width: 0; height: 0; } /* (no scroll bar: it still scrolls) */
   #keyTicker .near { text-decoration: underline; text-underline-offset: 2.5px; text-decoration-thickness: 0.5px; text-decoration-color: rgba(181, 251, 0, 0.45); }
   #keyTicker .ktRow.sel .near { text-decoration-color: rgba(255, 255, 255, 0.5); }
   #keyTicker .ktSubRow { padding: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -7331,6 +7332,7 @@ function viewCenterLonLat() {
 // one row per PHOTO (a photo sent to several places is one row, like the main ticker's sends), sorted by how near it is
 // to the middle of the map as it is now — it re-sorts as you pan, card open or not. The light whose card is open is
 // pinned at the top, highlighted.
+const ktPrev = { rank: new Map(), part: new Map() };
 function keyTickerRows() {
   const c = viewCenterLonLat(), groups = new Map();
   for (const ev of events) {
@@ -7338,11 +7340,28 @@ function keyTickerRows() {
     for (const part of ev.downloadedAt && !isSelfSend(ev) ? ['sent', 'received'] : ['sent']) {
       const ll = lightLonLat(ev, part); if (!ll) continue;
       const d = d3.geoDistance(c, ll);
-      let x = groups.get(g); if (!x) groups.set(g, x = { g, evs: new Set(), d: Infinity });
-      x.evs.add(ev); if (d < x.d) { x.d = d; x.ev = ev; x.part = part; }
+      let x = groups.get(g); if (!x) groups.set(g, x = { g, evs: new Set(), d: Infinity, pd: {} });
+      x.evs.add(ev); x.pd[part] = Math.min(x.pd[part] ?? Infinity, d);
+      if (d < x.d) { x.d = d; x.ev = ev; x.part = part; }
     }
   }
-  const out = [...groups.values()].sort((a, b) => a.d - b.d);
+  // CALM, NOT JITTERY: small moves of the map don't reshuffle the list. A row keeps its place (and which end of its
+  // send it shows) until the change is clear — another row has to be a good bit nearer (KT_SWAP) to pass it.
+  const KT_SWAP = 1.3, KT_MIN = 0.003; // (×1.3 the distance, and at least ~20 km)
+  for (const x of groups.values()) {
+    const was = ktPrev.part.get(x.g);
+    if (was && was !== x.part && x.pd[was] != null && x.pd[was] < x.d * KT_SWAP + KT_MIN) {
+      x.part = was; x.d = x.pd[was]; x.ev = [...x.evs].find(e => lightLonLat(e, was)) || x.ev;
+    }
+  }
+  const byD = [...groups.values()].sort((a, b) => a.d - b.d);
+  let out = byD.filter(x => ktPrev.rank.has(x.g)).sort((a, b) => ktPrev.rank.get(a.g) - ktPrev.rank.get(b.g));
+  for (const x of byD) if (!ktPrev.rank.has(x.g)) { const i = out.findIndex(y => y.d > x.d); i < 0 ? out.push(x) : out.splice(i, 0, x); }
+  for (let pass = 0, moved = true; moved && pass < out.length; pass++) {
+    moved = false;
+    for (let i = 0; i + 1 < out.length; i++) if (out[i].d > out[i + 1].d * KT_SWAP + KT_MIN) { const t = out[i]; out[i] = out[i + 1]; out[i + 1] = t; moved = true; }
+  }
+  ktPrev.rank = new Map(out.map((x, i) => [x.g, i])); ktPrev.part = new Map(out.map(x => [x.g, x.part]));
   const selEv = selectedKey && cardEl.classList.contains('open') ? events.find(e => evKey(e) === selectedKey) : null;
   if (selEv) {
     const g = selEv.imageId || evKey(selEv), i = out.findIndex(x => x.g === g);

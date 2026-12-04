@@ -613,8 +613,10 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
   const animH = (d) => '<label class="pvCell pvEdit pvAnim moved" data-anim="' + d.id + '"><span class="pvL">' + pvEsc(d.label) + '</span>' + range(d.min, d.max, d.step, animById[d.id][0]) + '<span class="pvV">' + animById[d.id][0] + '</span></label>';
   if (animDefs.length) h += '<div class="pvGrid">' + animDefs.map(animH).join('') + '</div>';
   if (used.length) h += '<div class="pvGrid">' + used.map(cellH).join('') + '</div>';
-  h += '<button type="button" id="pvMore" aria-label="more sliders">more sliders <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>';
-  h += '<div class="pvGrid" id="pvRest" hidden>' + rest.map(cellH).join('') + '</div>';
+  // (a picture with no sliders in use: they all show, unfolded, under a plain "sliders")
+  const none = !used.length && !animDefs.length;
+  h += '<button type="button" id="pvMore" class="' + (none ? 'open' : '') + '" aria-label="sliders">' + (none ? 'sliders' : 'more sliders') + ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>';
+  h += '<div class="pvGrid" id="pvRest"' + (none ? '' : ' hidden') + '>' + rest.map(cellH).join('') + '</div>';
   h += '<div class="pvFoot"><a href="#" id="pvUndo">reset</a><a id="pvTry" target="_blank" rel="noopener">try</a></div>';
   // "send": the whole thing into the editor — these exact settings AND the picture(s) (every frame of a cycle,
   // the boomerang setting, any switched-off moving sliders or re-picked motion) — ready to send as it is, or

@@ -1088,7 +1088,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
             const start = Math.random() * 360, w = cols.map((_, i) => wt[i] * (0.35 + Math.random() * 1.3)), tot = w.reduce((a, b) => a + b, 0);
             let at = 0; const stops = cols.map((c, i) => { const s0 = at; at += w[i] / tot * 360; return c + ' ' + s0.toFixed(1) + 'deg ' + at.toFixed(1) + 'deg'; });
             // (soft seams: each slice blends into the next over a few degrees)
-            const soft = cols.map((c, i) => { const a0 = parseFloat(stops[i].split(' ')[1]), a1 = parseFloat(stops[i].split(' ')[3]); return c + ' ' + Math.min(a1, a0 + 4).toFixed(1) + 'deg ' + Math.max(a0, a1 - 4).toFixed(1) + 'deg'; });
+            const soft = cols.map((c, i) => { const a0 = parseFloat(stops[i].split(' ')[1]), a1 = parseFloat(stops[i].split(' ')[2]); return c + ' ' + Math.min(a1, a0 + 4).toFixed(1) + 'deg ' + Math.max(a0, a1 - 4).toFixed(1) + 'deg'; });
             ban.querySelector('.pbColor').style.background = 'radial-gradient(circle at 35% 30%,rgba(255,255,255,.3),rgba(255,255,255,0) 45%),conic-gradient(from ' + start.toFixed(0) + 'deg,' + soft.join(',') + ',' + cols[0] + ' 360deg)'; }
           // THE COLOUR WHEEL: black and white ↔ the picture's own colours (instant: the frames already carry them)
           ban.querySelector('.pbColor').addEventListener('click', (e) => { pvColorOn = !pvColorOn; try { localStorage.setItem('pvColor', pvColorOn ? '1' : ''); } catch (er) {} e.currentTarget.classList.toggle('on', pvColorOn); if (player && player.recolor) player.recolor(); else remake(); });

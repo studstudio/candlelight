@@ -1406,7 +1406,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     gap: 12px; padding: 10px 16px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     background: var(--land); border-top: 0; z-index: 10; /* no line: the data bars are the divider */
   }
-  #legend { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #4a3a22; text-decoration: none; cursor: pointer; touch-action: manipulation; }
+  #legend { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #4a3a22; text-decoration: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  a, button, [role="button"] { -webkit-tap-highlight-color: transparent; } /* (no grey-black tap flash from iOS anywhere) */
   #legend .row { display: flex; align-items: center; gap: 7px; }
   /* NEARBY TICKER (from the key): a little rounded drop-down, top left — sage-olive with lime text, closest lights first */
   #keyTicker { position: fixed; left: 6px; top: calc(env(safe-area-inset-top, 0px) + 6px); z-index: 40; width: var(--ktW, 230px); max-width: calc(100vw - 12px);

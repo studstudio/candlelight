@@ -9556,7 +9556,7 @@ const SCRUB_HOLD_MS = 380;    // how long to hold before it opens
 const SCRUB_STEP_PX = 20;     // spacing between stops
 const SCRUB_EDGE_PX = 36;     // finger this close to either end of the strip: it rolls on that way
 const SCRUB_ROLL_STOPS_S = 5; // …at this steady pace (stops per second)
-const SCRUB_SETTLE_MS = 220;  // resting on a stop this long picks it
+const SCRUB_SETTLE_MS = 0;    // picked the moment the finger reaches a stop (in real time, no waiting)
 let barsHoldTimer = 0, barsScrub = null;
 const scrubCv = document.createElement('canvas'); scrubCv.id = 'barsScrub';
 document.body.appendChild(scrubCv);
@@ -9688,10 +9688,12 @@ function tapBars(clientX, clientY) {
   // the other two. TAPPING NEXT TO THE SELECTED ONE: if a segment is already selected and the tap lands on or right
   // beside it, the nearest OTHER segment is taken (you're after the next one over); only with nothing else close does
   // it count as tapping the selected one again (which lets it go).
-  const r = barsCv.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top - BARS_PAD;
+  // (taps never go to the timeline — the bottom bar — any more: anything below the middle bar counts as the middle bar)
   const rowMid = (i) => i * (BARS_H + BARS_GAP) + BARS_H / 2;
+  const r = barsCv.getBoundingClientRect(), x = clientX - r.left, y = Math.min(rowMid(1), clientY - r.top - BARS_PAD);
   const cands = [];
   for (const [x0, x1, rw, key] of barsHitRects) {
+    if (rw === 2) continue;
     const dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0; if (dx > 22) continue;
     const dy = Math.max(0, Math.abs(y - rowMid(rw)) - (rw === 1 ? 4 : 0));
     cands.push({ key, rw, dx, score: dx + dy * 1.5 });

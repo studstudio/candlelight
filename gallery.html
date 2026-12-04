@@ -7114,9 +7114,9 @@ function positionCard() {
   if (!selectedKey || !cardEl.classList.contains('open') || !cardAnchor) return;
   const ev = events.find(e => evKey(e) === selectedKey); if (!ev) return;
   const cr = canvas.getBoundingClientRect(), pr_ = cardEl.offsetParent.getBoundingClientRect();
-  // a card hung off a route slides along it as the map moves: it stays on the route at the point nearest where it was
+  // a card hung off a route slides along it as the map moves (3D only — on the flat map it stays at the tapped spot): it stays on the route at the point nearest where it was
   // tapped (follow the route by panning and the card comes with you), checked a few times a second
-  if (cardAnchor.part === 'route' && cardAnchor.x != null && (!cardAnchor.tAt || performance.now() - cardAnchor.tAt > 120)) { cardAnchor.tAt = performance.now(); cardAnchor.t = nearestRouteT(ev, cardAnchor.x, cardAnchor.y); }
+  if (in3D && cardAnchor.part === 'route' && cardAnchor.x != null && (!cardAnchor.tAt || performance.now() - cardAnchor.tAt > 120)) { cardAnchor.tAt = performance.now(); cardAnchor.t = nearestRouteT(ev, cardAnchor.x, cardAnchor.y); }
   let pt = cardAnchor.part === 'route'
     ? routeScreenPoint(ev, cardAnchor.t) // the spot on the route that was tapped, so the card travels with the map
     : in3D ? screenPointFor3D(ev, cardAnchor.part) : screenPointFor(lightGeo(ev, cardAnchor.part));

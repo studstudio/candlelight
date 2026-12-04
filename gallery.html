@@ -7421,7 +7421,7 @@ function peekOpen(again) {
         const sc = Math.max(w / cw, h / ch), dw = cw * sc, dh = ch * sc; g.drawImage(c, (w - dw) / 2, (h - dh) / 2, dw, dh); };
       src.src = it.ev.imageUrl || it.ev.frames[0]; }
     pk.addEventListener('pointerdown', (e) => e.stopPropagation());
-    pk.addEventListener('click', (e) => { e.stopPropagation(); cardTapAt = performance.now(); peekClose(); openCardFramedAt(it.ev, it.part); wake(); });
+    pk.addEventListener('click', (e) => { e.stopPropagation(); cardTapAt = performance.now(); const from = pk.getBoundingClientRect(); peekClose(); openCardFramedAt(it.ev, it.part); requestAnimationFrame(() => growCardFrom(from)); wake(); }); // (the card grows out of the tapped thumbnail)
     el.appendChild(pk); setTimeout(() => pk.classList.add('in'), 20 + Math.min(i, 12) * 28);
   });
   document.body.appendChild(el); peekEl = el; document.body.classList.add('peeking');
@@ -7445,6 +7445,16 @@ let peekFadeT = 0;
 function peekFadeSoon() { clearTimeout(peekFadeT); const el = peekEl; if (!el) return; peekFadeT = setTimeout(() => { if (peekEl !== el) return; peekCardFromThumb(el); el.classList.add('fading'); setTimeout(() => { if (peekEl === el) peekClose(); }, 500); }, 1500); }
 // as the thumbnails go, an open card whose light has one on screen grows back out of it (rather than that thumbnail
 // fading with the rest and the card fading in separately)
+// the card grows out of a rectangle on screen (a thumbnail) into its own place: one transform animation
+function growCardFrom(a) {
+  const pic = document.getElementById('ecImgWrap'); if (!pic || !cardEl.classList.contains('open') || !a || !a.width) return;
+  const b = pic.getBoundingClientRect(), c = cardEl.getBoundingClientRect(); if (!b.width) return;
+  cardEl.style.transformOrigin = (b.left - c.left) + 'px ' + (b.top - c.top) + 'px'; cardEl.style.willChange = 'transform';
+  let an = null;
+  try { an = cardEl.animate([{ transform: 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px) scale(' + (a.width / b.width) + ')', opacity: 1 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch (e) {}
+  const done = () => { cardEl.style.transformOrigin = ''; cardEl.style.willChange = ''; cardEl.dataset.far = ''; };
+  if (an) an.onfinish = an.oncancel = done; else done();
+}
 function peekCardFromThumb(el) {
   if (!cardEl.classList.contains('open') || !selectedKey) return;
   const pk = el.querySelector('.pk[data-key="' + CSS.escape(selectedKey) + '"]'), pic = document.getElementById('ecImgWrap');

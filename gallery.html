@@ -7427,7 +7427,7 @@ function peekOpen(again) {
         const sc = Math.max(w / cw, h / ch), dw = cw * sc, dh = ch * sc; g.drawImage(c, (w - dw) / 2, (h - dh) / 2, dw, dh); };
       src.src = it.ev.imageUrl || it.ev.frames[0]; }
     pk.addEventListener('pointerdown', (e) => e.stopPropagation());
-    pk.addEventListener('click', (e) => { e.stopPropagation(); cardTapAt = performance.now(); const from = pk.getBoundingClientRect(); peekClose(); openCardFramedAt(it.ev, it.part); requestAnimationFrame(() => growCardFrom(from)); wake(); }); // (the card grows out of the tapped thumbnail)
+    pk.addEventListener('click', (e) => { e.stopPropagation(); cardTapAt = performance.now(); const from = pk.getBoundingClientRect(); peekClose(); revealInstantOnce = true; openCardFramedAt(it.ev, it.part); revealInstantOnce = false; requestAnimationFrame(() => growCardFrom(from)); wake(); }); // (the card grows out of the tapped thumbnail)
     el.appendChild(pk); setTimeout(() => pk.classList.add('in'), 20 + Math.min(i, 12) * 28);
   });
   document.body.appendChild(el); peekEl = el; document.body.classList.add('peeking');
@@ -7745,11 +7745,14 @@ function drawReveal(t) { // t: 0 → 1
   showCtx.globalAlpha = 1;
 }
 function endReveal() { imgWrap.classList.remove('revealing'); recvGroup.style.opacity = ''; } // only on close — the canvas stays up as the final picture, so there is no hand-off to the <img> (that was the snap)
+let revealInstantOnce = false;
 function startReveal() {
   cancelAnimationFrame(revealRaf); stopCycle();
   if (!evImageUrl(events.find(e => evKey(e) === selectedKey) || {})) { endReveal(); return; }
   fitImgBox(); imgWrap.classList.add('revealing'); showCtx.clearRect(0, 0, VW, VH); recvGroup.style.opacity = 0;
-  const t0 = performance.now();
+  // (grown out of a thumbnail: the picture is already there — no dithering in)
+  const t0 = revealInstantOnce ? performance.now() - REVEAL_DELAY - REVEAL_MS : performance.now(); revealInstantOnce = false;
+  if (t0 < performance.now() - REVEAL_DELAY) { drawReveal(1); recvGroup.style.opacity = ''; }
   const step = (now) => {
     if (!selectedKey) return;
     const t = (now - t0 - REVEAL_DELAY) / REVEAL_MS;

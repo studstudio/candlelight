@@ -1400,7 +1400,6 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktSub { flex: 0 0 100%; padding-top: 1px; }
   #keyTicker .ktList { scrollbar-width: none; } #keyTicker .ktList::-webkit-scrollbar { display: none; width: 0; height: 0; } /* (no scroll bar: it still scrolls) */
   #keyTicker .near { text-decoration: underline; text-underline-offset: 2.5px; text-decoration-thickness: 0.5px; text-decoration-color: rgba(181, 251, 0, 0.45); }
-  #keyTicker .ktRow.sel .near { text-decoration-color: rgba(255, 255, 255, 0.5); }
   #keyTicker .ktSubRow { padding: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #keyTicker .ktSubRow:active { opacity: 1; }
   #keyTicker .ktSubRow.flying { opacity: 0.7; }
@@ -1412,8 +1411,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   /* 3D: the list (open or folded) sits just under the back button */
   #keyTicker.in3d { transition: opacity 0.2s ease, transform 0.22s ease, width 0.6s cubic-bezier(.4,0,.2,1), left 0.25s ease, top 0.25s ease; }
   /* the light whose card is open: pinned at the top, in translucent white */
-  #keyTicker .ktRow.sel { background: rgba(255, 255, 255, 0.2); color: #fff; }
-  #keyTicker .ktRow.sel .tmark { border-color: #fff; }
+  /* the open one: a softly glowing lime outline round its row (no white wash) */
+  #keyTicker .ktRow.sel { border-radius: 8px; margin: 0 5px; padding-left: 6px; padding-right: 6px; box-shadow: inset 0 0 0 1.5px rgba(181, 251, 0, 0.95), 0 0 8px rgba(181, 251, 0, 0.45), inset 0 0 8px rgba(181, 251, 0, 0.18); }
   /* LIVELY: a faint white line sweeps down the list now and then, a row that moves up flashes white for a moment,
      and a small white dot breathes beside the arrow */
   #keyTicker { isolation: isolate; }

@@ -7368,7 +7368,7 @@ function peekScreenPoint(ev, part) {
   const g = part === 'received' ? ev.downloadGeo : ev.sentGeo; if (!g) return null;
   const pt = screenPointFor(g); if (!pt) return null; const r = canvas.getBoundingClientRect(); return [r.left + pt[0], r.top + pt[1]];
 }
-function peekOpen() {
+function peekOpen(again) {
   peekClose();
   const vw = innerWidth, barsTop = barsCv.getBoundingClientRect().top, TW = 64, TH = 48, GAP = 10;
   const seenRank = new Map(peekViewed.map((x, i) => [x.key, i]));
@@ -7382,7 +7382,16 @@ function peekOpen() {
       items.push({ ev, part, x: pt[0], y: pt[1], seen: seenRank.has(evKey(ev)) ? seenRank.get(evKey(ev)) : null }); seenPic.add(pic); break;
     }
   }
-  if (!items.length) return;
+  // NO LIGHTS ON SCREEN: glide over to the nearest light, then show the thumbnails there
+  if (!items.length) {
+    if (again) return;
+    const c = viewCenterLonLat(); let best = null, bd = Infinity;
+    if (c) for (const ev of events) { if (!ev.imageUrl && !(ev.frames && ev.frames[0])) continue; for (const part of ev.downloadedAt && !isSelfSend(ev) ? ['received', 'sent'] : ['sent']) { const ll = lightLonLat(ev, part); if (!ll) continue; const d = d3.geoDistance(c, ll); if (d < bd) { bd = d; best = ll; } } }
+    if (!best) return;
+    panMapToLight(best);
+    setTimeout(() => peekOpen(true), 1250); peekFadeSoon && setTimeout(() => peekFadeSoon(), 1300);
+    return;
+  }
   // the ones you were just on first (so they always get a place), then the rest; each tries above its light, then
   // below, then nudged sideways — skipping any that can't find room, past 30
   items.sort((a, b) => (a.seen ?? 99) - (b.seen ?? 99));

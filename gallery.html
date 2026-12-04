@@ -3566,7 +3566,12 @@ canvas.addEventListener('click', (e) => {
   if (!docked) {
     const mx = e.clientX - rect.left, my = e.clientY - rect.top;
     const hit = hitTestEvents(mx, my);
-    // a second tap on the light whose card is already open: into 3D, right there
+    // a second tap on the light whose card is already open: into 3D, right there (its target reaches a bit further
+    // still — up to 34px — so a tap near it counts)
+    if (cardEl.classList.contains('open') && selectedKey && cardAnchor && cardAnchor.part !== 'route') {
+      const sev = events.find(e => evKey(e) === selectedKey), sp = sev && screenPointFor(lightGeo(sev, cardAnchor.part));
+      if (sp && Math.hypot(sp[0] - mx, sp[1] - my) < 34 && (!hit || hit.part === 'route' || evKey(hit.ev) === selectedKey || (selectedGroup && groupKeyOf(hit.ev) === selectedGroup))) { const ll = lightLonLat(sev, cardAnchor.part); if (ll) { enter3D(ll[0], ll[1]); return; } }
+    }
     if (hit && hit.part !== 'route' && cardEl.classList.contains('open') && selectedKey && (evKey(hit.ev) === selectedKey || (selectedGroup && groupKeyOf(hit.ev) === selectedGroup))) {
       const ll = lightLonLat(hit.ev, hit.part); if (ll) { enter3D(ll[0], ll[1]); return; }
     }
@@ -6807,7 +6812,7 @@ function distToSeg(px, py, ax, ay, bx, by) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 function hitTestEvents(mx, my) {
-  const MARK_R = 18, LINE_R = 10, LINE_PENALTY = 8;
+  const MARK_R = 24, LINE_R = 10, LINE_PENALTY = 8; // (lights: a generous target, a little past their drawn size)
   let best = null, bestScore = Infinity;
   for (const ev of events) {
     const sp = screenPointFor(lightGeo(ev, 'sent')), rp = screenPointFor(lightGeo(ev, 'received'));

@@ -810,7 +810,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       let gen = 0, timer = 0, vidUrl = null, vidBlob = null;
       const say = (html) => { note.innerHTML = html || ''; };
       // "send again": the same as the send link at the bottom of the settings (this look, sent from here)
-      const pvSendAgain = () => { const sb = document.getElementById('pvSend'); return sb && sb.href ? '<a href="' + pvEsc(sb.href) + '" target="_blank" rel="noopener" class="pvAgain">send again</a>' : ''; };
+      const pvSendAgain = () => { const sb = document.getElementById('pvSend'); return sb && sb.href ? '<a href="' + pvEsc(sb.href) + '" target="_blank" rel="noopener" class="pvAgain">send</a>' : ''; };
       // the regular cycle (pretty off): "save gif" with its size — the same GIF press-and-hold saves
       const shareBlob = async (blob, name, type) => {
         const file = new File([blob], name, { type });

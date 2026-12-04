@@ -6272,7 +6272,10 @@ function groundRoute(s, r) {
     const x0 = s[0], y0 = my(s[1]) * 180 / Math.PI, x1 = rl, y1 = my(r[1]) * 180 / Math.PI; // (Mercator, in degree-ish units)
     const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
     const sd = (q) => { const v = Math.sin(s[0] * 12.9898 + s[1] * 78.233 + r[0] * 37.719 + r[1] * 4.581 + q * 91.7) * 43758.5453; return v - Math.floor(v); };
-    const a1 = (sd(1) - 0.5) * 0.16, a2 = (sd(2) - 0.5) * 0.07, a3 = (sd(3) - 0.5) * 0.03, N = Math.max(8, Math.min(64, Math.round(L / 0.5)));
+    // most routes: one gentle bow to one side; now and then (1 in 5) a single clean S. Never a mix of the two — a
+    // small bow with a wiggle on top read as a wave
+    const sgn = sd(1) < 0.5 ? -1 : 1, isS = sd(4) < 0.2;
+    const a1 = isS ? 0 : sgn * (0.05 + 0.07 * sd(2)), a2 = isS ? sgn * (0.035 + 0.025 * sd(3)) : 0, a3 = 0, N = Math.max(8, Math.min(64, Math.round(L / 0.5)));
     out = [];
     for (let i = 0; i <= N; i++) { const u = i / N, o = L * (a1 * Math.sin(Math.PI * u) + a2 * Math.sin(2 * Math.PI * u) + a3 * Math.sin(3 * Math.PI * u)); out.push([x0 + dx * u + nx * o, lat((y0 + dy * u + ny * o) * Math.PI / 180)]); }
     out[0] = s; out[N] = [rl, r[1]];

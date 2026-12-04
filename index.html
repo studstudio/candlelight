@@ -7743,7 +7743,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
   // sample photos cycle too even though its hidden editor gets reloaded now and then.
   const SLIDER_ON_BY_PHASE = [0.1, 0.18, 0.35];      // each common slider's chance of turning on, per phase
   const SLIDER_CURVE = 2.8, SLIDER_CURVE_JUICED = 0.6; // value shaping: 2.8 = mostly subtle (half at 19 or less); 0.6 = mostly strong (half at 67 or more)
-  const SLIDER_ON_RARE = { sliceSlider: 0.045, kuwaharaSlider: 0.045, contourSlider: 0.025, outlineSlider: 0.07, dotgridSlider: 0.06, glimmerSlider: 0.1, shimmerSlider: 0.05, datamoshSlider: 0.06 }; // the rare ones (fixed whatever the phase) — the dot grid changes everything, so it's kept scarce
+  const SLIDER_ON_RARE = { hatchSlider: 0.03, scanSlider: 0.035, gridSlider: 0.035, sliceSlider: 0.045, kuwaharaSlider: 0.045, contourSlider: 0.025, outlineSlider: 0.07, dotgridSlider: 0.06, glimmerSlider: 0.1, shimmerSlider: 0.05, datamoshSlider: 0.06 }; // the rare ones (fixed whatever the phase) — the dot grid changes everything, so it's kept scarce
   // TONE: steps 80%–104% (0–20) all equally likely (~89% together); the stronger ones are rarer and rarer —
   // the tone symbol's top bars fill from step 23 up, so those are kept scarce: 110%–118% (21–22) 2.5% each,
   // 125%–165% (23–30) 5% together, tapering; 172%–190% (31–34) 1.5% together. (weights in percent)
@@ -7770,12 +7770,15 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     const tone = pickTone();
     const sliders = {}, on = SLIDER_ON_BY_PHASE[phase], curve = juiced ? SLIDER_CURVE_JUICED : SLIDER_CURVE;
     for (const id of LOOK_SLIDERS) if (Math.random() < Math.min(0.95, (SLIDER_ON_RARE[id] ?? on) * biasOf('sliders', id))) sliders[id] = Math.round(5 + 95 * Math.random() ** curve);
-    // HATCH + SCAN / GRID go together: hatch reads best laid over scan lines or a grid, so when hatch comes on it
-    // brings scan and/or grid with it, and scan or grid coming on brings hatch about a third of the time — extras that don't
-    // count toward how many sliders a look has
+    // HATCH + SCAN / GRID go together, both ways: whichever of the three comes on brings the others — hatch always,
+    // and scan and grid both 60% of the time (else whichever of the two came on, or one of them if it was hatch).
+    // Extras that don't count toward how many sliders a look has; the three are rarer on their own to make up for it.
     const val = () => Math.round(5 + 95 * Math.random() ** curve);
-    if (sliders.hatchSlider && !sliders.scanSlider && !sliders.gridSlider) { const r = Math.random(); if (r < 0.45) sliders.scanSlider = val(); else if (r < 0.8) sliders.gridSlider = val(); else { sliders.scanSlider = val(); sliders.gridSlider = val(); } }
-    else if (!sliders.hatchSlider && (sliders.scanSlider || sliders.gridSlider) && Math.random() < 0.3) sliders.hatchSlider = val();
+    if (sliders.hatchSlider || sliders.scanSlider || sliders.gridSlider) {
+      if (!sliders.hatchSlider) sliders.hatchSlider = val();
+      if (Math.random() < 0.6) { if (!sliders.scanSlider) sliders.scanSlider = val(); if (!sliders.gridSlider) sliders.gridSlider = val(); }
+      else if (!sliders.scanSlider && !sliders.gridSlider) sliders[Math.random() < 0.5 ? 'scanSlider' : 'gridSlider'] = val();
+    }
     const inv = Math.random() < 0.15; // invert on 15% of the time
     return { tone, filter, pattern, invert: inv, sliders };
   };

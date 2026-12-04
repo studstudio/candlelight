@@ -1300,7 +1300,11 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktEmpty { padding: 6px 11px; opacity: 0.7; }
   #keyTicker .ktList { max-height: 110px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; position: relative; }
   #keyTicker .ktList * { touch-action: pan-y; }
-  #keyTicker.in3d { left: 54px; top: calc(env(safe-area-inset-top, 0px) + 12px); } /* (3D: beside the back button, which has the corner) */
+  /* 3D: the list stays put; the back button shrinks and rests inside its top-left corner (beside the fold arrow).
+     Folded, the little tab sits under the back button; with the list closed the back button is just where it always is */
+  body.ktBack #backBtn { width: 20px; height: 20px; z-index: 41; }
+  body.ktBack #backBtn svg { width: 17px; height: 17px; }
+  #keyTicker.in3d.folded { transition: opacity 0.2s ease, transform 0.22s ease, width 0.6s cubic-bezier(.4,0,.2,1), left 0.25s ease, top 0.25s ease; }
   /* the light whose card is open: pinned at the top, in translucent white */
   #keyTicker .ktRow.sel { background: rgba(255, 255, 255, 0.2); color: #fff; }
   #keyTicker .ktRow.sel .tmark { border-color: #fff; }
@@ -5579,6 +5583,23 @@ function initTerrainMap() {
   // the card in 3D stays a plain flat 2D card: it just slides along with its light on screen, in step with every
   // frame the map draws (it never tilts or turns itself)
   terrainMapInstance.on('render', () => { if (in3D) positionCard(); });
+  // TWO-FINGER TWISTS / PINCHES WITH A CARD OPEN: the map turns and zooms about the card's light rather than about
+  // the fingers, so the light, and the card hanging off it, stay where they are on screen
+  {
+    let pin = null;
+    const card3D = () => { if (!cardEl.classList.contains('open') || !selectedKey || !cardAnchor || cardAnchor.part === 'route') return null; const ev = events.find(e => evKey(e) === selectedKey); return ev ? { ev, part: cardAnchor.part } : null; };
+    const start = (e) => { if (!e.originalEvent || !(e.originalEvent.touches && e.originalEvent.touches.length >= 2)) return; const c = card3D(); if (!c) return; const pt = screenPointFor3D(c.ev, c.part); if (pt) pin = { ...c, pt }; };
+    const hold = (e) => {
+      if (!pin || !e.originalEvent || pin.busy) return;
+      const now = screenPointFor3D(pin.ev, pin.part); if (!now) return;
+      const dx = now[0] - pin.pt[0], dy = now[1] - pin.pt[1];
+      if (Math.abs(dx) + Math.abs(dy) < 0.5) return;
+      pin.busy = true; try { terrainMapInstance.panBy([dx, dy], { duration: 0 }); } catch (er) {} pin.busy = false;
+    };
+    const end = () => { pin = null; };
+    for (const k of ['rotate', 'zoom', 'pitch']) { terrainMapInstance.on(k + 'start', start); terrainMapInstance.on(k, hold); terrainMapInstance.on(k + 'end', end); }
+    terrainMapInstance.getCanvasContainer().addEventListener('touchend', (e) => { if (e.touches.length < 2) pin = null; }, { passive: true });
+  }
   terrainMapInstance.on('move', updateLocationReadout);
   terrainMapInstance.on('move', () => updateZoomFloor(false));
   terrainMapInstance.on('move', updateZoomElevReadout);
@@ -5888,7 +5909,7 @@ async function enter3D(lon, lat) {
   setPoleFade(false);
   document.getElementById('terrainMap').classList.add('active');
   canvas.classList.add('faded');
-  backBtn.classList.add('visible');
+  backBtn.classList.add('visible'); if (typeof ktBackLayout === 'function') setTimeout(ktBackLayout, 0);
   document.getElementById('layerToggles').classList.add('visible');
   setTimeout(() => map3d.resize(), 50); // container was display:none-adjacent (opacity 0); MapLibre needs a resize once it's actually laid out
 }
@@ -5921,7 +5942,7 @@ function exit3D() {
   syncFlatMapToMapLibre();
   document.getElementById('terrainMap').classList.remove('active');
   canvas.classList.remove('faded');
-  backBtn.classList.remove('visible');
+  backBtn.classList.remove('visible'); if (typeof ktBackLayout === 'function') ktBackLayout();
   document.getElementById('layerToggles').classList.remove('visible');
   updateZoomElevReadout(); // resets to "–" now that in3D is false
   draw();
@@ -7367,7 +7388,7 @@ const pvEscHtml = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<':
 function keyTickerRefresh() {
   if (!keyTickerEl.classList.contains('open')) return;
   if (docked) { toggleKeyTicker(false); return; } // (only on the open map — 2D or 3D; docking folds it away)
-  keyTickerEl.classList.toggle('in3d', !!in3D);
+  keyTickerEl.classList.toggle('in3d', !!in3D); ktBackLayout();
   if (keyTickerEl.classList.contains('folded')) return; // (folded to its tab: nothing to sort)
   const rows = keyTickerRows(), L = keyTickerList;
   if (!rows.length) { L.innerHTML = '<div class="ktEmpty">no lights yet</div>'; return; }
@@ -7431,16 +7452,35 @@ function keyTickerFitWidth() {
   else { clearTimeout(keyTickerFitWidth.t); keyTickerFitWidth.t = 0; }
 }
 keyTickerList.addEventListener('scroll', () => { if (!keyTickerFitWidth.q) keyTickerFitWidth.q = requestAnimationFrame(() => { keyTickerFitWidth.q = 0; keyTickerFitWidth(); }); }, { passive: true });
+function ktBackLayout() {
+  const open = keyTickerEl.classList.contains('open'), folded = keyTickerEl.classList.contains('folded');
+  const inCorner = !!in3D && open && !folded && backBtn.classList.contains('visible');
+  document.body.classList.toggle('ktBack', inCorner);
+  // (it moves out to the page itself while it sits on the list: inside the map it can't be drawn above the list)
+  if (inCorner) {
+    if (backBtn.parentNode !== document.body) { ktBackLayout.home = backBtn.parentNode; ktBackLayout.next = backBtn.nextSibling; document.body.appendChild(backBtn); }
+    const t = keyTickerEl.getBoundingClientRect();
+    backBtn.style.position = 'fixed'; backBtn.style.left = (t.left + 4) + 'px'; backBtn.style.top = t.top + 'px';
+  } else {
+    if (ktBackLayout.home && backBtn.parentNode === document.body) ktBackLayout.home.insertBefore(backBtn, ktBackLayout.next && ktBackLayout.next.parentNode === ktBackLayout.home ? ktBackLayout.next : null);
+    backBtn.style.position = backBtn.style.left = backBtn.style.top = '';
+  }
+  if (in3D && open && folded && backBtn.classList.contains('visible')) {
+    const r = backBtn.getBoundingClientRect();
+    if (r.width) { keyTickerEl.style.left = Math.round(r.left + r.width / 2 - 17) + 'px'; keyTickerEl.style.top = Math.round(r.bottom + 4) + 'px'; }
+  } else { keyTickerEl.style.left = keyTickerEl.style.top = ''; }
+}
 function toggleKeyTicker(force) {
   const open = (force ?? !keyTickerEl.classList.contains('open')) && !docked; // (not on the docked globe)
   keyTickerEl.classList.toggle('open', open); keyTickerEl.classList.remove('folded'); // (the key: opens it full, or closes it completely)
   clearInterval(keyTickerTimer); keyTickerTimer = null;
   if (open) { keyTickerList.scrollTop = 0; keyTickerRefresh(); keyTickerTimer = setInterval(() => { if (!document.hidden) keyTickerRefresh(); }, 400); }
+  ktBackLayout();
 }
 document.getElementById('legend').addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); toggleKeyTicker(); });
 keyTickerEl.addEventListener('click', (e) => {
   e.stopPropagation();
-  if (e.target.closest('.ktFold')) { const f = keyTickerEl.classList.toggle('folded'); if (!f) { keyTickerRefresh(); } return; }
+  if (e.target.closest('.ktFold')) { const f = keyTickerEl.classList.toggle('folded'); if (!f) { keyTickerRefresh(); } ktBackLayout(); return; }
   const row = e.target.closest('.ktRow'); if (!row) return;
   const subRow = e.target.closest('.ktSubRow'); // (one of a send's places: go to where it landed)
   const ev = events.find(x => evKey(x) === (subRow ? subRow.dataset.key : row.dataset.key)); if (!ev) return;

@@ -8692,7 +8692,7 @@ async function poolTake(kind) {
     const skip = [...seenPictures].filter(k => /^(arena|commons):/.test(k)).slice(-200).map(curHash).join(',');
     try {
       const r = await fetch(`${WORKER_BASE_URL}/curate/pick?kind=${kind}&n=8&skip=${encodeURIComponent(skip)}`);
-      if (r.ok) poolCache[kind] = ((await r.json()).items || []).filter(it => it && it.url && !liveUsed.has(it.id) && !seenPictures.has(it.id));
+      if (r.ok) poolCache[kind] = ((await r.json()).items || []).filter(it => it && it.url && !liveUsed.has(it.id) && !seenPictures.has(it.id) && !/^commons:/.test(it.id) && it.host !== 'commons' && !/wikimedia\.org/.test(it.url)); // (no Commons)
       if (!poolCache[kind].length) poolDown[kind] = Date.now() + 5 * 60e3; // (empty: leave it a few minutes)
     } catch (e) { poolDown[kind] = Date.now() + 5 * 60e3; }
   }
@@ -8864,11 +8864,11 @@ async function videoFromPool() {
 }
 async function randomPhoto() {
   const pooled = await photoFromPool(); if (pooled) return pooled;
-  const [a, b] = Math.random() < ARENA_SHARE ? [randomArenaPhoto, randomCommonsPhoto] : [randomCommonsPhoto, randomArenaPhoto];
-  try { return await a(); } catch (e) { console.warn('gallery: photo source failed —', e.message); return await b(); }
+  // (Are.na only now — no more Wikimedia Commons)
+  try { return await randomArenaPhoto(); } catch (e) { console.warn('gallery: photo source failed —', e.message); return await randomArenaPhoto(); }
 }
 // where video cycles come from: Are.na GIFs 90% · Commons 10% (Bluesky off for now — it'll come back drawing from hand-picked lists; Pixabay off); a failing source falls back to the next
-const VIDEO_SOURCES = [[randomBlueskyVideo, 0], [randomArenaGif, 0.9], [randomCommonsVideo, 0.1], [randomPixabayVideo, PIXABAY_SHARE]]; // (Bluesky off until hand-picked lists are in)
+const VIDEO_SOURCES = [[randomBlueskyVideo, 0], [randomArenaGif, 1], [randomCommonsVideo, 0], [randomPixabayVideo, PIXABAY_SHARE]]; // (Commons off: Are.na is enough) // (Bluesky off until hand-picked lists are in)
 // sources that keep failing on this device (downloads refused, clips that won't play) are leaned on less, and
 // ones that work more — never below a quarter of their set share, so a source gets another go now and then
 const videoSourceStats = new Map(); // fn → { ok, bad }
@@ -8877,7 +8877,8 @@ const videoSourceTrust = (fn) => { const st = videoSourceStats.get(fn); return s
 async function randomVideo(want) { // want: 'gif' | 'video' (else the samples toggle decides)
   want = want || mockKind;
   // GIF samples come only from Are.na GIFs; VIDEO samples only from real video clips
-  const live = VIDEO_SOURCES.filter(([fn, w]) => w > 0 && (want === 'gif' ? fn === randomArenaGif : fn !== randomArenaGif)).map(([fn, w]) => [fn, w * videoSourceTrust(fn)]);
+  let live = VIDEO_SOURCES.filter(([fn, w]) => w > 0 && (want === 'gif' ? fn === randomArenaGif : fn !== randomArenaGif)).map(([fn, w]) => [fn, w * videoSourceTrust(fn)]);
+  if (!live.length) live = [[randomArenaGif, 1]]; // (no clip sources on: Are.na GIFs stand in)
   let r = Math.random() * live.reduce((n, [, w]) => n + w, 0), i = 0; while (i < live.length - 1 && (r -= live[i][1]) > 0) i++;
   const order = [live[i], ...live.filter((_, j) => j !== i)];
   let err;

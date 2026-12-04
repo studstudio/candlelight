@@ -8290,6 +8290,14 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     prepImgs = await Promise.all(blobs.map(b => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = URL.createObjectURL(b); })));
     return prepImgs.filter(Boolean).length;
   };
+  // PRETTY COLOUR (the Gallery's photo tab): the current picture in colour, cropped exactly as the editor crops it,
+  // at w × h — its hues are laid under the editor's gray result
+  window.curatorColorCrop = (w, h) => {
+    const L = currentStack()[0]; if (!L || !L.img || !L.box) return null;
+    const sx = (L.box.left - L.coverX0) / L.coverScale, sy = (L.box.top - L.coverY0) / L.coverScale, sw = L.box.width / L.coverScale, sh = L.box.height / L.coverScale;
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingQuality = 'high'; x.drawImage(L.img, sx, sy, sw, sh, 0, 0, w, h); return c;
+  };
   window.curatorSetFrame = (i, st) => {
     const L = currentStack()[0], im = prepImgs[i];
     if (L && im && L.img !== im) { L.img = im; liveCanvas._grayCache = null; }

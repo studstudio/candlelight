@@ -52,6 +52,67 @@ async function gifEncode(frames, w, h, delayCs) { // (yields between frames, so 
 }
 // GIF from GRAY frames (pretty mode's smooth cycle): frames are one byte a pixel (a gray level), played in `order`,
 // blown up `up` times with hard pixels. Few gray levels, so a tiny palette and a small, quick file. Yields between frames.
+
+// PRETTY COLOUR: the editor's gray result keeps its brightness, and takes its hue from the picture itself (the same
+// crop, at half size): every effect stays, just in the picture's own colours. chroma = the picture's colour
+// difference (Cb, Cr, as bytes around 128) at half resolution.
+let pvColorOn = (() => { try { return localStorage.getItem('pvColor') === '1'; } catch (e) { return false; } })();
+function pvChromaOf(cv) {
+  if (!cv) return null;
+  const w = cv.width, h = cv.height, d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, cb = new Uint8Array(w * h), cr = new Uint8Array(w * h);
+  for (let i = 0, j = 0; i < w * h; i++, j += 4) { const r = d[j], g = d[j + 1], b = d[j + 2], y = 0.299 * r + 0.587 * g + 0.114 * b; cb[i] = Math.max(0, Math.min(255, 128 + (b - y) * 0.564)); cr[i] = Math.max(0, Math.min(255, 128 + (r - y) * 0.713)); }
+  return { w, h, cb, cr };
+}
+function pvColorize(gray, ch, W, H, px) { // gray (W×H bytes) + chroma → RGBA into px
+  const sx = ch.w / W, sy = ch.h / H;
+  for (let y = 0, i = 0, j = 0; y < H; y++) {
+    const row = Math.min(ch.h - 1, (y * sy) | 0) * ch.w;
+    for (let x = 0; x < W; x++, i++, j += 4) {
+      const c = row + Math.min(ch.w - 1, (x * sx) | 0), Y = gray[i], u = ch.cb[c] - 128, v = ch.cr[c] - 128;
+      const r = Y + 1.402 * v, g = Y - 0.344 * u - 0.714 * v, b = Y + 1.772 * u;
+      px[j] = r < 0 ? 0 : r > 255 ? 255 : r; px[j + 1] = g < 0 ? 0 : g > 255 ? 255 : g; px[j + 2] = b < 0 ? 0 : b > 255 ? 255 : b; px[j + 3] = 255;
+    }
+  }
+}
+// a colour GIF: a fixed palette of 252 colours (6 reds × 7 greens × 6 blues), each pixel to its nearest
+async function gifEncodeColor(getRGBA, order, w, h, delayCs, up = 1, onProgress, cancelled) {
+  const W = w * up, H = h * up, out = []; const b8 = (v) => out.push(v & 255), b16 = (v) => { b8(v); b8(v >> 8); };
+  const lv = (n) => Array.from({ length: n }, (_, i) => Math.round(i * 255 / (n - 1)));
+  const R = lv(6), G = lv(7), B = lv(6), bits = 8;
+  for (const ch of 'GIF89a') b8(ch.charCodeAt(0));
+  b16(W); b16(H); b8(0x80 | ((bits - 1) << 4) | (bits - 1)); b8(0); b8(0);
+  for (let i = 0; i < 256; i++) { if (i < 252) { b8(R[Math.floor(i / 42)]); b8(G[Math.floor(i / 6) % 7]); b8(B[i % 6]); } else { b8(0); b8(0); b8(0); } }
+  b8(0x21); b8(0xFF); b8(11); for (const ch of 'NETSCAPE2.0') b8(ch.charCodeAt(0)); b8(3); b8(1); b16(0); b8(0);
+  const minCode = 8, idx = new Uint8Array(W * H), q6 = (v) => Math.round(v * 5 / 255), q7 = (v) => Math.round(v * 6 / 255);
+  for (let j = 0; j < order.length; j++) {
+    if (cancelled && cancelled()) return null;
+    const px = getRGBA(order[j]);
+    for (let y = 0, p = 0; y < H; y++) { const row = ((y / up) | 0) * w; for (let x = 0; x < W; x++, p++) { const k = (row + ((x / up) | 0)) * 4; idx[p] = q6(px[k]) * 42 + q7(px[k + 1]) * 6 + q6(px[k + 2]); } }
+    b8(0x21); b8(0xF9); b8(4); b8(0x04); b16(delayCs); b8(0); b8(0);
+    b8(0x2C); b16(0); b16(0); b16(W); b16(H); b8(0);
+    b8(minCode);
+    const clear = 1 << minCode, eoi = clear + 1, bytes = [];
+    let size = minCode + 1, next = eoi + 1, acc = 0, nb = 0; const table = new Map();
+    const emit = (code) => { acc |= code << nb; nb += size; while (nb >= 8) { bytes.push(acc & 255); acc >>>= 8; nb -= 8; } };
+    emit(clear);
+    let prefix = idx[0];
+    for (let p = 1; p < idx.length; p++) {
+      const k = idx[p], key = prefix * 256 + k, hit = table.get(key);
+      if (hit !== undefined) { prefix = hit; continue; }
+      emit(prefix);
+      if (next === 4096) { emit(clear); table.clear(); size = minCode + 1; next = eoi + 1; }
+      else { if (next >= (1 << size)) size++; table.set(key, next++); }
+      prefix = k;
+    }
+    emit(prefix); emit(eoi); if (nb > 0) bytes.push(acc & 255);
+    for (let i = 0; i < bytes.length; i += 255) { const n = Math.min(255, bytes.length - i); b8(n); for (let q = 0; q < n; q++) out.push(bytes[i + q]); }
+    b8(0);
+    onProgress && onProgress(j + 1, order.length);
+    await new Promise(r => setTimeout(r, 0));
+  }
+  b8(0x3B);
+  return new Blob([new Uint8Array(out)], { type: 'image/gif' });
+}
 async function gifEncodeGray(frames, order, w, h, delayCs, up = 1, onProgress, cancelled) {
   const levels = new Map(); for (const f of frames) for (let i = 0; i < f.length; i += 3) if (!levels.has(f[i])) levels.set(f[i], levels.size);
   for (const f of frames) for (let i = 0; i < f.length; i++) if (!levels.has(f[i])) levels.set(f[i], levels.size); // (every level, exactly)
@@ -223,7 +284,7 @@ async function makeCycleGif(sources, opts) {
     'body.pvPretty .pvEdit input[type=range]{background:linear-gradient(to right,#c3b4ff var(--p,0%),rgba(190,175,255,.2) var(--p,0%)) center/100% 2px no-repeat}body.pvPretty .pvV,body.pvPretty .pvChip,body.pvPretty .pvSym,body.pvPretty .pvFoot a{color:#ddd4ff!important}body.pvPretty .pvBoom:not(.on){color:rgba(221,212,255,.3)!important}' +
     'body.pvPretty #pvStrip{display:none}body.pvPretty .pvStage canvas,body.pvPretty .pvStage img,body.pvPretty .pvLiveCv,body.pvPretty .pvStage video{image-rendering:pixelated!important}body.pvPretty #pvStrip canvas.on{outline-color:rgba(156,207,255,.45)}' +
     '.pvStage .pvPrettyVid{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;background:#000;image-rendering:pixelated;pointer-events:none}.pvStage.pvHeld .pvPrettyVid{display:none}' +
-    '#pvPrettyBanner{width:100%;max-width:420px;margin:0 0 12px;text-align:center}#pvPrettyBanner .pbOff{background:none;border:0;color:#cfc4ff;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.08em;padding:4px 0;border-bottom:1px solid rgba(156,207,255,.45);cursor:pointer}#pvPrettyBanner .pbInfo{background:none;border:1px solid rgba(240,230,210,.3);color:rgba(240,230,210,.45);font:300 9px "SF Mono",Menlo,monospace;width:15px;height:15px;border-radius:50%;padding:0;margin-left:6px;vertical-align:middle;line-height:13px;cursor:pointer;position:relative}#pvPrettyBanner .pbInfo.busy::before{content:"";position:absolute;inset:-1px;border-radius:50%;background:conic-gradient(rgba(150,146,160,.1) 0deg,rgba(225,220,240,.38) 40deg,rgba(120,116,130,.08) 85deg,rgba(200,196,215,.3) 130deg,rgba(90,88,100,.06) 175deg,rgba(235,230,248,.42) 220deg,rgba(130,126,140,.08) 270deg,rgba(210,205,228,.32) 315deg,rgba(150,146,160,.1) 360deg);animation:pbOrbit .45s linear infinite;-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 1px),#000 calc(100% - 1px));mask:radial-gradient(farthest-side,transparent calc(100% - 1px),#000 calc(100% - 1px));pointer-events:none}@keyframes pbOrbit{to{transform:rotate(1turn)}}#pvPrettyBanner .pbVs{display:block;margin-top:6px;opacity:.6}#pvPrettyBanner .pbVs s{text-decoration-thickness:1px;opacity:.8}#pvPrettyBanner .pbFaint{opacity:.45}#pvPrettyBanner p{margin:8px auto 0!important;max-width:360px;text-align:left!important;font-size:10px;line-height:1.55;color:rgba(214,206,255,.75)}' +
+    '#pvPrettyBanner{width:100%;max-width:420px;margin:0 0 12px;text-align:center}#pvPrettyBanner .pbOff{background:none;border:0;color:#cfc4ff;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.08em;padding:4px 0;border-bottom:1px solid rgba(156,207,255,.45);cursor:pointer}#pvPrettyBanner .pbColor{width:15px;height:15px;border-radius:50%;border:0;padding:0;margin-left:9px;vertical-align:middle;cursor:pointer;background:conic-gradient(#f66,#fd5,#6e6,#5ce,#77f,#e6e,#f66);opacity:.38;filter:saturate(.55);-webkit-mask:radial-gradient(circle,transparent 3px,#000 3.5px);mask:radial-gradient(circle,transparent 3px,#000 3.5px);transition:opacity .2s,filter .2s}#pvPrettyBanner .pbColor.on{opacity:.95;filter:none}#pvPrettyBanner .pbInfo{background:none;border:1px solid rgba(240,230,210,.3);color:rgba(240,230,210,.45);font:300 9px "SF Mono",Menlo,monospace;width:15px;height:15px;border-radius:50%;padding:0;margin-left:6px;vertical-align:middle;line-height:13px;cursor:pointer;position:relative}#pvPrettyBanner .pbInfo.busy::before{content:"";position:absolute;inset:-1px;border-radius:50%;background:conic-gradient(rgba(150,146,160,.1) 0deg,rgba(225,220,240,.38) 40deg,rgba(120,116,130,.08) 85deg,rgba(200,196,215,.3) 130deg,rgba(90,88,100,.06) 175deg,rgba(235,230,248,.42) 220deg,rgba(130,126,140,.08) 270deg,rgba(210,205,228,.32) 315deg,rgba(150,146,160,.1) 360deg);animation:pbOrbit .45s linear infinite;-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 1px),#000 calc(100% - 1px));mask:radial-gradient(farthest-side,transparent calc(100% - 1px),#000 calc(100% - 1px));pointer-events:none}@keyframes pbOrbit{to{transform:rotate(1turn)}}#pvPrettyBanner .pbVs{display:block;margin-top:6px;opacity:.6}#pvPrettyBanner .pbVs s{text-decoration-thickness:1px;opacity:.8}#pvPrettyBanner .pbFaint{opacity:.45}#pvPrettyBanner p{margin:8px auto 0!important;max-width:360px;text-align:left!important;font-size:10px;line-height:1.55;color:rgba(214,206,255,.75)}' +
     '.pvLineage{margin-top:-4px!important;font-size:11px;color:rgba(240,230,210,.8)}.pvLineage .brLabel{color:rgba(240,230,210,.5);white-space:nowrap}.pvLineage .brIcon{width:1.05em;height:1.05em;vertical-align:-.18em;margin-right:.15em;color:#b5fb00}.pvLineage a{color:#b5fb00;text-decoration:none;padding:8px 2px;margin:-8px -2px}.pvLineage a:active,.pvLineage a.tapped{text-decoration:underline;text-underline-offset:3px}' +
     '.pvVerdictRow{margin-top:10px!important;display:flex;gap:16px;justify-content:center;align-items:baseline}.pvVerdictRow a{color:rgba(240,230,210,.5);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.25);font-size:11px}.pvVerdictRow a.on{color:#f0e6d2}.pvVerdictRow.sent a:not(.on){opacity:.3}.pvVerdictRow.sent #pvVerdictNote a{opacity:1;color:rgba(240,230,210,.8)}#pvVerdictNote,.pvBucketNote{font-size:10px;color:rgba(240,230,210,.5)}.pvBucketRow{margin-top:4px!important}.pvBucketNote a{font-size:10px!important}' +
     '.pvSaveRow{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:5px;justify-content:center}.pvFoot2{margin-top:6px}#pvSend{-webkit-touch-callout:default}.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
@@ -733,9 +794,12 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         const src = ed.curatorSet(st);
         if (live.width !== src.width || live.height !== src.height) { live.width = src.width; live.height = src.height; }
         lctx.imageSmoothingEnabled = false; lctx.clearRect(0, 0, live.width, live.height); lctx.drawImage(src, 0, 0);
+        // pretty, with the colour wheel on: the picture's own colours under the gray result
+        let colored = false;
+        if (prettyOn && pvColorOn && ed.curatorColorCrop) { try { const W = live.width, H = live.height, ch = pvChromaOf(ed.curatorColorCrop(Math.max(1, W >> 1), Math.max(1, H >> 1))); if (ch) { const id = lctx.getImageData(0, 0, W, H), d = id.data, g = new Uint8Array(W * H); for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = d[j]; pvColorize(g, ch, W, H, d); lctx.putImageData(id, 0, 0); colored = true; } } catch (er) {} }
         live.style.display = 'block';
         clearTimeout(saveTimer);
-        saveTimer = setTimeout(() => src.toBlob((b) => { if (!b || isOriginal()) return; const u = URL.createObjectURL(b); im.src = u; if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = u; }, 'image/png'), 500);
+        saveTimer = setTimeout(() => (colored ? live : src).toBlob((b) => { if (!b || isOriginal()) return; const u = URL.createObjectURL(b); im.src = u; if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = u; }, 'image/png'), 500);
       } catch (e) { console.warn('photo tab: re-make failed —', e.message); }
     });
   };
@@ -903,7 +967,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         // then played straight onto a canvas over the cycle at the GIF's / clip's own pace — the same kind of cycle, just
         // many more frames. A video file is only made if you ask to save it.
         say('making the smooth cycle…');
-        const frames = []; let W = 0, H = 0;
+        const frames = [], chromas = []; let W = 0, H = 0;
         for (let k = 0; k < count; k++) {
           if (!live()) return;
           const src = await drawFrame(k); if (!live()) return;
@@ -911,6 +975,8 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           const d = src.getContext('2d').getImageData(0, 0, W, H).data, f = new Uint8Array(W * H);
           for (let i = 0, j = 0; i < f.length; i++, j += 4) f[i] = d[j];
           frames.push(f);
+          // (its colours too, for the colour wheel: the same frame of the picture, same crop, half size)
+          try { chromas.push(ed.curatorColorCrop ? pvChromaOf(ed.curatorColorCrop(Math.max(1, W >> 1), Math.max(1, H >> 1))) : null); } catch (er) { chromas.push(null); }
           if (k % 4 === 3) { say('making the smooth cycle… ' + Math.round((k + 1) / count * 100) + '%'); }
           await new Promise(r => setTimeout(r, 12)); // (room between frames: the cycle underneath keeps playing and taps get through)
         }
@@ -925,7 +991,8 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
         const cx = cv.getContext('2d'), img = cx.createImageData(W, H), px = img.data;
         let shown = -1, t0 = performance.now();
-        const paint = (k) => { const f = frames[k]; for (let i = 0, j = 0; i < f.length; i++, j += 4) { const v = f[i]; px[j] = v; px[j + 1] = v; px[j + 2] = v; px[j + 3] = 255; } cx.putImageData(img, 0, 0); P.blit(cv); };
+        const fill = (k, out) => { const f = frames[k]; if (pvColorOn && chromas[k]) pvColorize(f, chromas[k], W, H, out); else for (let i = 0, j = 0; i < f.length; i++, j += 4) { const v = f[i]; out[j] = v; out[j + 1] = v; out[j + 2] = v; out[j + 3] = 255; } };
+        const paint = (k) => { fill(k, px); cx.putImageData(img, 0, 0); P.blit(cv); };
         // (timed by the clock, like the 10-frame cycle: a frame is never skipped ahead of or bunched up)
         const loop = () => {
           if (!player || player.cv !== cv) return;
@@ -934,12 +1001,14 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           player.raf = setTimeout(loop, Math.max(4, (j + 1) * 1000 / f - el)); // (wakes right at the next frame)
         };
         // (boomerang on / off just changes the order the same frames play in — nothing to re-make)
-        player = { cv, raf: 0, reslow: (from) => { const now = performance.now(), j = Math.floor((now - t0) * fps * from / 1000); t0 = now - j * 1000 / (fps * slow); vidBlob = null; gifBlob = null; sayLinks(); keepPressGif(); }, // (slow-mo changed: carry on from the same frame)
+        player = { cv, raf: 0, recolor: () => { if (shown >= 0) paint(shown); vidBlob = null; gifBlob = null; gifEst = null; sayLinks(); keepPressGif(); }, reslow: (from) => { const now = performance.now(), j = Math.floor((now - t0) * fps * from / 1000); t0 = now - j * 1000 / (fps * slow); vidBlob = null; gifBlob = null; sayLinks(); keepPressGif(); }, // (slow-mo changed: carry on from the same frame)
           reorder: (boom) => { const was = order.length; order = []; for (let k = 0; k < count; k++) order.push(k); if (boom) for (let k = count - 2; k >= 1; k--) order.push(k); t0 = performance.now(); vidBlob = null; gifBlob = null; if (gifEst != null) gifEst = gifEst * order.length / Math.max(1, was); sayLinks(); keepPressGif(); } }; paint(order[0]); shown = order[0]; player.raf = setTimeout(loop, 1000 / fps);
         P.prettyHold = true; // (the smooth cycle covers the 10-frame one now — no need to keep drawing under it)
         const secs = order.length / fps;
         // SAVE GIF: its size is worked out from a few frames straight away (the whole GIF is made when you tap)
-        const GIF_UP = 2, gifCs = () => Math.max(2, Math.round(100 / (fps * slow))); let gifBlob = null, gifEst = null; // (gifCs: each frame's time, slow-mo included)
+        const GIF_UP = 2, gifCs = () => Math.max(2, Math.round(100 / (fps * slow)));
+        const gifPx = new Uint8ClampedArray(W * H * 4);
+        const makeGif = (ord, prog) => pvColorOn && chromas.some(Boolean) ? gifEncodeColor((k) => { fill(k, gifPx); return gifPx; }, ord, W, H, gifCs(), GIF_UP, prog, () => !live()) : gifEncodeGray(frames, ord, W, H, gifCs(), GIF_UP, prog, () => !live()); let gifBlob = null, gifEst = null; // (gifCs: each frame's time, slow-mo included)
         // the saves and "send again" on a row of their own, under the frame count
         const links = () => '<span class="pvSaveRow"><span><a href="#" id="pvPrettySave">save mp4</a>' + (vidBlob ? ' · ' + (vidBlob.size / 1048576).toFixed(1) + ' MB' : '') + '</span>' +
           '<span><a href="#" id="pvPrettyGif">save gif</a> · ' + (gifBlob ? (gifBlob.size / 1048576).toFixed(1) + ' MB' : gifEst != null ? '~' + gifEst.toFixed(1) + ' MB' : '…') + '</span>' + pvSendAgain() + '</span>';
@@ -953,7 +1022,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           e.preventDefault(); if (!live()) return;
           if (!gifBlob) {
             say('making the gif…');
-            gifBlob = await gifEncodeGray(frames, order, W, H, gifCs(), GIF_UP, (j, m) => { if (live() && j % 6 === 0) say('making the gif… ' + Math.round(j / m * 100) + '%'); }, () => !live());
+            gifBlob = await makeGif(order, (j, m) => { if (live() && j % 6 === 0) say('making the gif… ' + Math.round(j / m * 100) + '%'); });
             if (!gifBlob || !live()) return; sayLinks();
           }
           share(gifBlob, 'pretty-' + Date.now() + '.gif', 'image/gif');
@@ -964,7 +1033,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
           if (!vidBlob) {
             say('making the video…');
             const fc = document.createElement('canvas'); fc.width = W; fc.height = H; const fx = fc.getContext('2d'), fi = fx.createImageData(W, H), fp = fi.data;
-            const fromFrame = async (k) => { const f = frames[k]; for (let i = 0, j = 0; i < f.length; i++, j += 4) { const v = f[i]; fp[j] = v; fp[j + 1] = v; fp[j + 2] = v; fp[j + 3] = 255; } fx.putImageData(fi, 0, 0); return fc; };
+            const fromFrame = async (k) => { fill(k, fp); fx.putImageData(fi, 0, 0); return fc; };
             try { vidBlob = await ed.curatorEncodeMp4(count, order, fps * slow, fromFrame, (j, m) => { if (live()) say('making the video… ' + Math.round(j / m * 100) + '%'); }, () => !live()); }
             catch (er) { say('couldn’t make the video — ' + pvEsc(er.message || er)); return; }
             if (!vidBlob || !live()) return;
@@ -976,10 +1045,10 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         // PRESS AND HOLD in pretty saves this same GIF (the one "save gif" makes): it's made in the background once
         // the smooth cycle is up — and again after a boomerang / slow-mo change — and put behind the picture
         let pressT = 0;
-        const keepPressGif = () => { clearTimeout(pressT); pressT = setTimeout(async () => { if (!live()) return; const b = gifBlob || await gifEncodeGray(frames, order, W, H, gifCs(), GIF_UP, null, () => !live()); if (!b || !live()) return; gifBlob = b; sayLinks(); setPressGif(b); }, 600); };
+        const keepPressGif = () => { clearTimeout(pressT); pressT = setTimeout(async () => { if (!live()) return; const b = gifBlob || await makeGif(order, null); if (!b || !live()) return; gifBlob = b; sayLinks(); setPressGif(b); }, 600); };
         keepPressGif();
         // the GIF's size, estimated from 3 frames spread through it
-        (async () => { const pick = [...new Set([0, order.length >> 1, order.length - 1])].map(j => order[j]); const b = await gifEncodeGray(frames, pick, W, H, gifCs(), GIF_UP, null, () => !live()); if (!b || !live()) return; gifEst = Math.max(0.05, (b.size - 800) / pick.length * order.length / 1048576); if (!gifBlob) sayLinks(); })();
+        (async () => { const pick = [...new Set([0, order.length >> 1, order.length - 1])].map(j => order[j]); const b = await makeGif(pick, null); if (!b || !live()) return; gifEst = Math.max(0.05, (b.size - 800) / pick.length * order.length / 1048576); if (!gifBlob) sayLinks(); })();
       };
       const schedule = () => {
         if (!prettyOn || !P) return;
@@ -999,9 +1068,11 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         let ban = document.getElementById('pvPrettyBanner');
         if (prettyOn && !ban) {
           ban = document.createElement('div'); ban.id = 'pvPrettyBanner';
-          ban.innerHTML = '<button type="button" class="pbOff">pretty mode engaged</button><button type="button" class="pbInfo" aria-label="what is pretty mode">i</button><p hidden>this isn’t what it will look like on the standard e-ink screen, but good for higher-tech mediums.<span class="pbVs"><span class="pbFaint">black and white</span> + 2 grays<br><s>2fps</s> 30fps</span></p>';
+          ban.innerHTML = '<button type="button" class="pbOff">pretty mode engaged</button><button type="button" class="pbColor' + (pvColorOn ? ' on' : '') + '" aria-label="colour" title="colour"></button><button type="button" class="pbInfo" aria-label="what is pretty mode">i</button><p hidden>this isn’t what it will look like on the standard e-ink screen, but good for higher-tech mediums.<span class="pbVs"><span class="pbFaint">black and white</span> + 2 grays<br><s>2fps</s> 30fps</span></p>';
           ban.querySelector('.pbOff').addEventListener('click', () => window.__pvPrettyToggle()); // (a tap turns it off)
           ban.querySelector('.pbInfo').addEventListener('click', () => { const t = ban.querySelector('p'); t.hidden = !t.hidden; });
+          // THE COLOUR WHEEL: black and white ↔ the picture's own colours (instant: the frames already carry them)
+          ban.querySelector('.pbColor').addEventListener('click', (e) => { pvColorOn = !pvColorOn; try { localStorage.setItem('pvColor', pvColorOn ? '1' : ''); } catch (er) {} e.currentTarget.classList.toggle('on', pvColorOn); if (player && player.recolor) player.recolor(); else remake(); });
           const pv = document.getElementById('photoView'); pv.insertBefore(ban, pv.firstChild);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } else if (!prettyOn && ban) ban.remove();

@@ -390,10 +390,13 @@ async function makeCycleGif(sources, opts) {
       let tries = 0;
       const fit = () => {
         const panel = document.getElementById('pvPanel'); if (!panel || !panel.offsetParent) return;
-        panel.classList.add('pvScrollBox'); panel.style.maxHeight = '';
+        // (never cleared first, and its scroll kept: Safari's bars shrinking as the page scrolls fire a resize, and
+        // clearing the height snapped the settings back to the top)
+        panel.classList.add('pvScrollBox'); const keep = panel.scrollTop;
         const top = panel.getBoundingClientRect().top + window.scrollY, mo = document.getElementById('pvMotion');
         const below = mo ? mo.offsetHeight + 14 : 0;
-        panel.style.maxHeight = Math.max(170, Math.round(window.innerHeight - top - below - 16)) + 'px';
+        const h = Math.max(170, Math.round(window.innerHeight - top - below - 16)) + 'px';
+        if (panel.style.maxHeight !== h) { panel.style.maxHeight = h; panel.scrollTop = keep; }
       };
       const attach = () => { const panel = document.getElementById('pvPanel'); if (!panel || !panel.offsetParent) { if (++tries < 80) setTimeout(attach, 400); return; } fit(); setTimeout(fit, 1500); setTimeout(fit, 4000); window.addEventListener('resize', fit); };
       attach(); window.__pvFitPanel = fit; }

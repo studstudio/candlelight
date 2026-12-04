@@ -7112,7 +7112,9 @@ function nearestRouteT(ev, x, y) {
 // hang the card off the tapped dot (re-run every frame so it follows pan / zoom / spin)
 let lastCardPos = '';
 let nextCardPlacement = null; // { side, imgAbove } for the next card: worked out for where its light is gliding to
+let cardGrowing = false; // (the grow-back from a thumbnail is running: the card stays put and its cycle holds, for a smooth animation)
 function positionCard() {
+  if (cardGrowing) return;
   if (!selectedKey || !cardEl.classList.contains('open') || !cardAnchor) return;
   const ev = events.find(e => evKey(e) === selectedKey); if (!ev) return;
   const cr = canvas.getBoundingClientRect(), pr_ = cardEl.offsetParent.getBoundingClientRect();
@@ -7368,6 +7370,7 @@ let peekEl = null;
 function peekClose() { clearTimeout(peekFadeT);
   // an open card that didn't grow back out of a thumbnail fades back in, like a card opening
   if (document.body.classList.contains('peeking') && cardEl.classList.contains('open')) { try { cardEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' }); } catch (e) {} }
+  if (!cardGrowing) cardEl.style.willChange = '';
   document.body.classList.remove('peeking'); if (!peekEl) return; const el = peekEl; peekEl = null; el.querySelectorAll('.pk').forEach(p => p.classList.remove('in')); setTimeout(() => el.remove(), 200); }
 function peekScreenPoint(ev, part) {
   if (in3D && terrainMapInstance) { const pt = screenPointFor3D(ev, part); if (!pt) return null; const r = terrainMapInstance.getContainer().getBoundingClientRect(); return [r.left + pt[0], r.top + pt[1]]; }
@@ -7389,6 +7392,7 @@ function peekOpen(again) {
     }
   }
   // NO LIGHTS ON SCREEN: glide over to the nearest light, then show the thumbnails there
+  if (items.length && cardEl.classList.contains('open')) cardEl.style.willChange = 'transform'; // (its layer made ahead, while it's hidden — no hitch when it grows back)
   if (!items.length) {
     if (again) return;
     const c = viewCenterLonLat(); let best = null, bd = Infinity;
@@ -7461,9 +7465,10 @@ function peekCardFromThumb(el) {
   pk.style.transition = 'none'; pk.style.opacity = '0';
   document.body.classList.remove('peeking');
   cardEl.style.transformOrigin = ox + 'px ' + oy + 'px'; cardEl.style.willChange = 'transform';
+  cardGrowing = true;
   let an = null;
   try { an = cardEl.animate([{ transform: 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px) scale(' + sc + ')' }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch (e) {}
-  const done = () => { cardEl.style.transformOrigin = ''; cardEl.style.willChange = ''; cardEl.dataset.far = ''; }; // (far: re-applies its own origin on the next frame)
+  const done = () => { cardGrowing = false; cardEl.style.transformOrigin = ''; cardEl.style.willChange = ''; cardEl.dataset.far = ''; positionCard(); }; // (far: re-applies its own origin on the next frame)
   if (an) an.onfinish = an.oncancel = done; else done();
 }
 { // the press itself: held ~0.45 s on the open map without moving (one finger)
@@ -7697,6 +7702,7 @@ function startCycle(ev) {
   };
   const step = () => {
     if (!live()) return;
+    if (cardGrowing) { cycleTimer = setTimeout(() => requestAnimationFrame(step), 60); return; } // (holds still while the card grows back: nothing to repaint mid-animation)
     let now = performance.now(), n = Math.floor((now - t0) / ms);
     if (n > 0 && (n % order.length) !== shown) {
       n = Math.max(n, 1); const pos = n % order.length, late = now - (t0 + n * ms);

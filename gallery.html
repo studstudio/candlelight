@@ -1282,7 +1282,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker { position: fixed; left: 6px; top: calc(env(safe-area-inset-top, 0px) + 6px); z-index: 40; width: var(--ktW, 230px); max-width: calc(100vw - 12px);
                background: #6c7a4a; color: var(--lightgreen); border-radius: 11px; padding: 0 0 4px; overflow: hidden; box-shadow: 0 6px 18px rgba(30, 24, 10, 0.28);
                font: 10.5px 'SF Mono', Menlo, monospace; letter-spacing: 0.03em; transform-origin: top left; transform: translateY(-6px) scaleY(0.7);
-               opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.22s ease, width 0.25s ease; }
+               opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.22s ease, width 0.6s cubic-bezier(.4,0,.2,1); }
   #keyTicker.open { opacity: 1; transform: none; pointer-events: auto; }
   #keyTicker .ktRow { display: flex; align-items: center; gap: 7px; padding: 5px 11px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background 0.15s; }
   #keyTicker .ktRow:active { background: rgba(181, 251, 0, 0.12); }
@@ -7422,11 +7422,13 @@ function keyTickerFitWidth() {
     const sub = row.querySelector('.ktSub');
     if (sub) for (const r of sub.querySelectorAll('.ktSubRow')) w = Math.max(w, pl + (parseFloat(sub.style.paddingLeft) || 0) + (() => { const rg = document.createRange(); rg.selectNodeContents(r); return rg.getBoundingClientRect().width; })() + pl);
   }
-  // (calm: it grows at once when a line needs the room, in 24px steps, but only narrows once it's a good deal too wide —
-  // not every few pixels as the lines on show change)
+  // (calm: it widens when a line needs the room, but happily leaves some spare space — it only narrows once it's been
+  // a good deal too wide for a moment, and every change eases slowly)
   if (!w) return;
-  const want = Math.min(230, Math.max(110, Math.ceil((w + 1) / 24) * 24)), cur = parseFloat(keyTickerEl.style.getPropertyValue('--ktW')) || 0;
-  if (!cur || want > cur || cur - want >= 48) keyTickerEl.style.setProperty('--ktW', want + 'px');
+  const want = Math.round(Math.min(230, Math.max(110, w + 1))), cur = parseFloat(keyTickerEl.style.getPropertyValue('--ktW')) || 0;
+  if (!cur || want > cur + 2) { clearTimeout(keyTickerFitWidth.t); keyTickerFitWidth.t = 0; keyTickerEl.style.setProperty('--ktW', want + 'px'); }
+  else if (cur - want >= 36) { if (!keyTickerFitWidth.t) keyTickerFitWidth.t = setTimeout(() => { keyTickerFitWidth.t = 0; keyTickerFitWidth.shrink = true; keyTickerFitWidth(); keyTickerFitWidth.shrink = false; }, 1500); if (keyTickerFitWidth.shrink) keyTickerEl.style.setProperty('--ktW', want + 'px'); }
+  else { clearTimeout(keyTickerFitWidth.t); keyTickerFitWidth.t = 0; }
 }
 keyTickerList.addEventListener('scroll', () => { if (!keyTickerFitWidth.q) keyTickerFitWidth.q = requestAnimationFrame(() => { keyTickerFitWidth.q = 0; keyTickerFitWidth(); }); }, { passive: true });
 function toggleKeyTicker(force) {

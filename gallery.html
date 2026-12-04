@@ -1523,7 +1523,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #eventCard.grouped #ecDestList { display: flex; }
   #eventCard.grouped #ecRecvGroup > .ecRoute, #eventCard.grouped #ecMeta { display: none; }
   #ecDestList .dt { color: var(--cream-dim); }
-  #routeStyleBtn, #mockRateBtn, #spotsBtn, #cardSizeBtn, #pickModeBtn, #mockKindBtn {
+  #routeStyleBtn, #route3dBtn, #mockRateBtn, #spotsBtn, #cardSizeBtn, #pickModeBtn, #mockKindBtn {
     position: absolute; left: 12px; bottom: 32px; z-index: 5; padding: 6px 10px;
     background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px;
     font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace;
@@ -1628,7 +1628,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     border: 0; border-radius: 50%; background: rgba(29,22,16,0.55); color: var(--cream); font-size: 12px; line-height: 26px;
     text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   #app.toggles-hidden #togglesBtn { background: rgba(29,22,16,0.12); color: rgba(74,58,34,0.45); }
-  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #dullBtn, #app.toggles-hidden #bucketBtn, #app.toggles-hidden #consoleBtn,
+  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #route3dBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #dullBtn, #app.toggles-hidden #bucketBtn, #app.toggles-hidden #consoleBtn,
   #app.toggles-hidden #spotsPanel, #app.toggles-hidden #layerToggles { display: none !important; }
 
   /* CARD TAPS: the card's text boxes, credit, settings tab and thumbnails don't catch touches themselves — touches
@@ -2903,6 +2903,10 @@ function flowUnits(T, tempo, x, seed, unitsPerSec, tickUnits) {
   return lerp(glide, ratchet, Math.pow(x, 0.8));
 }
 // strokes the great-circle path as a dashed laser; pattern = alternating on/off lengths in units
+// 3D ROUTE LOOK (a test toggle): 'ground' — on the terrain, along the sea lanes and meandering overland (default);
+// 'low' — those same routes lifted into a gentle low hump (ships, not planes); 'air' — plain arcs high through the sky
+let route3dMode = (() => { try { const v = localStorage.getItem('route3dMode'); return ['ground', 'low', 'air'].includes(v) ? v : 'ground'; } catch (e) { return 'ground'; } })();
+let routeArcs = route3dMode !== 'ground', routeLow = route3dMode === 'low'; // (both the low and the high ones are drawn as lifted ribbons)
 let routeTrace = null; // set while a route's animated style draws: traces its line bent onto nudged icons
 function drawBeam({ from, to, pattern, unit, offsetUnit, offsetUnits, wpx, alpha, rgba, lw, dk, GLOW, alphaAt, glowMul }) {
   const total = pattern.reduce((a, b) => a + b, 0);
@@ -2947,6 +2951,13 @@ const ROUTE_STYLES = {
     label(); wake();
   });
   label(); document.querySelector('main').appendChild(btn);
+  // 3D ROUTES, a test toggle: "ground" (the default — on the terrain, along the sea lanes and meandering overland) or
+  // "air" (plain arcs up through the sky, fading with distance)
+  const b2 = document.createElement('button'); b2.id = 'route3dBtn';
+  const lab2 = () => { b2.textContent = '3d: ' + route3dMode + ' ▸'; requestAnimationFrame(() => { b2.style.left = (btn.offsetLeft + btn.offsetWidth + 8) + 'px'; }); };
+  b2.addEventListener('click', (e) => { e.stopPropagation(); route3dMode = { ground: 'low', low: 'air', air: 'ground' }[route3dMode]; routeArcs = route3dMode !== 'ground'; routeLow = route3dMode === 'low'; try { localStorage.setItem('route3dMode', route3dMode); } catch (er) {} lab2(); applyRouteMode3D(); wake(); });
+  btn.addEventListener('click', () => lab2());
+  lab2(); document.querySelector('main').appendChild(b2);
 })();
 
 
@@ -6205,7 +6216,38 @@ const MARKER_LAYOUT = {
   'icon-pitch-alignment': 'map', 'icon-rotation-alignment': 'map', // lie flat on the terrain
   'icon-allow-overlap': true, 'icon-ignore-placement': true,
 };
-// ROUTE ARCS (3D): every route is drawn by us, lifted off the ground — air routes arc up from the sender and down onto
+// GROUND ROUTES (3D default): along the sea lanes across open water, and overland a gentle, unhurried meander (its
+// own for each route) instead of a ruled line — lon/lat points, the far end unwrapped to stay beside the start
+const groundRouteCache = new Map();
+function groundRoute(s, r) {
+  const k = s.join(',') + '>' + r.join(',');
+  if (groundRouteCache.has(k)) return groundRouteCache.get(k);
+  let out; const sea = seaRoute(s, r);
+  if (sea) { const off = 360 * Math.round((s[0] - sea[0][0]) / 360); out = sea.map(p => [p[0] + off, p[1]]); }
+  else {
+    const rl = r[0] + 360 * Math.round((s[0] - r[0]) / 360);
+    const my = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)), lat = (y) => (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI;
+    const x0 = s[0], y0 = my(s[1]) * 180 / Math.PI, x1 = rl, y1 = my(r[1]) * 180 / Math.PI; // (Mercator, in degree-ish units)
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+    const sd = (q) => { const v = Math.sin(s[0] * 12.9898 + s[1] * 78.233 + r[0] * 37.719 + r[1] * 4.581 + q * 91.7) * 43758.5453; return v - Math.floor(v); };
+    const a1 = (sd(1) - 0.5) * 0.16, a2 = (sd(2) - 0.5) * 0.07, a3 = (sd(3) - 0.5) * 0.03, N = Math.max(8, Math.min(64, Math.round(L / 0.5)));
+    out = [];
+    for (let i = 0; i <= N; i++) { const u = i / N, o = L * (a1 * Math.sin(Math.PI * u) + a2 * Math.sin(2 * Math.PI * u) + a3 * Math.sin(3 * Math.PI * u)); out.push([x0 + dx * u + nx * o, lat((y0 + dy * u + ny * o) * Math.PI / 180)]); }
+    out[0] = s; out[N] = [rl, r[1]];
+  }
+  if (groundRouteCache.size > 800) groundRouteCache.delete(groundRouteCache.keys().next().value);
+  groundRouteCache.set(k, out); return out;
+}
+function applyRouteMode3D() {
+  const map = terrainMapInstance; if (!map || !lightLayersReady) return;
+  try {
+    map.setLayoutProperty('lights-routes', 'visibility', routeArcs ? 'none' : 'visible');
+    map.setLayoutProperty('lights-routes-glow', 'visibility', routeArcs ? 'none' : 'visible');
+    if (map.getLayer('lights-arcs')) map.setLayoutProperty('lights-arcs', 'visibility', routeArcs ? 'visible' : 'none');
+  } catch (e) {}
+  arcState.dirty = true; map.triggerRepaint();
+}
+// ROUTE ARCS (3D, the "air" test toggle): every route is drawn by us, lifted off the ground — air routes arc up from the sender and down onto
 // the receiver (longer trips higher), so crossings pass over and under each other instead of tangling on the terrain;
 // sea-lane routes keep low over the water like ships. Routes far from where you're looking fade away (a tilted view
 // no longer piles every distant route up along the horizon); the selected route never fades and turns yellow.
@@ -6217,28 +6259,21 @@ function arcBuild(map) {
   for (const ev of events) {
     const s = lightLonLat(ev, 'sent'), r = lightLonLat(ev, 'received');
     if (!s || !r || isSelfSend(ev)) continue;
-    const key = evKey(ev), group = groupKeyOf(ev), sea = seaRoute(s, r);
+    const key = evKey(ev), group = groupKeyOf(ev), sea = routeLow ? seaRoute(s, r) : null; // (air: plain arcs; low: the ground routes, lifted)
     let ll;
-    if (sea) { const off = 360 * Math.round((s[0] - sea[0][0]) / 360); ll = sea.map(p => [p[0] + off, p[1]]); }
+    if (routeLow) ll = groundRoute(s, r);
     else { const rl = r[0] + 360 * Math.round((s[0] - r[0]) / 360); ll = [s, [rl, r[1]]]; }
     // resample along the line in Mercator (the straight Mercator line, as the flat route layer drew it)
     const M = ll.map(p => maplibregl.MercatorCoordinate.fromLngLat({ lng: p[0], lat: p[1] }));
     let len = 0; const seg = []; for (let i = 1; i < M.length; i++) { const d = Math.hypot(M[i].x - M[i - 1].x, M[i].y - M[i - 1].y); seg.push(d); len += d; }
-    const N = sea ? Math.min(160, Math.max(24, M.length * 2)) : 64, pts = [];
+    const N = routeLow ? Math.min(160, Math.max(24, M.length * 2)) : 64, pts = [];
     for (let k = 0, i = 1, acc = 0; k <= N; k++) {
       const want = len * k / N; while (i < M.length - 1 && acc + seg[i - 1] < want) { acc += seg[i - 1]; i++; }
       const t = seg[i - 1] ? Math.min(1, (want - acc) / seg[i - 1]) : 0;
       pts.push([M[i - 1].x + (M[i].x - M[i - 1].x) * t, M[i - 1].y + (M[i].y - M[i - 1].y) * t]);
     }
-    // overland (not a sea lane): a gentle, unhurried meander, its own for each route, instead of a ruled line
-    if (!sea) {
-      const sd = (k) => { const v = Math.sin(s[0] * 12.9898 + s[1] * 78.233 + r[0] * 37.719 + r[1] * 4.581 + k * 91.7) * 43758.5453; return v - Math.floor(v); };
-      const a1 = (sd(1) - 0.5) * 0.16, a2 = (sd(2) - 0.5) * 0.07, a3 = (sd(3) - 0.5) * 0.03;
-      const P0 = pts[0], P1 = pts[pts.length - 1], dx = P1[0] - P0[0], dy = P1[1] - P0[1], L2 = Math.hypot(dx, dy) || 1, nx = -dy / L2, ny = dx / L2;
-      for (let k = 1; k < pts.length - 1; k++) { const u = k / (pts.length - 1), o = L2 * (a1 * Math.sin(Math.PI * u) + a2 * Math.sin(2 * Math.PI * u) + a3 * Math.sin(3 * Math.PI * u)); pts[k] = [pts[k][0] + nx * o, pts[k][1] + ny * o]; }
-    }
     const kmLen = d3.geoDistance(s, r) * 6371000;
-    const H = sea ? Math.min(0.012 * kmLen, 22000) : Math.min(0.07 * kmLen, 700000); // metres at the top of the arc
+    const H = routeLow ? Math.min(0.012 * kmLen, 22000) : Math.min(0.07 * kmLen, 700000); // (low: a gentle hump of at most 22 km) // metres at the top of the arc
     let e0 = null, e1 = null; try { e0 = map.queryTerrainElevation({ lng: s[0], lat: s[1] }); e1 = map.queryTerrainElevation({ lng: r[0], lat: r[1] }); } catch (e) {}
     if (e0 == null || e1 == null) arcState.elevMissing = true;
     const xyz = pts.map(([x, y], k) => {
@@ -6304,7 +6339,7 @@ const arcLayer = {
     for (const u of ['u_matrix', 'u_vp', 'u_w', 'u_center', 'u_scale', 'u_shift', 'u_col', 'u_selCol']) this.loc[u] = gl.getUniformLocation(p, u);
   },
   render(gl, args) {
-    const map = this.map; if (!map || !this.prog) return;
+    const map = this.map; if (!map || !this.prog || !routeArcs) return;
     if (arcState.dirty === 'sel') { arcFill(gl); arcState.dirty = false; } // (selection changed: same shapes, new colours)
     else if (arcState.dirty || (arcState.elevMissing && performance.now() - arcState.elevAt > 1500)) { // (ground heights still loading: try again shortly)
       arcState.elevMissing = false; arcState.elevAt = performance.now();
@@ -6387,8 +6422,8 @@ function addLightLayers3D() {
     layout: { ...MARKER_LAYOUT, 'icon-image': ['get', 'selIcon'] } }); // ring for circles (sent, self-send), square for received
   lightLayersReady = true;
   // the flat route lines stay as data only (the arcs above draw the routes)
-  try { map.setLayoutProperty('lights-routes', 'visibility', 'none'); map.setLayoutProperty('lights-routes-glow', 'visibility', 'none'); map.addLayer(arcLayer, 'lights-markers'); } catch (e) { console.warn('route arcs', e); }
-  arcState.dirty = true;
+  try { map.addLayer(arcLayer, 'lights-markers'); } catch (e) { console.warn('route arcs', e); }
+  lightLayersReady = true; applyRouteMode3D();
   lights3DEventsRef = null; lights3DSelected = undefined; // force a full sync on the next frame
 }
 
@@ -6407,15 +6442,7 @@ function syncLights3D() {
       if (s && r && !isSelfSend(ev)) {
         // street route out of the sender's city (if fetched), then a straight
         // Mercator line to the destination, taking the short way across the 180° line
-        const sea = seaRoute(s, r); // (across open water: harbour to harbour along the shipping lanes)
-        if (sea) { const off = 360 * Math.round((s[0] - sea[0][0]) / 360); routes.push({ type: 'Feature', properties: { key, group }, geometry: { type: 'LineString', coordinates: sea.map(p => [p[0] + off, p[1]]) } }); }
-        else {
-        const street = streetRouteFor(s, r);
-        const head = street && street.length > 1 ? [s, ...street] : [s];
-        const last = head[head.length - 1];
-        const rLon = r[0] + 360 * Math.round((last[0] - r[0]) / 360);
-        routes.push({ type: 'Feature', properties: { key, group }, geometry: { type: 'LineString', coordinates: [...head, [rLon, r[1]]] } });
-        }
+        routes.push({ type: 'Feature', properties: { key, group }, geometry: { type: 'LineString', coordinates: groundRoute(s, r) } }); // (sea lanes / meanders)
       }
       if (s && !circles.has(group)) circles.set(group, { key, s }); // one sent circle per sender group
       if (!ev.downloadedAt) inFlight.add(group);
@@ -6588,8 +6615,9 @@ function onTerrainMapClick(e) {
     if (d < bestD) { bestD = d; best = { ev, part }; }
   }
   if (!best) {
-    const h = arcHit(x, y, LINE_R); // (the routes are arcs in the air now: tapped where they're drawn)
-    const ev = h && byKey(h.key);
+    let ev = null;
+    if (routeArcs) { const h = arcHit(x, y, LINE_R); ev = h && byKey(h.key); } // (arcs in the air: tapped where they're drawn)
+    else { const f = map.queryRenderedFeatures([[x - LINE_R, y - LINE_R], [x + LINE_R, y + LINE_R]], { layers: ['lights-routes'] })[0]; ev = f && byKey(f.properties.key); }
     if (ev) best = { ev, part: 'route' };
   }
   if (best) openCard(best.ev, best.part, x, y);
@@ -6899,7 +6927,8 @@ function routeScreenPoint(ev, t) {
   const sea = in3D ? seaRoute(a, b) : null; // (sea lanes: 3D only)
   if (!in3D) { const p = sea ? seaAt(sea, t) : d3.geoInterpolate(a, b)(t); return screenPointFor({ lon: p[0], lat: p[1] }); }
   if (!terrainMapInstance) return null;
-  { const q = arcScreenPoint(evKey(ev), t); if (q) return q; }
+  if (routeArcs) { const q = arcScreenPoint(evKey(ev), t); if (q) return q; }
+  else { const g = groundRoute(a, b), p = seaAt(g, t), cL = terrainMapInstance.getCenter().lng, q = terrainMapInstance.project([p[0] + 360 * Math.round((cL - p[0]) / 360), p[1]]); return [q.x, q.y]; }
   if (sea) { const p = seaAt(sea, t), cL = terrainMapInstance.getCenter().lng, q = terrainMapInstance.project([p[0] + 360 * Math.round((cL - p[0]) / 360), p[1]]); return [q.x, q.y]; }
   const bLon = b[0] + 360 * Math.round((a[0] - b[0]) / 360); // short way across the 180° line, like the drawn line
   const my = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)), lat = (y) => (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI;

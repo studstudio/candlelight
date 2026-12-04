@@ -6125,15 +6125,9 @@ function flatElevSync(lng, lat) {
   return (d[i] * 256 + d[i + 1] + d[i + 2] / 256) - 32768;
 }
 function updateFlatElevReadout(lon, lat) {
+  // (ground height shows in 3D only: on the flat map the row is hidden, and nothing is fetched for it)
+  terrainLevelValEl.parentNode.style.display = 'none';
   if (docked) { terrainLevelValEl.textContent = '–'; terrainLevelUnitEl.textContent = 'm elev'; camAltValEl.textContent = '–'; return; }
-  const depth = getOceanDepthMetersSync(lon, lat);
-  if (typeof depth === 'number' && depth < 0) { terrainLevelValEl.textContent = Math.round(depth); terrainLevelUnitEl.textContent = 'm depth'; }
-  else {
-    const e = flatElevSync(lon, lat);
-    terrainLevelValEl.textContent = (depth === undefined || e === undefined) ? '…' : (typeof e === 'number' ? Math.round(Math.max(0, e)) : '–');
-    terrainLevelUnitEl.textContent = 'm elev';
-    if (depth === undefined) setTimeout(() => { if (!in3D && !docked) updateLocationReadout(); }, 600);
-  }
   const h = canvas.getBoundingClientRect().height;
   const mPerPx = (Math.PI * 6371000) / discRadius / transform.k;
   const altM = 0.5 / Math.tan(36.87 * Math.PI / 360) * h * mPerPx; // (MapLibre's fixed field of view)
@@ -6141,6 +6135,7 @@ function updateFlatElevReadout(lon, lat) {
 }
 
 function updateZoomElevReadout() {
+  terrainLevelValEl.parentNode.style.display = in3D ? '' : 'none';
   if (!in3D || !terrainMapInstance) {
     terrainLevelValEl.textContent = '–';
     terrainLevelUnitEl.textContent = 'm elev';

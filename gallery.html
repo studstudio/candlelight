@@ -3148,7 +3148,7 @@ function drawEvents(lw, pr) {
     const ipR = ipOf(key); if (ipR <= 0) continue; // first load: not popped up yet
     ctx.globalAlpha = ipR < 1 ? d3.easeCubicOut(ipR) : 1;
     const sel = dk ? key === tickerOpenKey : isSelectedLight(ev); // docked: the light picked in the ticker
-    const sea = seaRoute(from, to); // (across open water: along the shipping lanes, harbour to harbour)
+    const sea = null; // (sea lanes are 3D only: the flat map keeps its great circles)
     if (!dk && !sel && !onScreen(from, to, sea)) continue;
     const prog = drawn.get(key);
     const end = prog < 1 ? d3.geoInterpolate(from, to)(prog) : to;
@@ -6230,6 +6230,13 @@ function arcBuild(map) {
       const t = seg[i - 1] ? Math.min(1, (want - acc) / seg[i - 1]) : 0;
       pts.push([M[i - 1].x + (M[i].x - M[i - 1].x) * t, M[i - 1].y + (M[i].y - M[i - 1].y) * t]);
     }
+    // overland (not a sea lane): a gentle, unhurried meander, its own for each route, instead of a ruled line
+    if (!sea) {
+      const sd = (k) => { const v = Math.sin(s[0] * 12.9898 + s[1] * 78.233 + r[0] * 37.719 + r[1] * 4.581 + k * 91.7) * 43758.5453; return v - Math.floor(v); };
+      const a1 = (sd(1) - 0.5) * 0.16, a2 = (sd(2) - 0.5) * 0.07, a3 = (sd(3) - 0.5) * 0.03;
+      const P0 = pts[0], P1 = pts[pts.length - 1], dx = P1[0] - P0[0], dy = P1[1] - P0[1], L2 = Math.hypot(dx, dy) || 1, nx = -dy / L2, ny = dx / L2;
+      for (let k = 1; k < pts.length - 1; k++) { const u = k / (pts.length - 1), o = L2 * (a1 * Math.sin(Math.PI * u) + a2 * Math.sin(2 * Math.PI * u) + a3 * Math.sin(3 * Math.PI * u)); pts[k] = [pts[k][0] + nx * o, pts[k][1] + ny * o]; }
+    }
     const kmLen = d3.geoDistance(s, r) * 6371000;
     const H = sea ? Math.min(0.012 * kmLen, 22000) : Math.min(0.07 * kmLen, 700000); // metres at the top of the arc
     let e0 = null, e1 = null; try { e0 = map.queryTerrainElevation({ lng: s[0], lat: s[1] }); e1 = map.queryTerrainElevation({ lng: r[0], lat: r[1] }); } catch (e) {}
@@ -6623,7 +6630,7 @@ function hitTestEvents(mx, my) {
       if (d < MARK_R && d < bestScore) { bestScore = d; best = { ev, part }; }
     }
     if (sp && rp && !isSelfSend(ev)) {
-      const a = lightLonLat(ev, 'sent'), b = lightLonLat(ev, 'received'), sea = seaRoute(a, b), interp = sea ? (t) => seaAt(sea, t) : d3.geoInterpolate(a, b);
+      const a = lightLonLat(ev, 'sent'), b = lightLonLat(ev, 'received'), sea = null, interp = sea ? (t) => seaAt(sea, t) : d3.geoInterpolate(a, b);
       let prev = sp;
       for (let i = 1; i <= (sea ? 60 : 24); i++) {
         const q = interp(i / (sea ? 60 : 24)), cur = screenPointFor({ lat: q[1], lon: q[0] });
@@ -6889,7 +6896,7 @@ function routeScreenPoint(ev, t) {
   if (t == null) return null;
   const a = lightLonLat(ev, 'sent'), b = lightLonLat(ev, 'received');
   if (!a || !b) return null;
-  const sea = seaRoute(a, b);
+  const sea = in3D ? seaRoute(a, b) : null; // (sea lanes: 3D only)
   if (!in3D) { const p = sea ? seaAt(sea, t) : d3.geoInterpolate(a, b)(t); return screenPointFor({ lon: p[0], lat: p[1] }); }
   if (!terrainMapInstance) return null;
   { const q = arcScreenPoint(evKey(ev), t); if (q) return q; }

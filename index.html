@@ -7973,9 +7973,10 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     const moving = pickN(offIds, 2 + Math.floor(Math.random() * 3), id => SLIDER_ON_RARE[id] ? 0.3 : 1); // (on top of the base: the base sliders hold)
     if (!moving.length) moving.push(...pickN(onIds, Math.min(onIds.length, 2))); // (every slider already in the look: then some of those move)
     const motion = moving.map(id => {
-      const base = look.sliders[id] || 0, reach = 10 + 85 * Math.pow(Math.random(), 0.7);
+      // (a moving slider can start anywhere — from 0 now and then, more often part-way up — and head either way)
+      const base = look.sliders[id] || (Math.random() < 0.3 ? 0 : Math.round(5 + 90 * Math.random())), reach = 10 + 85 * Math.pow(Math.random(), 0.7);
       // where it heads: a slider that's off rises; one that's on rises if there's room, else falls (or either way, at random, when there's room both ways)
-      const canUp = 100 - base >= 10, canDown = base >= 15, up = !base || (canUp && (!canDown || Math.random() < 0.6));
+      const canUp = 100 - base >= 10, canDown = base >= 15, up = !base || (canUp && (!canDown || Math.random() < 0.5));
       const to = Math.max(0, Math.min(100, up ? base + reach : base - reach));
       const oneWay = Math.random() < 0.7;
       const start = oneWay && Math.random() < 0.4 ? Math.random() * 0.35 : 0, end = oneWay && Math.random() < 0.3 ? 1 - Math.random() * 0.3 : 1; // late starters / early arrivals

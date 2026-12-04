@@ -589,7 +589,7 @@ function pvCyclePlayer(im, cyc) {
   im.addEventListener('pointerdown', buildGif);
   im.addEventListener('contextmenu', buildGif);
   P.stage = stage;
-  const tick = () => { const held = P.editHold && (!document.body.classList.contains('pvPretty') || performance.now() - (P.lastInput || 0) < 350); // (pretty: the cycle only holds while you're actually dragging, not while its frames catch up)
+  const tick = () => { const held = P.editHold || P.prettyWait; // (an edit pauses on the frame showing — in pretty too, until its new smooth cycle is ready)
     if (!P.paused && !held && !P.prettyHold) { P.k = (P.k + 1) % order.length; P.draw(order[P.k]); } setTimeout(tick, P.ms); };
   thumbs.forEach((t, i) => t.addEventListener('click', () => {
     if (P.paused && P.cur === i) { P.paused = false; P.k = Math.max(0, order.indexOf(i)); }
@@ -1008,7 +1008,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         // (boomerang on / off just changes the order the same frames play in — nothing to re-make)
         player = { cv, raf: 0, recolor: () => { if (shown >= 0) paint(shown); vidBlob = null; gifBlob = null; gifEst = null; sayLinks(); keepPressGif(); }, reslow: (from) => { const now = performance.now(), j = Math.floor((now - t0) * fps * from / 1000); t0 = now - j * 1000 / (fps * slow); vidBlob = null; gifBlob = null; sayLinks(); keepPressGif(); }, // (slow-mo changed: carry on from the same frame)
           reorder: (boom) => { const was = order.length; order = []; for (let k = 0; k < count; k++) order.push(k); if (boom) for (let k = count - 2; k >= 1; k--) order.push(k); t0 = performance.now(); vidBlob = null; gifBlob = null; if (gifEst != null) gifEst = gifEst * order.length / Math.max(1, was); sayLinks(); keepPressGif(); } }; paint(order[0]); shown = order[0]; player.raf = setTimeout(loop, 1000 / fps);
-        P.prettyHold = true; // (the smooth cycle covers the 10-frame one now — no need to keep drawing under it)
+        P.prettyHold = true; P.prettyWait = false; // (the smooth cycle covers the 10-frame one now — no need to keep drawing under it)
         const secs = order.length / fps;
         // SAVE GIF: its size is worked out from a few frames straight away (the whole GIF is made when you tap)
         const GIF_UP = 2, gifCs = () => Math.max(2, Math.round(100 / (fps * slow)));
@@ -1060,7 +1060,11 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       };
       const schedule = () => {
         if (!prettyOn || !P) return;
-        gen++; say('…'); ring(0); // (the smooth cycle there now keeps playing until the new one is ready — no dropping back to the 10-frame one)
+        gen++; say('…'); ring(0);
+        // AN EDIT PAUSES, as in the regular cycle: the smooth cycle stops and the picture holds on the frame showing (with
+        // the edit on it) until the new smooth cycle is ready, then plays on
+        if (player) { clearTimeout(player.raf); player = null; }
+        P.prettyWait = true; P.prettyHold = false; P.draw(P.cur);
         clearTimeout(timer);
         // (starts once the cycle's own frames have caught up with the edit — the two sharing the editor at once made both stall)
         const go = () => { if (P.editHold) { timer = setTimeout(go, 250); return; } build().catch(e => { ring(null); console.warn('pretty cycle', e); say('couldn’t make the smooth cycle — ' + pvEsc(e.message || e)); }); };
@@ -1087,7 +1091,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         ed.curatorPretty(prettyOn);
         if (prettyOn && P && P.paused) { P.paused = false; const st = document.getElementById('pvStrip'); if (st) st.classList.remove('paused'); if (P.stage) P.stage.classList.remove('pvHeld'); } // (no strip in pretty: nothing stays held)
         if (slowLink) { slowLink.hidden = !prettyOn || !P; if (!prettyOn) { slow = 1; slowLabel(); } }
-        if (!prettyOn) { gen++; clearTimeout(timer); dropVid(); unsetPressGif(); say(''); if (P) { P.prettyHold = false; P.onGifReady(); } }
+        if (!prettyOn) { if (P) P.prettyWait = false; gen++; clearTimeout(timer); dropVid(); unsetPressGif(); say(''); if (P) { P.prettyHold = false; P.onGifReady(); } }
         remake(); // (a cycle: re-makes its frames, and schedules the smooth video through P.onEdit)
       };
     }

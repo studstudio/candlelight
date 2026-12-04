@@ -5881,6 +5881,9 @@ const ZOOM_FLOOR_BREAKER_MAX_CALLS = 8;
 let zoomFloorBreakerTripped = false;
 function updateZoomFloor(force) {
   if (DEBUG_DISABLE_ZOOM_FLOOR || !terrainMapInstance) return;
+  // (not mid-glide: raising the floor under a gliding camera snaps its zoom, which stops the glide dead a moment after
+  // it starts — a card's place header "moved a smidgen and stopped". It's applied when the glide ends.)
+  if (!force && terrainMapInstance.isEasing && terrainMapInstance.isEasing()) return;
   const floor = Math.round(computeZoomFloor(terrainMapInstance.getCenter().lat) * 100) / 100;
   if (floor === lastAppliedZoomFloor) return; // nothing actually changed
   const now = performance.now();
@@ -9670,7 +9673,9 @@ function panMapToLight(ll, sx, sy) {
   if (in3D && terrainMapInstance) { // the same framing as the flat map: the light lands at (sx, sy), a little off centre
     const r = terrainMapInstance.getContainer().getBoundingClientRect();
     const off = sx != null ? [sx - r.width / 2, (sy ?? r.height * 0.42) - r.height / 2] : [0, 0];
-    try { terrainMapInstance.easeTo({ center: ll, offset: off, duration: 1100 }); } catch (e) {} return;
+    // (zoomed out far enough for where it's going: lands at no less than that latitude's zoom floor)
+    const z = Math.max(terrainMapInstance.getZoom(), DEBUG_DISABLE_ZOOM_FLOOR ? 0 : computeZoomFloor(ll[1]));
+    try { terrainMapInstance.easeTo({ center: ll, zoom: z, offset: off, duration: 1100 }); terrainMapInstance.once('moveend', () => updateZoomFloor(true)); } catch (e) {} return;
   }
   const base = projection(ll); if (!base) return;
   const k = transform.k, rad = rotationGamma * Math.PI / 180;

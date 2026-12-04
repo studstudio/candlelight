@@ -396,7 +396,10 @@ async function makeCycleGif(sources, opts) {
         const top = panel.getBoundingClientRect().top + window.scrollY, mo = document.getElementById('pvMotion');
         const below = mo ? mo.offsetHeight + 14 : 0;
         const h = Math.max(170, Math.round(window.innerHeight - top - below - 16)) + 'px';
-        if (panel.style.maxHeight !== h) { panel.style.maxHeight = h; panel.scrollTop = keep; }
+        // (steady: Safari's bars shrinking and growing as you scroll change the window's height a little — that alone
+        // doesn't resize the box; a real change does: the phone turned, the motion box opened, much more room)
+        const cur = parseFloat(panel.style.maxHeight) || 0, nh = parseFloat(h);
+        if (!cur || innerWidth !== fit.w || Math.abs(nh - cur) > 110 || fit.force) { fit.w = innerWidth; fit.force = false; panel.style.maxHeight = h; panel.scrollTop = keep; }
       };
       const attach = () => { const panel = document.getElementById('pvPanel'); if (!panel || !panel.offsetParent) { if (++tries < 80) setTimeout(attach, 400); return; } fit(); setTimeout(fit, 1500); setTimeout(fit, 4000); window.addEventListener('resize', fit); };
       attach(); window.__pvFitPanel = fit; }
@@ -1043,7 +1046,7 @@ function pvMotionDials(P, ed) {
       '<label class="pvCell pvEdit moved pvDial"><span class="pvL">every</span><input type="range" id="pvEvery" min="0" max="' + (steps.length - 1) + '" step="1"><span class="pvV" id="pvEveryV"></span></label>' +
       '<label class="pvCell pvEdit moved pvDial"><span class="pvL">start</span><input type="range" id="pvStart" min="0" step="1"><span class="pvV" id="pvStartV"></span></label>' +
       '<div class="pvNote" id="pvMotionNote"></div>';
-    if (window.__pvFitPanel) setTimeout(window.__pvFitPanel, 50); // (the settings box makes room for this one)
+    if (window.__pvFitPanel) setTimeout(() => { window.__pvFitPanel.force = true; window.__pvFitPanel(); }, 50); // (the settings box makes room for this one)
     const ev = body.querySelector('#pvEvery'), sv = body.querySelector('#pvStart'), evV = body.querySelector('#pvEveryV'), svV = body.querySelector('#pvStartV'), note = body.querySelector('#pvMotionNote');
     // PRETTY MODE has no 10-frame limit, so the dials mean something else there: "every" is the step between frames
     // (1 = every frame) and "start" is where it begins — it runs on to the end of the GIF / clip. Switching pretty on

@@ -6205,6 +6205,156 @@ const MARKER_LAYOUT = {
   'icon-pitch-alignment': 'map', 'icon-rotation-alignment': 'map', // lie flat on the terrain
   'icon-allow-overlap': true, 'icon-ignore-placement': true,
 };
+// ROUTE ARCS (3D): every route is drawn by us, lifted off the ground — air routes arc up from the sender and down onto
+// the receiver (longer trips higher), so crossings pass over and under each other instead of tangling on the terrain;
+// sea-lane routes keep low over the water like ships. Routes far from where you're looking fade away (a tilted view
+// no longer piles every distant route up along the horizon); the selected route never fades and turns yellow.
+// Drawn as screen-space ribbons with soft edges (no jaggies), hidden behind mountains by the terrain's depth.
+const ARC_EARTH = 40075016.7;
+const arcState = { routes: [], buf: null, gl: null, count: 0, dirty: true, matrix: null, vp: [1, 1], css: [1, 1], elevMissing: false, elevAt: 0 };
+function arcBuild(map) {
+  const out = [];
+  for (const ev of events) {
+    const s = lightLonLat(ev, 'sent'), r = lightLonLat(ev, 'received');
+    if (!s || !r || isSelfSend(ev)) continue;
+    const key = evKey(ev), group = groupKeyOf(ev), sea = seaRoute(s, r);
+    let ll;
+    if (sea) { const off = 360 * Math.round((s[0] - sea[0][0]) / 360); ll = sea.map(p => [p[0] + off, p[1]]); }
+    else { const rl = r[0] + 360 * Math.round((s[0] - r[0]) / 360); ll = [s, [rl, r[1]]]; }
+    // resample along the line in Mercator (the straight Mercator line, as the flat route layer drew it)
+    const M = ll.map(p => maplibregl.MercatorCoordinate.fromLngLat({ lng: p[0], lat: p[1] }));
+    let len = 0; const seg = []; for (let i = 1; i < M.length; i++) { const d = Math.hypot(M[i].x - M[i - 1].x, M[i].y - M[i - 1].y); seg.push(d); len += d; }
+    const N = sea ? Math.min(160, Math.max(24, M.length * 2)) : 64, pts = [];
+    for (let k = 0, i = 1, acc = 0; k <= N; k++) {
+      const want = len * k / N; while (i < M.length - 1 && acc + seg[i - 1] < want) { acc += seg[i - 1]; i++; }
+      const t = seg[i - 1] ? Math.min(1, (want - acc) / seg[i - 1]) : 0;
+      pts.push([M[i - 1].x + (M[i].x - M[i - 1].x) * t, M[i - 1].y + (M[i].y - M[i - 1].y) * t]);
+    }
+    const kmLen = d3.geoDistance(s, r) * 6371000;
+    const H = sea ? Math.min(0.012 * kmLen, 22000) : Math.min(0.07 * kmLen, 700000); // metres at the top of the arc
+    let e0 = null, e1 = null; try { e0 = map.queryTerrainElevation({ lng: s[0], lat: s[1] }); e1 = map.queryTerrainElevation({ lng: r[0], lat: r[1] }); } catch (e) {}
+    if (e0 == null || e1 == null) arcState.elevMissing = true;
+    const xyz = pts.map(([x, y], k) => {
+      const u = k / N, lat = 360 / Math.PI * Math.atan(Math.exp((1 - 2 * y) * Math.PI)) - 90;
+      const m = (e0 || 0) * (1 - u) + (e1 || 0) * u + H * Math.sin(Math.PI * u) + 40;
+      return [x, y, m / (ARC_EARTH * Math.max(0.05, Math.cos(lat * Math.PI / 180)))];
+    });
+    out.push({ key, group, ev, xyz });
+  }
+  return out;
+}
+function arcFill(gl) {
+  const selK = selectedKey || '', selG = selectedGroup || '';
+  const isSel = (r) => selG ? r.group === selG : r.key === selK;
+  // the selected route last (drawn over the others)
+  const list = [...arcState.routes].sort((a, b) => isSel(a) - isSel(b));
+  let n = 0; for (const r of list) n += r.xyz.length * 2 + 2;
+  const F = 11, data = new Float32Array(n * F); let o = 0, prevLast = null;
+  for (const r of list) {
+    const P = r.xyz, sel = isSel(r) ? 1 : 0, L = P.length;
+    const put = (i, side) => { const c = P[i], pv = P[Math.max(0, i - 1)], nx = P[Math.min(L - 1, i + 1)];
+      data.set([c[0], c[1], c[2], pv[0], pv[1], pv[2], nx[0], nx[1], nx[2], side, sel], o); o += F; };
+    // (degenerate joins between routes in one strip)
+    if (prevLast !== null) { data.copyWithin(o, o - F, o); o += F; put(0, -1); }
+    for (let i = 0; i < L; i++) { put(i, -1); put(i, 1); }
+    prevLast = true;
+  }
+  arcState.count = o / F;
+  if (!arcState.buf || arcState.gl !== gl) { arcState.buf = gl.createBuffer(); arcState.gl = gl; }
+  gl.bindBuffer(gl.ARRAY_BUFFER, arcState.buf); gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, o), gl.DYNAMIC_DRAW);
+}
+const arcLayer = {
+  id: 'lights-arcs', type: 'custom', renderingMode: '3d',
+  onAdd(map, gl) {
+    const vs = `attribute vec3 a_pos; attribute vec3 a_prev; attribute vec3 a_next; attribute float a_side; attribute float a_sel;
+      uniform mat4 u_matrix; uniform vec2 u_vp; uniform float u_w; uniform vec2 u_center; uniform float u_scale; uniform float u_shift;
+      varying float v_side; varying float v_a; varying float v_sel;
+      void main() {
+        vec3 sh = vec3(u_shift, 0.0, 0.0);
+        vec4 c = u_matrix * vec4(a_pos + sh, 1.0), p = u_matrix * vec4(a_prev + sh, 1.0), n = u_matrix * vec4(a_next + sh, 1.0);
+        vec2 cs = c.xy / c.w * u_vp, ps = p.xy / max(p.w, 1e-6) * u_vp, ns = n.xy / max(n.w, 1e-6) * u_vp;
+        vec2 d = ns - ps; d = length(d) > 1e-6 ? normalize(d) : vec2(1.0, 0.0);
+        float w = (a_sel > 0.5 ? u_w * 1.7 : u_w) + 1.5; // (+ a pixel and a half of soft edge)
+        c.xy += vec2(-d.y, d.x) * a_side * (w * 0.5) * 2.0 / u_vp * c.w;
+        float dist = distance(a_pos.xy + sh.xy, u_center) / u_scale; // in screen-heights from where you're looking
+        v_a = a_sel > 0.5 ? 1.0 : 1.0 - smoothstep(1.1, 3.6, dist);
+        v_side = a_side; v_sel = a_sel; gl_Position = c;
+      }`;
+    const fs = `precision highp float; uniform float u_w; uniform vec3 u_col; uniform vec3 u_selCol;
+      varying float v_side; varying float v_a; varying float v_sel;
+      void main() {
+        float w = (v_sel > 0.5 ? u_w * 1.7 : u_w) + 1.5, core = (w - 1.5) / w;
+        float edge = 1.0 - smoothstep(core, 1.0, abs(v_side));
+        float a = (v_sel > 0.5 ? 1.0 : 0.62) * v_a * edge;
+        if (a < 0.003) discard;
+        gl_FragColor = vec4((v_sel > 0.5 ? u_selCol : u_col) * a, a);
+      }`;
+    const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    this.prog = p; this.map = map;
+    this.loc = {}; for (const a of ['a_pos', 'a_prev', 'a_next', 'a_side', 'a_sel']) this.loc[a] = gl.getAttribLocation(p, a);
+    for (const u of ['u_matrix', 'u_vp', 'u_w', 'u_center', 'u_scale', 'u_shift', 'u_col', 'u_selCol']) this.loc[u] = gl.getUniformLocation(p, u);
+  },
+  render(gl, args) {
+    const map = this.map; if (!map || !this.prog) return;
+    if (arcState.dirty === 'sel') { arcFill(gl); arcState.dirty = false; } // (selection changed: same shapes, new colours)
+    else if (arcState.dirty || (arcState.elevMissing && performance.now() - arcState.elevAt > 1500)) { // (ground heights still loading: try again shortly)
+      arcState.elevMissing = false; arcState.elevAt = performance.now();
+      arcState.routes = arcBuild(map); arcFill(gl); arcState.dirty = false;
+    }
+    if (!arcState.count) return;
+    const matrix = args.defaultProjectionData ? args.defaultProjectionData.mainMatrix : args.modelViewProjectionMatrix;
+    arcState.matrix = matrix;
+    const cv = map.getCanvas(), dpr = window.devicePixelRatio || 1;
+    arcState.vp = [gl.drawingBufferWidth, gl.drawingBufferHeight]; arcState.css = [cv.clientWidth, cv.clientHeight];
+    const c = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+    gl.useProgram(this.prog); const L = this.loc;
+    gl.uniformMatrix4fv(L.u_matrix, false, matrix);
+    gl.uniform2f(L.u_vp, gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2);
+    gl.uniform1f(L.u_w, 1.5 * dpr);
+    gl.uniform2f(L.u_center, c.x, c.y);
+    gl.uniform1f(L.u_scale, Math.max(300, cv.clientHeight) / (512 * Math.pow(2, map.getZoom())));
+    gl.uniform3f(L.u_col, 181 / 255, 251 / 255, 0); gl.uniform3f(L.u_selCol, 1, 221 / 255, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, arcState.buf);
+    const F = 44;
+    gl.enableVertexAttribArray(L.a_pos); gl.vertexAttribPointer(L.a_pos, 3, gl.FLOAT, false, F, 0);
+    gl.enableVertexAttribArray(L.a_prev); gl.vertexAttribPointer(L.a_prev, 3, gl.FLOAT, false, F, 12);
+    gl.enableVertexAttribArray(L.a_next); gl.vertexAttribPointer(L.a_next, 3, gl.FLOAT, false, F, 24);
+    gl.enableVertexAttribArray(L.a_side); gl.vertexAttribPointer(L.a_side, 1, gl.FLOAT, false, F, 36);
+    gl.enableVertexAttribArray(L.a_sel); gl.vertexAttribPointer(L.a_sel, 1, gl.FLOAT, false, F, 40);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
+    for (const s of [-1, 0, 1]) { gl.uniform1f(L.u_shift, s); gl.drawArrays(gl.TRIANGLE_STRIP, 0, arcState.count); } // (the world copies either side)
+    for (const a of ['a_pos', 'a_prev', 'a_next', 'a_side', 'a_sel']) gl.disableVertexAttribArray(L[a]);
+  },
+};
+// where a route's point at t (0..1) is on screen (css px in the map), for taps and route-anchored cards
+function arcScreenPoint(key, t) {
+  const r = arcState.routes.find(x => x.key === key), M = arcState.matrix; if (!r || !M) return null;
+  const f = Math.max(0, Math.min(1, t)) * (r.xyz.length - 1), i = Math.min(r.xyz.length - 2, Math.floor(f)), u = f - i, a = r.xyz[i], b = r.xyz[i + 1];
+  const p = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+  let best = null;
+  for (const s of [0, -1, 1]) {
+    const x = p[0] + s, X = M[0] * x + M[4] * p[1] + M[8] * p[2] + M[12], Y = M[1] * x + M[5] * p[1] + M[9] * p[2] + M[13], W = M[3] * x + M[7] * p[1] + M[11] * p[2] + M[15];
+    if (W <= 0) continue;
+    const sx = (X / W + 1) / 2 * arcState.css[0], sy = (1 - Y / W) / 2 * arcState.css[1];
+    if (!best || (Math.abs(sx - arcState.css[0] / 2) < Math.abs(best[0] - arcState.css[0] / 2))) best = [sx, sy];
+  }
+  return best;
+}
+function arcHit(x, y, R) {
+  let best = null, bd = R;
+  for (const r of arcState.routes) {
+    let prev = null;
+    for (let k = 0; k <= 40; k++) {
+      const q = arcScreenPoint(r.key, k / 40); if (!q) { prev = null; continue; }
+      if (prev) { const d = distToSeg(x, y, prev[0], prev[1], q[0], q[1]); if (d < bd) { bd = d; best = r; } }
+      prev = q;
+    }
+  }
+  return best;
+}
 let lightLayersReady = false;
 let lights3DEventsRef = null, lights3DSelected, lights3DLastEvents = null;
 function addLightLayers3D() {
@@ -6229,6 +6379,9 @@ function addLightLayers3D() {
     filter: ['==', ['get', 'key'], ''],
     layout: { ...MARKER_LAYOUT, 'icon-image': ['get', 'selIcon'] } }); // ring for circles (sent, self-send), square for received
   lightLayersReady = true;
+  // the flat route lines stay as data only (the arcs above draw the routes)
+  try { map.setLayoutProperty('lights-routes', 'visibility', 'none'); map.setLayoutProperty('lights-routes-glow', 'visibility', 'none'); map.addLayer(arcLayer, 'lights-markers'); } catch (e) { console.warn('route arcs', e); }
+  arcState.dirty = true;
   lights3DEventsRef = null; lights3DSelected = undefined; // force a full sync on the next frame
 }
 
@@ -6266,11 +6419,12 @@ function syncLights3D() {
       markers.push({ type: 'Feature', properties: { key, group, part: 'sent', icon: 'light-sent', selIcon: 'light-sel-sent', z: 2 }, geometry: { type: 'Point', coordinates: s } });
     }
     map.getSource('lights-routes').setData({ type: 'FeatureCollection', features: routes });
+    arcState.dirty = true; map.triggerRepaint();
     map.getSource('lights-markers').setData({ type: 'FeatureCollection', features: markers });
   }
   const selSig = (selectedKey || '') + '|' + (selectedGroup || '');
   if (selSig !== lights3DSelected) {
-    lights3DSelected = selSig;
+    lights3DSelected = selSig; if (!arcState.dirty) arcState.dirty = 'sel'; map.triggerRepaint();
     // a grouped card highlights every route/square in the group; a single
     // light highlights just its own; either way its sender circle lights up
     const routeCond = selectedGroup ? ['==', ['get', 'group'], selectedGroup] : ['==', ['get', 'key'], selectedKey || ''];
@@ -6427,8 +6581,8 @@ function onTerrainMapClick(e) {
     if (d < bestD) { bestD = d; best = { ev, part }; }
   }
   if (!best) {
-    const f = map.queryRenderedFeatures([[x - LINE_R, y - LINE_R], [x + LINE_R, y + LINE_R]], { layers: ['lights-routes'] })[0];
-    const ev = f && byKey(f.properties.key);
+    const h = arcHit(x, y, LINE_R); // (the routes are arcs in the air now: tapped where they're drawn)
+    const ev = h && byKey(h.key);
     if (ev) best = { ev, part: 'route' };
   }
   if (best) openCard(best.ev, best.part, x, y);
@@ -6738,6 +6892,7 @@ function routeScreenPoint(ev, t) {
   const sea = seaRoute(a, b);
   if (!in3D) { const p = sea ? seaAt(sea, t) : d3.geoInterpolate(a, b)(t); return screenPointFor({ lon: p[0], lat: p[1] }); }
   if (!terrainMapInstance) return null;
+  { const q = arcScreenPoint(evKey(ev), t); if (q) return q; }
   if (sea) { const p = seaAt(sea, t), cL = terrainMapInstance.getCenter().lng, q = terrainMapInstance.project([p[0] + 360 * Math.round((cL - p[0]) / 360), p[1]]); return [q.x, q.y]; }
   const bLon = b[0] + 360 * Math.round((a[0] - b[0]) / 360); // short way across the 180° line, like the drawn line
   const my = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)), lat = (y) => (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI;

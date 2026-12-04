@@ -1566,7 +1566,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   .ecMark { flex: 0 0 auto; box-sizing: border-box; width: 7px; height: 7px; background: var(--lightgreen); }
   .ecMark.circle { border-radius: 50%; }
   .ecMark.square { border-radius: 1px; background: var(--lightgreen2); border: 1px solid var(--lightgreen); }
-  .ecMark.pending { background: transparent; border: 1px dashed var(--lightgreen); opacity: 0.75; }
+  .ecMark.pending { background: transparent; border: 1.5px solid var(--lightgreen); border-radius: 50%; opacity: 0.85; } /* (in flight: a hollow circle, as in the legend) */
   #ecMid, #ecMeta > div { font-size: 8.5px; color: var(--cream-dim); line-height: 1.4; }
   #ecMid:empty { display: none; }
   #ecMid { white-space: pre-line; }

@@ -3433,6 +3433,10 @@ canvas.addEventListener('click', (e) => {
   if (!docked) {
     const mx = e.clientX - rect.left, my = e.clientY - rect.top;
     const hit = hitTestEvents(mx, my);
+    // a second tap on the light whose card is already open: into 3D, right there
+    if (hit && hit.part !== 'route' && cardEl.classList.contains('open') && selectedKey && (evKey(hit.ev) === selectedKey || (selectedGroup && groupKeyOf(hit.ev) === selectedGroup))) {
+      const ll = lightLonLat(hit.ev, hit.part); if (ll) { enter3D(ll[0], ll[1]); return; }
+    }
     if (hit) { openCard(hit.ev, hit.part, mx, my); return; }
     if (cardEl.classList.contains('open')) { closeCard(); return; }
   }

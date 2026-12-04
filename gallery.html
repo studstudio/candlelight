@@ -9611,6 +9611,7 @@ const clampSc = (sc, v) => Math.max(0, Math.min(sc.max, v));
 function controlUnder(x, y) {
   for (const el of document.elementsFromPoint(x, y)) {
     if (el === barsHit) continue;
+    if (el.closest && el.closest('.maplibregl-ctrl-attrib, .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left')) continue; // (the 3D map's credit links sit under the bars: a tap there is the bars', never a trip to MapTiler)
     const c = el.closest && el.closest('button, a, #eventCard.open, #spotsPanel.open, .eruda-entry-btn');
     // (the bars are drawn above the popout card: where they actually show, a tap is theirs even with the card underneath)
     if (c && c.id === 'eventCard' && (() => { const b = barsCv.getBoundingClientRect(); return y >= b.top && y <= b.bottom; })()) continue;

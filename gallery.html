@@ -1300,11 +1300,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #keyTicker .ktEmpty { padding: 6px 11px; opacity: 0.7; }
   #keyTicker .ktList { max-height: 110px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; position: relative; }
   #keyTicker .ktList * { touch-action: pan-y; }
-  /* 3D: the list stays put; the back button shrinks and rests inside its top-left corner (beside the fold arrow).
-     Folded, the little tab sits under the back button; with the list closed the back button is just where it always is */
-  body.ktBack #backBtn { width: 20px; height: 20px; z-index: 41; }
-  body.ktBack #backBtn svg { width: 17px; height: 17px; }
-  #keyTicker.in3d.folded { transition: opacity 0.2s ease, transform 0.22s ease, width 0.6s cubic-bezier(.4,0,.2,1), left 0.25s ease, top 0.25s ease; }
+  /* 3D: the list (open or folded) sits just under the back button */
+  #keyTicker.in3d { transition: opacity 0.2s ease, transform 0.22s ease, width 0.6s cubic-bezier(.4,0,.2,1), left 0.25s ease, top 0.25s ease; }
   /* the light whose card is open: pinned at the top, in translucent white */
   #keyTicker .ktRow.sel { background: rgba(255, 255, 255, 0.2); color: #fff; }
   #keyTicker .ktRow.sel .tmark { border-color: #fff; }
@@ -1663,7 +1660,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     <button id="backBtn" aria-label="back to overview">
       <svg viewBox="0 0 32 32" width="30" height="30">
         <!-- a plain beige disc with a fine ocean-blue rim -->
-        <circle cx="16" cy="16" r="14.5" fill="#fdd48d" stroke="#18BFFF" stroke-width="1.5"/>
+        <circle cx="16" cy="16" r="14.5" fill="#fdd48d"/>
       </svg>
     </button>
     <div id="eventCard" role="dialog" aria-label="light details">
@@ -7801,22 +7798,13 @@ function keyTickerFitWidth() {
   else { clearTimeout(keyTickerFitWidth.t); keyTickerFitWidth.t = 0; }
 }
 keyTickerList.addEventListener('scroll', () => { if (!keyTickerFitWidth.q) keyTickerFitWidth.q = requestAnimationFrame(() => { keyTickerFitWidth.q = 0; keyTickerFitWidth(); }); }, { passive: true });
+// 3D: the nearby list (open or folded) sits just under the back button, which keeps its corner and its size
 function ktBackLayout() {
   const open = keyTickerEl.classList.contains('open'), folded = keyTickerEl.classList.contains('folded');
-  const inCorner = !!in3D && open && !folded && backBtn.classList.contains('visible');
-  document.body.classList.toggle('ktBack', inCorner);
-  // (it moves out to the page itself while it sits on the list: inside the map it can't be drawn above the list)
-  if (inCorner) {
-    if (backBtn.parentNode !== document.body) { ktBackLayout.home = backBtn.parentNode; ktBackLayout.next = backBtn.nextSibling; document.body.appendChild(backBtn); }
-    const t = keyTickerEl.getBoundingClientRect();
-    backBtn.style.position = 'fixed'; backBtn.style.left = (t.left + 4) + 'px'; backBtn.style.top = t.top + 'px';
-  } else {
-    if (ktBackLayout.home && backBtn.parentNode === document.body) ktBackLayout.home.insertBefore(backBtn, ktBackLayout.next && ktBackLayout.next.parentNode === ktBackLayout.home ? ktBackLayout.next : null);
-    backBtn.style.position = backBtn.style.left = backBtn.style.top = '';
-  }
-  if (in3D && open && folded && backBtn.classList.contains('visible')) {
+  document.body.classList.remove('ktBack');
+  if (in3D && open && backBtn.classList.contains('visible')) {
     const r = backBtn.getBoundingClientRect();
-    if (r.width) { keyTickerEl.style.left = Math.round(r.left + r.width / 2 - 17) + 'px'; keyTickerEl.style.top = Math.round(r.bottom + 4) + 'px'; }
+    if (r.width) { keyTickerEl.style.left = Math.round(folded ? r.left + r.width / 2 - 17 : 6) + 'px'; keyTickerEl.style.top = Math.round(r.bottom + 6) + 'px'; }
   } else { keyTickerEl.style.left = keyTickerEl.style.top = ''; }
 }
 function toggleKeyTicker(force) {

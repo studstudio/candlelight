@@ -210,7 +210,7 @@ async function makeCycleGif(sources, opts) {
     '.pvGrid .pvCell.pvEdit{gap:6px}.pvGrid .pvCell.pvEdit .pvL{flex:0 0 46%}.pvCell.pvEdit:not(.moved) .pvV{color:rgba(240,230,210,.45)}' +
     '.pvStage canvas.pvCycCv{width:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}#photoView .pvStage img.pvSave{position:absolute;inset:0;width:100%;height:100%;opacity:.001;z-index:2}' +
     '#pvPanel.pvScrollBox{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}' + /* (the settings scroll inside their own box, sized so the picture, the settings and the motion box all fit on screen) */
-    '#pvStrip{display:flex;gap:4px;width:100%;max-width:420px;margin-top:4px}#pvStrip canvas{flex:1 1 0;min-width:0;width:100%;height:auto;image-rendering:pixelated;opacity:.45;outline:1px solid transparent;outline-offset:1px;cursor:pointer;transition:opacity .15s}#pvStrip canvas.on{opacity:.8;outline-color:rgba(245,238,220,.32)}#pvStrip.paused canvas.on{outline-style:dashed}' +
+    '#pvStrip{display:flex;gap:4px;width:100%;max-width:420px;margin-top:4px}#pvStrip canvas{flex:1 1 0;min-width:0;width:100%;height:auto;image-rendering:auto;opacity:.45;outline:1px solid transparent;outline-offset:1px;cursor:pointer;transition:opacity .15s}#pvStrip canvas.on{opacity:.8;outline-color:rgba(245,238,220,.32)}#pvStrip.paused canvas.on{outline-style:dashed}' +
     '.pvCell.pvAnim{cursor:pointer;-webkit-tap-highlight-color:transparent}.pvCell.pvAnim input{pointer-events:none;opacity:1}.pvCell.pvAnim .pvL::after{content:" ∿";color:rgba(240,230,210,.45)}.pvCell.pvAnim .pvV{color:#f5eedc!important}' +
     '#pvMotionBody .pvDial.dis .pvL,#pvMotionBody .pvDial.dis .pvV{opacity:.35}#pvPanel{touch-action:pan-y}#pvPanel .pvCell[data-id] input{pointer-events:none}#pvMotionBody{touch-action:pan-y}#pvMotionBody .pvDial input{pointer-events:none}' +
     '.pvCell[data-id].off .pvL,.pvCell.pvAnim.off .pvL{text-decoration:line-through;text-decoration-color:#e5483b;text-decoration-thickness:1px}' + /* switched off: a thin red line through it */
@@ -481,7 +481,26 @@ function pvCyclePlayer(im, cyc) {
   const P = { orig, edited: null, cur: 0, k: 0, paused: false, onFrame: null, strip, n, ms: Math.max(100, +cyc.ms || 500), anim: cyc.anim || {}, boom: !!cyc.boom, src: Array.isArray(cyc.src) && cyc.src.length === orig.length ? cyc.src : null, clip: cyc.clip || null, video: cyc.video || null }; // src: each frame's own picture (video cycles)
   const srcOf = (i) => (P.edited && P.edited[i]) || orig[i];
   const ready = (x) => x instanceof HTMLCanvasElement || (x.complete && x.naturalWidth);
-  P.thumb = (i) => { const x = srcOf(i); if (!ready(x)) return; const w = x.naturalWidth || x.width, h = x.naturalHeight || x.height, t = thumbs[i]; if (t.height !== Math.round(80 * h / w)) t.height = Math.round(80 * h / w); const tg = t.getContext('2d'); tg.imageSmoothingEnabled = true; tg.drawImage(x, 0, 0, t.width, t.height); };
+  // the strip's little frames, shrunk properly: every thumbnail pixel is the average of the block of picture pixels it
+  // covers (a plain shrink of a dithered picture just picks scattered dots — it looked like static, not the frame)
+  P.thumb = (i) => {
+    const x = srcOf(i); if (!ready(x)) return;
+    const w = x.naturalWidth || x.width, h = x.naturalHeight || x.height, t = thumbs[i];
+    const cssW = t.getBoundingClientRect().width || (strip.clientWidth / Math.max(1, n)) || 80;
+    const tw = Math.max(16, Math.min(w, Math.round(cssW * (window.devicePixelRatio || 1)))), th = Math.max(1, Math.round(tw * h / w));
+    let sd; try { const c = document.createElement('canvas'); c.width = w; c.height = h; const cg = c.getContext('2d', { willReadFrequently: true }); cg.drawImage(x, 0, 0); sd = cg.getImageData(0, 0, w, h).data; } catch (e) { return; }
+    if (t.width !== tw) t.width = tw; if (t.height !== th) t.height = th;
+    const tg = t.getContext('2d'), out = tg.createImageData(tw, th), o = out.data;
+    for (let ty = 0; ty < th; ty++) {
+      const y0 = Math.floor(ty * h / th), y1 = Math.max(y0 + 1, Math.floor((ty + 1) * h / th));
+      for (let tx = 0; tx < tw; tx++) {
+        const x0 = Math.floor(tx * w / tw), x1 = Math.max(x0 + 1, Math.floor((tx + 1) * w / tw));
+        let sum = 0; for (let yy = y0; yy < y1; yy++) { let k = (yy * w + x0) * 4; for (let xx = x0; xx < x1; xx++, k += 4) sum += sd[k]; }
+        const v = sum / ((y1 - y0) * (x1 - x0)), q = (ty * tw + tx) * 4; o[q] = o[q + 1] = o[q + 2] = v; o[q + 3] = 255;
+      }
+    }
+    tg.putImageData(out, 0, 0);
+  };
   // (pretty mode's smooth cycle draws its frames straight onto this same picture — no second canvas laid over it)
   P.blit = (src) => { const w = src.width, h = src.height; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } g.imageSmoothingEnabled = false; g.drawImage(src, 0, 0); };
   P.draw = (i) => {

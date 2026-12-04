@@ -5465,8 +5465,12 @@ fileInput.onchange = (e) => {
     return;
   }
   const file = files[0];
-  const img = new Image();
+  const img = new Image(); img.__file = file;
+  // (only the latest photo asked for may land: a slow one arriving after a newer one — a retry, or the Gallery moving
+  // on — used to slip into the next picture's frames, mixing two GIFs in one cycle)
+  const seq = window.__imgLoadSeq = (window.__imgLoadSeq || 0) + 1;
   img.onload = () => {
+    if (seq !== window.__imgLoadSeq) return;
     // a new photo needs the crop area measurable (and visible to crop), so
     // expand it if it was collapsed
     if (photoWrap.classList.contains('collapsed')) setCropCollapsed(false);
@@ -7858,7 +7862,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     fileInput.files = dt.files;
     fileInput.dispatchEvent(new Event('change', { bubbles: true }));
     const t0 = performance.now();
-    const ready = () => { const L = currentStack()[0]; return hasPhoto && L && L.img && L.img !== prevImg && L.img.naturalWidth && L.box && L.box !== prevBox && liveCanvas._grayCache; };
+    const ready = () => { const L = currentStack()[0]; return hasPhoto && L && L.img && L.img !== prevImg && L.img.__file === f && L.img.naturalWidth && L.box && L.box !== prevBox && liveCanvas._grayCache; }; // (__file: it's this photo, not a late one)
     // (waits count only time the page is actually running: a phone pauses the page while it's in the background or
     // locked, and coming back used to blow straight through the limit; one more try at handing the photo over halfway)
     let waited = 0, last = performance.now(), retried = false;

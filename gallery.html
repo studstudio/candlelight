@@ -748,6 +748,9 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       const src = draw1(i), c = canv[i];
       if (c.width !== src.width || c.height !== src.height) { c.width = src.width; c.height = src.height; }
       const cg = c.getContext('2d'); cg.imageSmoothingEnabled = false; cg.clearRect(0, 0, c.width, c.height); cg.drawImage(src, 0, 0);
+      // pretty with colour on: the frame shown while an edit pauses keeps its colour too (the picture's own hues
+      // under the gray, as the smooth cycle does)
+      if (pvColorOn && document.body.classList.contains('pvPretty') && ed.curatorColorCrop) { try { const W = c.width, H = c.height, ch = pvChromaOf(ed.curatorColorCrop(Math.max(1, W >> 1), Math.max(1, H >> 1))); if (ch) { const id = cg.getImageData(0, 0, W, H), d = id.data, g = new Uint8Array(W * H); for (let k = 0, j = 0; k < g.length; k++, j += 4) g[k] = d[j]; pvColorize(g, ch, W, H, d); cg.putImageData(id, 0, 0); } } catch (er) {} }
       if (!P.edited) P.edited = Array(P.n).fill(null);
       P.edited[i] = c; P.thumb(i); if (i === P.cur) P.draw(i);
     };

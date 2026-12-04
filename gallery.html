@@ -226,7 +226,7 @@ async function makeCycleGif(sources, opts) {
     '#pvPrettyBanner{width:100%;max-width:420px;margin:0 0 12px;text-align:center}#pvPrettyBanner .pbOff{background:none;border:0;color:#cfc4ff;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.08em;padding:4px 0;border-bottom:1px solid rgba(156,207,255,.45);cursor:pointer}#pvPrettyBanner .pbInfo{background:none;border:1px solid rgba(240,230,210,.3);color:rgba(240,230,210,.45);font:300 9px "SF Mono",Menlo,monospace;width:15px;height:15px;border-radius:50%;padding:0;margin-left:6px;vertical-align:middle;line-height:13px;cursor:pointer;position:relative}#pvPrettyBanner .pbInfo.busy::before{content:"";position:absolute;inset:-1px;border-radius:50%;background:conic-gradient(rgba(150,146,160,.1) 0deg,rgba(225,220,240,.38) 40deg,rgba(120,116,130,.08) 85deg,rgba(200,196,215,.3) 130deg,rgba(90,88,100,.06) 175deg,rgba(235,230,248,.42) 220deg,rgba(130,126,140,.08) 270deg,rgba(210,205,228,.32) 315deg,rgba(150,146,160,.1) 360deg);animation:pbOrbit .45s linear infinite;-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 1px),#000 calc(100% - 1px));mask:radial-gradient(farthest-side,transparent calc(100% - 1px),#000 calc(100% - 1px));pointer-events:none}@keyframes pbOrbit{to{transform:rotate(1turn)}}#pvPrettyBanner .pbVs{display:block;margin-top:6px;opacity:.6}#pvPrettyBanner .pbVs s{text-decoration-thickness:1px;opacity:.8}#pvPrettyBanner .pbFaint{opacity:.45}#pvPrettyBanner p{margin:8px auto 0!important;max-width:360px;text-align:left!important;font-size:10px;line-height:1.55;color:rgba(214,206,255,.75)}' +
     '.pvLineage{margin-top:-4px!important;font-size:11px;color:rgba(240,230,210,.8)}.pvLineage .brLabel{color:rgba(240,230,210,.5);white-space:nowrap}.pvLineage .brIcon{width:1.05em;height:1.05em;vertical-align:-.18em;margin-right:.15em;color:#b5fb00}.pvLineage a{color:#b5fb00;text-decoration:none;padding:8px 2px;margin:-8px -2px}.pvLineage a:active,.pvLineage a.tapped{text-decoration:underline;text-underline-offset:3px}' +
     '.pvVerdictRow{margin-top:10px!important;display:flex;gap:16px;justify-content:center;align-items:baseline}.pvVerdictRow a{color:rgba(240,230,210,.5);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.25);font-size:11px}.pvVerdictRow a.on{color:#f0e6d2}.pvVerdictRow.sent a:not(.on){opacity:.3}.pvVerdictRow.sent #pvVerdictNote a{opacity:1;color:rgba(240,230,210,.8)}#pvVerdictNote,.pvBucketNote{font-size:10px;color:rgba(240,230,210,.5)}.pvBucketRow{margin-top:4px!important}.pvBucketNote a{font-size:10px!important}' +
-    '.pvFoot2{margin-top:6px}#pvSend{-webkit-touch-callout:default}.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
+    '.pvSaveRow{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:5px;justify-content:center}.pvFoot2{margin-top:6px}#pvSend{-webkit-touch-callout:default}.pvFoot{display:flex;justify-content:space-between;align-items:center}.pvFoot a{color:#f5eedc;text-underline-offset:3px}#pvUndo.off{opacity:.35;pointer-events:none}</style>');
   const blackBar = () => { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#000000')); }; // the address bar: black here, not the gallery's beige
   blackBar();
   document.addEventListener('DOMContentLoaded', () => {
@@ -806,6 +806,8 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       row.hidden = false;
       let gen = 0, timer = 0, vidUrl = null, vidBlob = null;
       const say = (html) => { note.innerHTML = html || ''; };
+      // "send again": the same as the send link at the bottom of the settings (this look, sent from here)
+      const pvSendAgain = () => { const sb = document.getElementById('pvSend'); return sb && sb.href ? '<a href="' + pvEsc(sb.href) + '" target="_blank" rel="noopener" class="pvAgain">send again</a>' : ''; };
       // the regular cycle (pretty off): "save gif" with its size — the same GIF press-and-hold saves
       const shareBlob = async (blob, name, type) => {
         const file = new File([blob], name, { type });
@@ -814,7 +816,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       };
       if (P) {
         P.onGifPending = () => { if (!prettyOn) say('save gif · …'); };
-        P.onGifReady = () => { if (prettyOn || !P.gifBlob) return; say('<a href="#" id="pvCycGif">save gif</a> · ' + (P.gifBlob.size / 1048576).toFixed(1) + ' MB'); note.querySelector('#pvCycGif').onclick = (e) => { e.preventDefault(); shareBlob(P.gifBlob, 'cycle-' + Date.now() + '.gif', 'image/gif'); }; };
+        P.onGifReady = () => { if (prettyOn || !P.gifBlob) return; say('<span class="pvSaveRow"><span><a href="#" id="pvCycGif">save gif</a> · ' + (P.gifBlob.size / 1048576).toFixed(1) + ' MB</span>' + pvSendAgain() + '</span>'); note.querySelector('#pvCycGif').onclick = (e) => { e.preventDefault(); shareBlob(P.gifBlob, 'cycle-' + Date.now() + '.gif', 'image/gif'); }; };
         if (P.gifBlob) P.onGifReady();
       }
       let player = null; // the smooth cycle on show: { cv, raf, reorder, reslow }
@@ -914,9 +916,10 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         const secs = order.length / fps;
         // SAVE GIF: its size is worked out from a few frames straight away (the whole GIF is made when you tap)
         const GIF_UP = 2, gifCs = () => Math.max(2, Math.round(100 / (fps * slow))); let gifBlob = null, gifEst = null; // (gifCs: each frame's time, slow-mo included)
-        const links = () => '<span style="opacity:.6">(' + distinct + ' different · ' + W + '×' + H + ')</span> · <a href="#" id="pvPrettySave">save mp4</a>' + (vidBlob ? ' · ' + (vidBlob.size / 1048576).toFixed(1) + ' MB' : '') +
-          ' · <a href="#" id="pvPrettyGif">save gif</a> · ' + (gifBlob ? (gifBlob.size / 1048576).toFixed(1) + ' MB' : gifEst != null ? '~' + gifEst.toFixed(1) + ' MB' : '…');
-        const sayLinks = () => { say(count + ' frames · ' + fps + ' fps · ' + links()); note.querySelector('#pvPrettySave').onclick = onSave; note.querySelector('#pvPrettyGif').onclick = onGif; };
+        // the saves and "send again" on a row of their own, under the frame count
+        const links = () => '<span class="pvSaveRow"><span><a href="#" id="pvPrettySave">save mp4</a>' + (vidBlob ? ' · ' + (vidBlob.size / 1048576).toFixed(1) + ' MB' : '') + '</span>' +
+          '<span><a href="#" id="pvPrettyGif">save gif</a> · ' + (gifBlob ? (gifBlob.size / 1048576).toFixed(1) + ' MB' : gifEst != null ? '~' + gifEst.toFixed(1) + ' MB' : '…') + '</span>' + pvSendAgain() + '</span>';
+        const sayLinks = () => { say(count + ' frames · ' + fps + ' fps <span style="opacity:.6">(' + distinct + ' different · ' + W + '×' + H + ')</span>' + links()); note.querySelector('#pvPrettySave').onclick = onSave; note.querySelector('#pvPrettyGif').onclick = onGif; };
         const share = async (blob, name, type) => {
           const file = new File([blob], name, { type });
           try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }

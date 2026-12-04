@@ -5715,6 +5715,29 @@ function initTerrainMap() {
   // the card in 3D stays a plain flat 2D card: it just slides along with its light on screen, in step with every
   // frame the map draws (it never tilts or turns itself)
   terrainMapInstance.on('render', () => { if (in3D) positionCard(); });
+  // TWO FINGERS ON (OR PARTLY ON) THE CARD: the card would swallow them, so the twist / pinch is done here instead —
+  // the map turns and zooms about the card's light, just as it does with fingers on the map
+  {
+    let g = null;
+    const m = terrainMapInstance;
+    const pair = (e) => { const a = e.touches[0], b = e.touches[1]; return { ang: Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX), dist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) || 1 }; };
+    document.addEventListener('touchstart', (e) => {
+      if (!in3D || g || e.touches.length < 2 || !cardEl.classList.contains('open')) return;
+      if (![...e.touches].some(t => cardEl.contains(t.target))) return; // (both on the map: the map's own gestures handle it)
+      const ev = selectedKey && events.find(x => evKey(x) === selectedKey), ll = ev && cardAnchor && cardAnchor.part !== 'route' ? lightLonLat(ev, cardAnchor.part) : null;
+      const p = pair(e); g = { ...p, b0: m.getBearing(), z0: m.getZoom(), around: ll ? { lng: ll[0], lat: ll[1] } : m.getCenter() };
+      try { m.dragPan.disable(); m.touchZoomRotate.disable(); } catch (er) {}
+    }, { capture: true, passive: true });
+    document.addEventListener('touchmove', (e) => {
+      if (!g || e.touches.length < 2) return;
+      e.preventDefault();
+      const p = pair(e); let da = (p.ang - g.ang) * 180 / Math.PI; da = ((da + 540) % 360) - 180;
+      try { m.easeTo({ bearing: g.b0 - da, zoom: Math.max(m.getMinZoom(), g.z0 + Math.log2(p.dist / g.dist)), around: g.around, duration: 0 }); } catch (er) {}
+    }, { capture: true, passive: false });
+    const end = (e) => { if (!g || e.touches.length >= 2) return; g = null; try { m.dragPan.enable(); m.touchZoomRotate.enable(); } catch (er) {} };
+    document.addEventListener('touchend', end, { capture: true, passive: true });
+    document.addEventListener('touchcancel', end, { capture: true, passive: true });
+  }
   // TWO-FINGER TWISTS / PINCHES WITH A CARD OPEN: the map turns and zooms about the card's light rather than about
   // the fingers, so the light, and the card hanging off it, stay where they are on screen
   {

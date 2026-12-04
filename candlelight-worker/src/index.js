@@ -929,6 +929,10 @@ export default {
       const bytes = await request.arrayBuffer();
       const sentAt = Date.now();
       const itemId = `${sentAt}-${crypto.randomUUID().slice(0, 8)}.png`;
+      // UNDO: a secret only the sender gets back, so the editor's "undo" can take this send back out of the queue
+      // (POST /lamp/{id}/unsend) for as long as the lamp hasn't downloaded it yet
+      const undo = crypto.randomUUID().replace(/-/g, '');
+      const shareFor = safeId(url.searchParams.get('share'), 40);
       // sentAt/sentGeo ride along on the R2 object itself so /queue can hand
       // them to the firmware in one call (customMetadata values must be strings).
       // lampSize = the size /sync will send (preview stripped): knowing every
@@ -939,6 +943,7 @@ export default {
           sentAt: String(sentAt),
           sentGeo: JSON.stringify(geoFromRequest(request)),
           lampSize: String(stripForLamp(new Uint8Array(bytes)).length),
+          undo, share: shareFor && !GALLERY_RESERVED.includes(shareFor) ? shareFor : '',
         },
       });
       // ?share={galleryId} (the Gallery toggle): a copy goes to the public
@@ -970,7 +975,29 @@ export default {
         env.LAMP_IMAGES.put(lampMetaKey(lampId), '', { customMetadata: { lastUpload: String(sentAt) } }),
         recordSentEvent(env, lampId, itemId, request, sentAt, extra),
       ]);
-      return json({ ok: true, itemId, queueDepth: items.length + 1, galleryShared });
+      return json({ ok: true, itemId, queueDepth: items.length + 1, galleryShared, undo });
+    }
+
+    // ---- unsend: the editor's "undo" after a send. Body {itemId, undo}. Takes the picture back out of the lamp's
+    // queue (and its gallery copy and map light with it), but only while it's still waiting: once the lamp has
+    // downloaded it, it's delivered and stays (410) ----
+    if (action === 'unsend' && request.method === 'POST') {
+      if (await overLimit(env.UPLOAD_LIMITER, request)) return tooMany();
+      let body = {}; try { body = await request.json(); } catch {}
+      const itemId = typeof body.itemId === 'string' && /^[\w.-]{1,80}$/.test(body.itemId) ? body.itemId : null;
+      if (!itemId || typeof body.undo !== 'string') return json({ error: 'bad_request' }, 400);
+      const key = `queue/${lampId}/${itemId}`, head = await env.LAMP_IMAGES.head(key);
+      if (!head) return json({ error: 'already_delivered' }, 410);
+      const md = head.customMetadata || {};
+      if (!md.undo || md.undo !== body.undo) return json({ error: 'forbidden' }, 403);
+      const sentAt = parseInt(md.sentAt, 10);
+      await Promise.all([
+        env.LAMP_IMAGES.delete(key),
+        Number.isFinite(sentAt) ? env.LAMP_IMAGES.delete(eventKeyFor(lampId, itemId, sentAt)) : null,
+        md.share ? env.LAMP_IMAGES.delete(`gallery-images/${md.share}/${itemId}`) : null,
+      ]);
+      const left = await getQueueItems(env, lampId);
+      return json({ ok: true, queueDepth: left.length });
     }
 
     // ---- status: last-sent timestamp + live queue depth, so the frontend

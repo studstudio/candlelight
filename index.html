@@ -500,6 +500,9 @@
     left: calc(25% + 36px); transition: left .5s cubic-bezier(.3,.9,.3,1); }
   .send-line .send-status { position: absolute; left: 0; top: 0; margin: 0; width: max-content; max-width: 100%; height: auto; min-height: 0; display: block; white-space: nowrap; text-align: center; font-size: 12px; line-height: 1.35; }
   .send-btn { color: #1a1108; font-family: inherit; font-size: 17px; font-weight: 700; letter-spacing: 0.04em; text-transform: lowercase; }
+  .undo-send-row { text-align: center; margin-top: 6px; min-height: 0; }
+  #undoSendBtn { font-size: 11px; color: var(--cream-dim); text-decoration: underline; text-underline-offset: 3px; -webkit-tap-highlight-color: transparent; }
+  #undoSendBtn.busy { opacity: .5; pointer-events: none; }
   .send-status { margin-top: 14px; font-size: 12px; color: var(--cream-dim); text-align: center; min-height: 16px; }
   .send-hint { opacity: 0; transition: opacity var(--hint-fade, .2s) ease, left .3s cubic-bezier(.3,.9,.3,1); pointer-events: none; color: var(--ember) !important; }
   .send-rail.gallery .send-btn { left: calc(50% + 61px); left: round(calc(50% + 61px), 1px); }
@@ -1326,6 +1329,7 @@ html, body { background-color: #fdd48d; background-image: none; }
   <button type="button" class="privacy-toggle-btn" id="privacyGalleryBtn" aria-pressed="false">gallery</button>
 </div>
 <div class="send-line"><div class="send-status send-hint" id="sendHint" aria-hidden="true"></div></div>
+<div class="undo-send-row"><a href="#" id="undoSendBtn" hidden>undo</a></div>
 
 <div class="send-zone">
   <div class="last-seen" id="lastSeen"></div>
@@ -7183,8 +7187,27 @@ window.applySendPreset = (name) => {
 
 // REMIX LINEAGE: opened from a light's photo tab ("try" / "send"): what's sent from here is that light's remix
 const remixParent = (() => { try { const id = tryParam('parent'); return id && /^[\w.:|-]{1,120}$/.test(id) ? { id, place: String(tryParam('parentPlace') || '').slice(0, 80), lineage: String(tryParam('lineage') || '').slice(0, 1200) } : null; } catch (e) { return null; } })();
+// UNDO SEND: after a send, "undo" stays offered (until the next send or a refresh) and takes the picture back out
+// of that lamp's queue on the worker — gallery copy and map light too — as long as the lamp hasn't downloaded it yet
+const undoSendBtn = document.getElementById('undoSendBtn');
+let lastSendUndo = null; // { lampId, name, itemId, undo }
+function offerUndo(u) { lastSendUndo = u; undoSendBtn.textContent = u ? 'undo send to ' + (u.name || 'lamp') : 'undo'; undoSendBtn.hidden = !u; undoSendBtn.classList.remove('busy'); }
+undoSendBtn.onclick = async (e) => {
+  e.preventDefault(); const u = lastSendUndo; if (!u) return;
+  undoSendBtn.classList.add('busy'); undoSendBtn.textContent = 'undoing…';
+  try {
+    const res = await fetch(`${WORKER_BASE_URL}/lamp/${u.lampId}/unsend`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itemId: u.itemId, undo: u.undo }) });
+    if (res.status === 410) { offerUndo(null); sendStatus.className = 'send-status fail'; sendStatus.textContent = 'already delivered — too late to undo'; return; }
+    if (!res.ok) throw new Error(res.status);
+    offerUndo(null);
+    sendStatus.className = 'send-status success'; sendStatus.textContent = 'send undone';
+    setTimeout(() => { if (sendStatus.textContent === 'send undone') { sendStatus.textContent = ''; sendStatus.className = 'send-status'; } }, 3000);
+    const cur = loadContacts()[selectedContact]; if (cur && cur.id === u.lampId) checkLastSeen(u.lampId, true); // (its queue count and "last sent" catch up)
+  } catch (er) { undoSendBtn.classList.remove('busy'); undoSendBtn.textContent = 'couldn’t undo — try again'; }
+};
 sendBtn.onclick = async () => {
   if (sendBtn.disabled || sendBtn.classList.contains('qfull') ) return;
+  offerUndo(null); // (a new send: the last one's undo goes)
   const contacts = loadContacts();
   const target = contacts[selectedContact];
   sendStatus.className = 'send-status';
@@ -7218,12 +7241,10 @@ sendBtn.onclick = async () => {
 
     // the gallery copy failing shouldn't read as the whole send having
     // failed, since it already reached the lamp either way
-    let galleryNote = '';
-    if (shareToGallery) {
-      let up = {};
-      try { up = await res.json(); } catch {}
-      if (up.galleryShared !== true) { console.warn('gallery copy failed', up); galleryNote = ' (gallery share failed)'; }
-    }
+    let galleryNote = '', up = {};
+    try { up = await res.json(); } catch {}
+    if (shareToGallery && up.galleryShared !== true) { console.warn('gallery copy failed', up); galleryNote = ' (gallery share failed)'; }
+    if (up.itemId && up.undo) offerUndo({ lampId: target.id, name: target.name, itemId: up.itemId, undo: up.undo });
 
     sendStatus.textContent = galleryNote ? `sent${galleryNote}` : 'sent ✓'; // just "sent" (plus the red note only if the gallery copy failed)
     sendStatus.classList.add(galleryNote ? 'fail' : 'success');

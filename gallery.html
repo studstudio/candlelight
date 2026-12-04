@@ -2137,7 +2137,9 @@ function seaDijkstra(srcs) { // srcs: [[node, startCost]] → { dist, prev }
 const seaNearest = (p, k) => Object.keys(SEA_NODES).map(n => [n, d3.geoDistance(p, SEA_NODES[n])]).sort((a, b) => a[1] - b[1]).slice(0, k);
 const seaRouteCache = new Map();
 const SEA_MIN_KM = 1100, SEA_DETOUR = 1.9; // (shorter hops, or a lane far out of the way, stay a straight line)
+const SEA_LANES_ON = false; // (shipping lanes: off for now — routes go overland-style everywhere)
 function seaRoute(from, to) {
+  if (!SEA_LANES_ON) return null;
   const key = from[0].toFixed(2) + ',' + from[1].toFixed(2) + '>' + to[0].toFixed(2) + ',' + to[1].toFixed(2);
   if (seaRouteCache.has(key)) return seaRouteCache.get(key);
   let out = null;
@@ -7116,7 +7118,11 @@ function positionCard() {
   const cr = canvas.getBoundingClientRect(), pr_ = cardEl.offsetParent.getBoundingClientRect();
   // a card hung off a route slides along it as the map moves (3D only — on the flat map it stays at the tapped spot): it stays on the route at the point nearest where it was
   // tapped (follow the route by panning and the card comes with you), checked a few times a second
-  if (in3D && cardAnchor.part === 'route' && cardAnchor.x != null && (!cardAnchor.tAt || performance.now() - cardAnchor.tAt > 120)) { cardAnchor.tAt = performance.now(); cardAnchor.t = nearestRouteT(ev, cardAnchor.x, cardAnchor.y); }
+  // (smooth: where it's headed is worked out a few times a second, and it eases there a little every frame)
+  if (in3D && cardAnchor.part === 'route' && cardAnchor.x != null) {
+    if (!cardAnchor.tAt || performance.now() - cardAnchor.tAt > 120) { cardAnchor.tAt = performance.now(); cardAnchor.tTo = nearestRouteT(ev, cardAnchor.x, cardAnchor.y); }
+    if (cardAnchor.tTo != null && Math.abs(cardAnchor.tTo - cardAnchor.t) > 1e-4) { cardAnchor.t += (cardAnchor.tTo - cardAnchor.t) * 0.14; if (terrainMapInstance) terrainMapInstance.triggerRepaint(); }
+  }
   let pt = cardAnchor.part === 'route'
     ? routeScreenPoint(ev, cardAnchor.t) // the spot on the route that was tapped, so the card travels with the map
     : in3D ? screenPointFor3D(ev, cardAnchor.part) : screenPointFor(lightGeo(ev, cardAnchor.part));

@@ -1707,7 +1707,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     </a>
     <div id="location">
       <div id="locationCity"></div>
-      <a id="locationCoords" href="#" target="_blank" rel="noopener noreferrer"></a>
+      <a id="locationCoords"></a>
       <div id="locationWeather"></div>
     </div>
     <div id="zoomReadout">
@@ -2319,8 +2319,8 @@ function maybeFetchLocationWeather(lat, lon) {
 }
 
 document.getElementById('location').addEventListener('click', e => {
-  if (docked || in3D) return; // (in 3D the coordinates still open wikimap)
-  e.preventDefault();
+  e.preventDefault(); // (never wikimap)
+  if (docked || in3D) return;
   const r = canvas.getBoundingClientRect(), ll = lonLatAtScreenPoint(r.width / 2, r.height / 2);
   if (ll) enter3D(ll[0], ll[1]);
 });
@@ -2347,7 +2347,7 @@ function updateLocationReadout() {
     coordsEl.removeAttribute('href');
   } else {
     coordsEl.textContent = formatLatLon(lon, lat);
-    coordsEl.href = wikimapUrl(lon, lat);
+    coordsEl.removeAttribute('href'); // (no wikimap link any more: a tap on the readout opens 3D, on the open map)
   }
 
   // weather only at a "regional" zoom or closer — docked (the fixed home

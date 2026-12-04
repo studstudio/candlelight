@@ -1405,7 +1405,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     pointer-events: none; /* taps fall through to the map, which closes the card */
     font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; font-weight: 300; letter-spacing: 0.02em;
   }
-  #eventCard.open { opacity: 1; visibility: visible; } /* text appears instantly, no fade either way */
+  #eventCard.open { opacity: calc(1 - var(--far, 0)); visibility: visible; scale: calc(1 - 0.45 * var(--far, 0)); }
+  #eventCard.open.farGone { pointer-events: none; } /* text appears instantly, no fade either way */
   #eventCard.open.fadeout { opacity: 0; transition: opacity 0.9s ease; } /* …except going back into the dock: it fades away with the page */
   #ecImgWrap {
     position: relative; display: flex; pointer-events: none;
@@ -1966,6 +1967,123 @@ let dockTransform = { x: 0, y: 0 };
 let inlayClipPath = 'none';
 
 let land = null, lakes = null, rivers = null;
+// SEA LANES: a route that mostly crosses open water leaves from the nearest harbour, follows the shipping lanes
+// (through the straits and canals ships actually use, round the capes) and comes ashore at the harbour nearest
+// its destination. Each route rides its lane slightly to one side of the others and is smoothed into easy curves,
+// so a dozen crossings read as a loose bundle of sailing lines rather than one ruled line through a single point.
+const SEA_NODES = {
+  nyc: [-73.6, 40.2], bos: [-69.8, 42.2], hal: [-63.2, 44.2], sjn: [-52.3, 47.2], hat: [-74.8, 35.0], sav: [-79.5, 31.6], flo: [-79.9, 25.3], key: [-82.5, 24.2],
+  gom: [-88.5, 27.2], hou: [-94.6, 29.0], nol: [-89.4, 28.8], yuc: [-86.0, 21.6], car: [-77.5, 15.5], wnd: [-74.0, 20.2], mona: [-67.8, 18.3], ant: [-61.0, 15.0],
+  pana: [-79.9, 9.6], panp: [-79.5, 8.6], ven: [-66.5, 11.6],
+  na1: [-45.0, 44.5], na2: [-28.0, 47.5], na3: [-15.0, 49.0], azo: [-27.0, 38.0], ich: [-38.0, 30.0],
+  chw: [-5.6, 48.9], che: [1.4, 50.6], nse: [3.4, 53.0], rot: [3.9, 52.1], ham: [7.9, 54.2], ska: [9.6, 57.9], kat: [11.5, 56.6], bal: [14.2, 55.3], bal2: [20.0, 57.5], fin: [25.0, 59.7], bot: [20.0, 62.5],
+  nor: [4.4, 60.2], nor2: [7.5, 63.5], irl: [-6.5, 51.5], iri: [-5.2, 53.6], clyd: [-5.5, 55.3], nth: [-1.0, 59.3],
+  bis: [-7.5, 45.5], fis: [-10.0, 43.0], lis: [-9.7, 38.6], gib: [-5.6, 35.95], gibw: [-7.8, 36.1],
+  mw1: [1.0, 37.6], mw2: [4.5, 41.5], lio: [4.8, 42.8], gen: [9.0, 43.8], tyr: [11.5, 40.2], sic: [12.0, 37.4], mal: [15.0, 35.7], adr: [18.8, 40.0], adr2: [14.0, 44.0],
+  ion: [19.5, 37.5], me1: [23.0, 34.8], aeg: [25.3, 38.9], dar: [26.2, 40.1], bos2: [29.0, 41.1], blk: [32.5, 43.0], blk2: [37.5, 44.2], me2: [30.0, 33.0], lev: [34.4, 32.9], psd: [32.4, 31.5],
+  suz: [32.6, 29.7], red1: [35.0, 26.0], red2: [39.5, 19.0], bab: [43.4, 12.6], adn: [47.5, 12.3], soc: [52.0, 13.6], ara: [61.0, 16.0], hor: [56.6, 26.4], omn: [60.0, 23.0], pg: [51.5, 27.0], pg2: [49.5, 28.8],
+  kar: [66.6, 24.5], mum: [71.8, 18.6], goa: [73.0, 14.5], cmr: [76.5, 7.5], slk: [80.6, 5.5], mad: [82.5, 12.5], bob: [87.5, 15.0], kol: [88.2, 20.8], ran: [93.5, 15.0],
+  mlw: [95.0, 6.3], mlc: [100.2, 3.4], sgp: [104.0, 1.2], scs1: [107.5, 6.0], scs2: [112.5, 13.0], hk: [114.6, 21.9], twn: [119.6, 24.6], twe: [123.0, 23.0], sha: [123.0, 31.0], yel: [123.0, 36.5], kor: [129.2, 34.6],
+  osa: [135.0, 33.3], tok: [140.2, 34.6], tok2: [142.0, 36.5], hok: [145.5, 42.0], kur: [155.0, 47.0], phl: [119.8, 14.5], luz: [121.5, 20.0], cel: [124.0, 4.0], jav: [110.0, -5.6], lom: [115.8, -8.8], ban: [107.0, -2.0], mak: [118.5, -3.0],
+  npa1: [165.0, 45.0], npa2: [-170.0, 49.5], npa3: [-150.0, 49.0], sea: [-125.2, 48.3], van: [-123.2, 48.3], sfo: [-123.2, 37.6], lax: [-118.9, 33.7], cab: [-110.0, 22.6], mex: [-104.5, 18.5], gua: [-92.0, 13.0], cr: [-86.5, 9.5],
+  haw: [-158.5, 20.0], mpa: [-140.0, 30.0], mpa2: [-175.0, 32.0], gam: [146.0, 15.0], png: [155.5, -11.0], fij: [178.5, -18.5], tah: [-149.5, -17.8], spa: [-120.0, -25.0], gal: [-87.5, -1.0],
+  eqp: [-82.0, -2.0], lim: [-77.8, -12.2], chl1: [-72.5, -30.0], chl2: [-75.5, -44.0], mag: [-76.0, -53.0], hrn: [-66.5, -57.2], fal: [-60.0, -50.0], arg: [-56.5, -38.5], rio: [-42.5, -23.8], sal: [-37.5, -13.0], rec: [-34.2, -7.5], ama: [-47.5, 1.0], guy: [-55.0, 7.0],
+  eqa: [-28.0, 0.0], sat: [-15.0, -20.0], can: [-16.0, 26.8], dak: [-18.2, 14.6], gui: [-14.5, 9.0], ivc: [-4.0, 4.2], gog: [3.5, 3.6], nig: [6.0, 3.8], gab: [8.5, -1.5], ang: [11.5, -12.5], nam: [13.0, -23.0],
+  cpt: [17.8, -34.2], agu: [20.0, -36.2], pel: [26.5, -34.6], dbn: [32.2, -30.2], moz: [42.0, -17.5], dar2: [40.5, -6.5], mom: [40.5, -4.2], som: [51.8, 6.0], mdg: [45.0, -27.5], mau: [57.6, -21.0], sio: [72.0, -15.0], sio2: [95.0, -20.0],
+  per: [114.6, -32.0], leu: [114.8, -35.4], bgt: [130.0, -36.5], ade: [138.5, -36.6], bas: [146.0, -39.6], syd: [151.6, -34.0], bri: [153.8, -27.0], cor: [151.0, -18.0], tor: [142.3, -10.4], arf: [135.0, -9.5], dwn: [129.5, -11.5], tim: [123.5, -11.5],
+  nza: [174.5, -34.3], wra: [-6.0, 58.9], hebr: [-7.5, 57.0], ore: [12.7, 55.7], kyt: [23.4, 36.0], slke: [82.5, 7.0], gto: [128.5, 32.0], kyu: [131.2, 30.8], mkn: [118.8, 1.5], nze: [178.8, -38.5], drk: [-71.0, -56.5], nan: [-69.5, 40.8], cdg: [41.8, -11.0], nzc: [174.8, -41.5], nzs: [168.0, -47.5], tas: [160.0, -38.0],
+};
+const SEA_EDGES = ('nyc-nan nan-bos bos-hal hal-sjn nyc-hat hat-sav sav-flo flo-key key-gom gom-nol gom-hou nol-hou key-yuc yuc-gom yuc-car flo-wnd wnd-car wnd-mona mona-ant ant-car car-pana ven-car ven-ant pana-panp ' +
+  'nyc-na1 bos-na1 hal-na1 sjn-na1 na1-na2 na2-na3 na3-chw na3-irl na2-azo hat-ich ich-azo azo-lis azo-gibw ant-ich ich-can flo-ich ' +
+  'chw-che che-nse nse-rot nse-ham nse-ska ska-kat kat-ore ore-bal bal-bal2 bal2-fin bal2-bot ska-nor nor-nor2 nse-nth nth-nor nth-wra wra-hebr hebr-clyd clyd-iri iri-irl irl-chw na3-nth ' +
+  'chw-bis bis-fis fis-lis lis-gibw gibw-gib gib-mw1 mw1-mw2 mw2-lio lio-gen gen-tyr mw2-tyr tyr-sic mw1-sic sic-mal mal-ion ion-adr adr-adr2 ion-kyt kyt-aeg kyt-me1 aeg-dar dar-bos2 bos2-blk blk-blk2 me1-me2 me2-psd me2-lev lev-psd ' +
+  'psd-suz suz-red1 red1-red2 red2-bab bab-adn adn-soc soc-ara soc-som ara-omn omn-hor hor-pg pg-pg2 ara-kar ara-mum mum-goa goa-cmr cmr-slk slk-slke slke-mad mad-bob bob-kol bob-ran slk-mlw ran-mlw mlw-mlc mlc-sgp ' +
+  'sgp-scs1 scs1-scs2 scs2-hk hk-twn twn-sha twn-twe twe-tok sha-yel sha-kor yel-kor kor-gto gto-kyu kyu-osa osa-tok tok-tok2 tok2-hok hok-kur scs2-phl phl-luz luz-twe luz-gam hk-luz sgp-ban ban-jav jav-lom lom-mak mak-mkn mkn-cel ' +
+  'kur-npa1 tok2-npa1 npa1-npa2 npa2-npa3 npa3-sea npa3-van sea-van sea-sfo sfo-lax lax-cab cab-mex mex-gua gua-cr cr-panp panp-eqp eqp-gal eqp-lim ' +
+  'lax-haw sfo-haw haw-mpa2 mpa2-tok mpa2-gam haw-mpa mpa-sfo haw-tah haw-fij gam-png gam-luz fij-tah fij-nza fij-png tah-spa spa-chl1 gal-tah ' +
+  'lim-chl1 chl1-chl2 chl2-mag mag-drk drk-hrn hrn-fal fal-arg arg-rio rio-sal sal-rec rec-ama ama-guy guy-ven guy-ant rec-eqa eqa-ich eqa-dak eqa-sat sat-cpt sat-rio ' +
+  'gibw-can can-dak dak-gui gui-ivc ivc-gog gog-nig nig-gab gab-ang ang-nam nam-cpt cpt-agu agu-pel pel-dbn dbn-moz dbn-mdg mdg-moz moz-cdg cdg-dar2 dar2-mom mom-som som-soc mdg-mau mau-sio sio-slk sio-cmr agu-mau mau-sio2 sio2-per sio-sio2 sio2-mlw ' +
+  'per-leu leu-bgt bgt-ade ade-bas bas-syd syd-bri bri-cor cor-tor tor-arf arf-dwn dwn-tim tim-lom per-tim cor-png syd-tas tas-nzc bas-tas nzc-nze nze-nza nza-fij nzc-nzs nzs-tas syd-nza bri-fij png-tor').split(' ').map(e => e.split('-'));
+const seaGraph = (() => {
+  const adj = new Map(Object.keys(SEA_NODES).map(k => [k, []]));
+  for (const [a, b] of SEA_EDGES) { if (!SEA_NODES[a] || !SEA_NODES[b]) { console.warn('sea lane: no node', a, b); continue; } const d = d3.geoDistance(SEA_NODES[a], SEA_NODES[b]); adj.get(a).push([b, d]); adj.get(b).push([a, d]); }
+  return adj;
+})();
+function seaDijkstra(srcs) { // srcs: [[node, startCost]] → { dist, prev }
+  const dist = new Map(), prev = new Map(), done = new Set();
+  for (const [n, c] of srcs) if (!(dist.get(n) <= c)) dist.set(n, c);
+  for (;;) {
+    let u = null, ud = Infinity; for (const [n, d] of dist) if (!done.has(n) && d < ud) { u = n; ud = d; }
+    if (u == null) break; done.add(u);
+    for (const [v, w] of seaGraph.get(u)) { const nd = ud + w; if (!(dist.get(v) <= nd)) { dist.set(v, nd); prev.set(v, u); } }
+  }
+  return { dist, prev };
+}
+const seaNearest = (p, k) => Object.keys(SEA_NODES).map(n => [n, d3.geoDistance(p, SEA_NODES[n])]).sort((a, b) => a[1] - b[1]).slice(0, k);
+const seaRouteCache = new Map();
+const SEA_MIN_KM = 1100, SEA_DETOUR = 1.9; // (shorter hops, or a lane far out of the way, stay a straight line)
+function seaRoute(from, to) {
+  const key = from[0].toFixed(2) + ',' + from[1].toFixed(2) + '>' + to[0].toFixed(2) + ',' + to[1].toFixed(2);
+  if (seaRouteCache.has(key)) return seaRouteCache.get(key);
+  let out = null;
+  try { out = seaRouteMake(from, to); } catch (e) { console.warn('sea lane', e); }
+  if (seaRouteCache.size > 600) seaRouteCache.delete(seaRouteCache.keys().next().value);
+  seaRouteCache.set(key, out); return out;
+}
+function seaRouteMake(from, to) {
+  const gc = d3.geoDistance(from, to);
+  if (gc * 6371 < SEA_MIN_KM || typeof land === 'undefined' || !land || (land.features && !land.features.length)) return null; // (no coastline to go by: straight)
+  // mostly over water? (the straight line, sampled)
+  const gi = d3.geoInterpolate(from, to); let wet = 0; const N = 24;
+  for (let i = 1; i < N; i++) if (!d3.geoContains(land, gi(i / N))) wet++;
+  if (wet / (N - 1) < 0.3) return null;
+  const A = seaNearest(from, 3), B = seaNearest(to, 3);
+  const { dist, prev } = seaDijkstra(A.map(([n, d]) => [n, d * 1.4])); // (the walk to the harbour counts a bit extra: ships, not lorries)
+  let best = null, bd = Infinity;
+  for (const [n, d] of B) { const t = (dist.get(n) ?? Infinity) + d * 1.4; if (t < bd) { bd = t; best = n; } }
+  if (!best) return null;
+  const nodes = []; for (let n = best; n != null; n = prev.get(n)) nodes.unshift(n);
+  const pts = [from, ...nodes.map(n => SEA_NODES[n]), to];
+  let len = 0; for (let i = 1; i < pts.length; i++) len += d3.geoDistance(pts[i - 1], pts[i]);
+  if (len > gc * SEA_DETOUR) return null;
+  // ride the lane a little to one side (each route its own side and amount, from its endpoints), then smooth
+  const seed = Math.abs(Math.sin(from[0] * 12.9898 + from[1] * 78.233 + to[0] * 37.719 + to[1] * 4.581) * 43758.5453) % 1;
+  const side = (seed - 0.5) * 2 * 1.1; // degrees, up to ~±1.1° off the lane's centre line
+  // dense points along each leg (great circles), unwrapped so longitudes run on continuously
+  let dense = [];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], m = Math.max(2, Math.ceil(d3.geoDistance(a, b) / 0.03)), g = d3.geoInterpolate(a, b);
+    for (let j = i === 1 ? 0 : 1; j <= m; j++) dense.push(g(j / m));
+  }
+  for (let i = 1; i < dense.length; i++) dense[i] = [dense[i][0] + 360 * Math.round((dense[i - 1][0] - dense[i][0]) / 360), dense[i][1]];
+  // offset sideways, fading in from the harbours (so the ends still sit on the lights)
+  const L = dense.length;
+  dense = dense.map((p, i) => {
+    if (i === 0 || i === L - 1) return p;
+    const a = dense[Math.max(0, i - 1)], b = dense[Math.min(L - 1, i + 1)];
+    const dx = (b[0] - a[0]) * Math.cos(p[1] * Math.PI / 180), dy = b[1] - a[1], h = Math.hypot(dx, dy) || 1;
+    const u = i / (L - 1), fade = Math.min(1, u / 0.15, (1 - u) / 0.15), o = side * Math.sin(Math.min(1, fade) * Math.PI / 2);
+    return [p[0] - dy / h * o / Math.cos(p[1] * Math.PI / 180), p[1] + dx / h * o];
+  });
+  // soften the corners at the waypoints (Chaikin), keeping the two ends exact
+  for (let it = 0; it < 3; it++) {
+    const s = [dense[0]];
+    for (let i = 0; i < dense.length - 1; i++) { const a = dense[i], b = dense[i + 1]; s.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }
+    s.push(dense[dense.length - 1]); dense = s;
+  }
+  // thin out (a point every ~0.4°)
+  const thin = [dense[0]]; for (let i = 1; i < dense.length - 1; i++) { const q = thin[thin.length - 1]; if (Math.hypot(dense[i][0] - q[0], dense[i][1] - q[1]) > 0.4) thin.push(dense[i]); } thin.push(dense[dense.length - 1]);
+  return thin;
+}
+// the first `f` (0..1) of a route, by length
+function seaRoutePart(c, f) {
+  if (f >= 1) return c;
+  let tot = 0; const seg = []; for (let i = 1; i < c.length; i++) { const d = Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]); seg.push(d); tot += d; }
+  let want = tot * Math.max(0, f); const out = [c[0]];
+  for (let i = 1; i < c.length; i++) { if (want <= seg[i - 1]) { const t = seg[i - 1] ? want / seg[i - 1] : 0; out.push([c[i - 1][0] + (c[i][0] - c[i - 1][0]) * t, c[i - 1][1] + (c[i][1] - c[i - 1][1]) * t]); return out; } want -= seg[i - 1]; out.push(c[i]); }
+  return out;
+}
+const seaAt = (c, t) => { const q = seaRoutePart(c, t); return q[q.length - 1]; };
 
 // ============================================================
 // LOCATION READOUT: nearest major city + lat/long, shown on the dashboard,
@@ -2961,11 +3079,11 @@ function drawEvents(lw, pr) {
   // routes entirely off screen are skipped (zoomed in, most of them are): a route's
   // dashed beam costs the same whether you can see it or not
   const Mx = ctx.getTransform(), VW = canvas.width, VH = canvas.height, VM = 40 * dpr;
-  const onScreen = (from, to) => {
-    const gi = d3.geoInterpolate(from, to);
+  const onScreen = (from, to, sea) => {
+    const gi = sea ? (t) => seaAt(sea, t) : d3.geoInterpolate(from, to);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (let i = 0; i <= 8; i++) {
-      const q = projection(gi(i / 8)); if (!q) continue;
+    for (let i = 0; i <= (sea ? 16 : 8); i++) {
+      const q = projection(gi(i / (sea ? 16 : 8))); if (!q) continue;
       const X = Mx.a * q[0] + Mx.c * q[1] + Mx.e, Y = Mx.b * q[0] + Mx.d * q[1] + Mx.f;
       if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
     }
@@ -3030,10 +3148,13 @@ function drawEvents(lw, pr) {
     const ipR = ipOf(key); if (ipR <= 0) continue; // first load: not popped up yet
     ctx.globalAlpha = ipR < 1 ? d3.easeCubicOut(ipR) : 1;
     const sel = dk ? key === tickerOpenKey : isSelectedLight(ev); // docked: the light picked in the ticker
-    if (!dk && !sel && !onScreen(from, to)) continue;
+    const sea = seaRoute(from, to); // (across open water: along the shipping lanes, harbour to harbour)
+    if (!dk && !sel && !onScreen(from, to, sea)) continue;
     const prog = drawn.get(key);
     const end = prog < 1 ? d3.geoInterpolate(from, to)(prog) : to;
-    const trace = routeTraceFor(from, to, prog < 1 ? prog : 1, key, groupKeyOf(ev));
+    let trace;
+    if (sea) { const sc_ = seaRoutePart(sea, prog < 1 ? prog : 1); trace = () => path({ type: 'LineString', coordinates: sc_ }); trace.ends = [projection(sc_[0]), projection(sc_[sc_.length - 1])]; }
+    else trace = routeTraceFor(from, to, prog < 1 ? prog : 1, key, groupKeyOf(ev));
     ctx.beginPath(); if (trace) trace(); else path({ type: 'LineString', coordinates: [from, end] });
     // spin glow: each route pulses at its own rate and phase while spinning
     const pg = glow > 0.02 ? glow * spinPulse(key, T) : 0;
@@ -6076,7 +6197,8 @@ function addLightImages(map) {
 const LIGHT_ICON_SIZE = ['interpolate', ['exponential', 1.6], ['zoom'], 3, 0.7, 6, 1, 10, 1.25, 14, 1.6, 18, 1.8]; // growth close in kept modest
 // MapLibre only allows ['zoom'] at the top of an interpolate, so scaled
 // variants (glow width, blur, selected width) get their own stops
-const lightLineW = (m) => ['interpolate', ['exponential', 1.6], ['zoom'], 3, 0.7 * m, 6, 1.1 * m, 10, 1.7 * m, 14, 2.6 * m, 18, 3.2 * m];
+// (no thinner than ~1.4px: on the 3D globe lines are painted into the terrain's texture, and hairlines broke up into jaggy dashes when the map was tilted)
+const lightLineW = (m) => ['interpolate', ['exponential', 1.6], ['zoom'], 3, 1.4 * m, 6, 1.6 * m, 10, 2.0 * m, 14, 2.8 * m, 18, 3.4 * m];
 const LIGHT_LINE_W = lightLineW(1);
 const MARKER_LAYOUT = {
   'icon-size': LIGHT_ICON_SIZE,
@@ -6094,10 +6216,10 @@ function addLightLayers3D() {
   map.addSource('lights-markers', { type: 'geojson', data: empty });
   map.addLayer({ id: 'lights-routes-glow', type: 'line', source: 'lights-routes',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': `rgb(${LIGHT_GREEN_RGB})`, 'line-width': lightLineW(4), 'line-blur': lightLineW(3), 'line-opacity': 0.22 } });
+    paint: { 'line-color': `rgb(${LIGHT_GREEN_RGB})`, 'line-width': lightLineW(3), 'line-blur': lightLineW(2.2), 'line-opacity': 0.2 } });
   map.addLayer({ id: 'lights-routes', type: 'line', source: 'lights-routes',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': `rgb(${LIGHT_GREEN_RGB})`, 'line-width': LIGHT_LINE_W, 'line-opacity': 0.75 } });
+    paint: { 'line-color': `rgb(${LIGHT_GREEN_RGB})`, 'line-width': LIGHT_LINE_W, 'line-blur': 0.6, 'line-opacity': 0.6 } });
   map.addLayer({ id: 'lights-routes-selected', type: 'line', source: 'lights-routes', filter: ['==', ['get', 'key'], ''],
     layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' }, // unused: a selected route now just turns yellow (below)
     paint: { 'line-color': SELECTED_ROUTE_COLOR, 'line-width': lightLineW(1.9) } });
@@ -6125,11 +6247,15 @@ function syncLights3D() {
       if (s && r && !isSelfSend(ev)) {
         // street route out of the sender's city (if fetched), then a straight
         // Mercator line to the destination, taking the short way across the 180° line
+        const sea = seaRoute(s, r); // (across open water: harbour to harbour along the shipping lanes)
+        if (sea) { const off = 360 * Math.round((s[0] - sea[0][0]) / 360); routes.push({ type: 'Feature', properties: { key, group }, geometry: { type: 'LineString', coordinates: sea.map(p => [p[0] + off, p[1]]) } }); }
+        else {
         const street = streetRouteFor(s, r);
         const head = street && street.length > 1 ? [s, ...street] : [s];
         const last = head[head.length - 1];
         const rLon = r[0] + 360 * Math.round((last[0] - r[0]) / 360);
         routes.push({ type: 'Feature', properties: { key, group }, geometry: { type: 'LineString', coordinates: [...head, [rLon, r[1]]] } });
+        }
       }
       if (s && !circles.has(group)) circles.set(group, { key, s }); // one sent circle per sender group
       if (!ev.downloadedAt) inFlight.add(group);
@@ -6343,10 +6469,10 @@ function hitTestEvents(mx, my) {
       if (d < MARK_R && d < bestScore) { bestScore = d; best = { ev, part }; }
     }
     if (sp && rp && !isSelfSend(ev)) {
-      const a = lightLonLat(ev, 'sent'), b = lightLonLat(ev, 'received'), interp = d3.geoInterpolate(a, b);
+      const a = lightLonLat(ev, 'sent'), b = lightLonLat(ev, 'received'), sea = seaRoute(a, b), interp = sea ? (t) => seaAt(sea, t) : d3.geoInterpolate(a, b);
       let prev = sp;
-      for (let i = 1; i <= 24; i++) {
-        const q = interp(i / 24), cur = screenPointFor({ lat: q[1], lon: q[0] });
+      for (let i = 1; i <= (sea ? 60 : 24); i++) {
+        const q = interp(i / (sea ? 60 : 24)), cur = screenPointFor({ lat: q[1], lon: q[0] });
         if (cur) {
           const d = distToSeg(mx, my, prev[0], prev[1], cur[0], cur[1]);
           if (d < LINE_R && d + LINE_PENALTY < bestScore) { bestScore = d + LINE_PENALTY; best = { ev, part: 'route' }; }
@@ -6609,8 +6735,10 @@ function routeScreenPoint(ev, t) {
   if (t == null) return null;
   const a = lightLonLat(ev, 'sent'), b = lightLonLat(ev, 'received');
   if (!a || !b) return null;
-  if (!in3D) { const p = d3.geoInterpolate(a, b)(t); return screenPointFor({ lon: p[0], lat: p[1] }); }
+  const sea = seaRoute(a, b);
+  if (!in3D) { const p = sea ? seaAt(sea, t) : d3.geoInterpolate(a, b)(t); return screenPointFor({ lon: p[0], lat: p[1] }); }
   if (!terrainMapInstance) return null;
+  if (sea) { const p = seaAt(sea, t), cL = terrainMapInstance.getCenter().lng, q = terrainMapInstance.project([p[0] + 360 * Math.round((cL - p[0]) / 360), p[1]]); return [q.x, q.y]; }
   const bLon = b[0] + 360 * Math.round((a[0] - b[0]) / 360); // short way across the 180° line, like the drawn line
   const my = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)), lat = (y) => (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI;
   const lon = a[0] + (bLon - a[0]) * t, la = lat(my(a[1]) + (my(b[1]) - my(a[1])) * t);
@@ -6681,6 +6809,25 @@ function positionCard() {
   const top = ay - yIn; // no vertical clamping: like the sides, the card travels with its dot and slides off the top / bottom edge
   const k = Math.round(left) + ',' + Math.round(top);
   if (k !== lastCardPos) { lastCardPos = k; cardEl.style.left = Math.round(left) + 'px'; cardEl.style.top = Math.round(top) + 'px'; }
+  // FAR AWAY ON A TILTED 3D MAP: the light can still be on screen near the horizon while it's thousands of miles off.
+  // The card shrinks toward its light and fades as the light gets further from where you're looking, and is gone
+  // (and can't be tapped) well before it's a speck on the skyline.
+  let far = 0;
+  if (in3D && terrainMapInstance && cardAnchor.part !== 'route') {
+    const m = terrainMapInstance, c = m.getCenter(), ll = lightLonLat(ev, cardAnchor.part);
+    if (ll) {
+      const dM = d3.geoDistance([c.lng, c.lat], ll) * 6371000;
+      const mpp = 40075016.7 * Math.cos(c.lat * Math.PI / 180) / (512 * Math.pow(2, m.getZoom())); // metres per pixel where you're looking
+      const r = dM / (mpp * Math.max(300, pr_.height)); // how many screen-heights of ground away
+      far = Math.max(0, Math.min(1, (r - 0.9) / 2.1)); far = far * far * (3 - 2 * far);
+    }
+  }
+  const fk = far.toFixed(2);
+  if (cardEl.dataset.far !== fk) {
+    cardEl.dataset.far = fk; cardEl.style.setProperty('--far', fk);
+    cardEl.style.transformOrigin = (cardAnchor.side === 'right' ? '0px ' : w + 'px ') + Math.round(yIn) + 'px'; // (shrinks toward its light)
+    cardEl.classList.toggle('farGone', far > 0.97);
+  }
 }
 // THE REVEAL (deliberately quiet): the photo materializes as a soft grey tone-picture, then the dither
 // resolves out of it. (Blurring a 1-bit dither directly makes a moiré grid and then snaps when it goes
@@ -6946,7 +7093,7 @@ function peekCardFromThumb(el) {
   cardEl.style.transformOrigin = ox + 'px ' + oy + 'px'; cardEl.style.willChange = 'transform';
   let an = null;
   try { an = cardEl.animate([{ transform: 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px) scale(' + sc + ')' }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch (e) {}
-  const done = () => { cardEl.style.transformOrigin = ''; cardEl.style.willChange = ''; };
+  const done = () => { cardEl.style.transformOrigin = ''; cardEl.style.willChange = ''; cardEl.dataset.far = ''; }; // (far: re-applies its own origin on the next frame)
   if (an) an.onfinish = an.oncancel = done; else done();
 }
 { // the press itself: held ~0.45 s on the open map without moving (one finger)

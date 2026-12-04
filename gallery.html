@@ -2061,14 +2061,30 @@ function seaRouteMake(from, to) {
     const u = i / (L - 1), fade = Math.min(1, u / 0.15, (1 - u) / 0.15), o = side * Math.sin(Math.min(1, fade) * Math.PI / 2);
     return [p[0] - dy / h * o / Math.cos(p[1] * Math.PI / 180), p[1] + dx / h * o];
   });
-  // soften the corners at the waypoints (Chaikin), keeping the two ends exact
-  for (let it = 0; it < 3; it++) {
-    const s = [dense[0]];
-    for (let i = 0; i < dense.length - 1; i++) { const a = dense[i], b = dense[i + 1]; s.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }
-    s.push(dense[dense.length - 1]); dense = s;
+  // soften the corners into wide, easy curves: even spacing (~0.25°), then a few passes of a moving average about a
+  // degree either way (narrowing toward the two ends, which stay exactly on the lights). A light touch at the corners
+  // (Chaikin) left them looking kinked once you zoomed in to a region.
+  {
+    const st = 0.25, rs = [dense[0]]; let carry = 0;
+    for (let i = 1; i < dense.length; i++) {
+      const a = dense[i - 1], b = dense[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]); let t = st - carry;
+      while (t <= d) { rs.push([a[0] + (b[0] - a[0]) * t / d, a[1] + (b[1] - a[1]) * t / d]); t += st; }
+      carry = d - (t - st);
+    }
+    rs.push(dense[dense.length - 1]);
+    let cur = rs;
+    for (let pass = 0; pass < 3; pass++) {
+      const nx = cur.map((p, i) => {
+        const R = Math.min(4, i, cur.length - 1 - i); if (R <= 0) return p;
+        let x = 0, y = 0; for (let k = -R; k <= R; k++) { x += cur[i + k][0]; y += cur[i + k][1]; }
+        return [x / (2 * R + 1), y / (2 * R + 1)];
+      });
+      cur = nx;
+    }
+    dense = cur;
   }
   // thin out (a point every ~0.4°)
-  const thin = [dense[0]]; for (let i = 1; i < dense.length - 1; i++) { const q = thin[thin.length - 1]; if (Math.hypot(dense[i][0] - q[0], dense[i][1] - q[1]) > 0.4) thin.push(dense[i]); } thin.push(dense[dense.length - 1]);
+  const thin = [dense[0]]; for (let i = 1; i < dense.length - 1; i++) { const q = thin[thin.length - 1]; if (Math.hypot(dense[i][0] - q[0], dense[i][1] - q[1]) > 0.3) thin.push(dense[i]); } thin.push(dense[dense.length - 1]);
   return thin;
 }
 // the first `f` (0..1) of a route, by length

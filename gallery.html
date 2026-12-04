@@ -1566,7 +1566,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #peek .pk.in { transform: scale(1); opacity: 1; }
   #peek .pk img, #peek .pk canvas { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: auto; } /* shrunk smoothly: hard pixels at a third of the size just picked every third dot of the dither — a plain grid */
   #peek .pk.seen { box-shadow: 0 0 0 1.5px var(--lightgreen), 0 4px 10px rgba(20, 14, 8, 0.35); }
-  #peek .pk:active { box-shadow: 0 0 0 1.5px var(--lightgreen), 0 0 8px rgba(181, 251, 0, 0.5); }
+  /* (no outline flash when one is tapped) */
   body.peeking #eventCard { opacity: 0; transition: opacity 0.35s ease; pointer-events: none; } /* (an open card steps away while the thumbnails are up) */
   #map, #map canvas, canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .ecGroup, #ecDestList .ecRoute { transition: box-shadow 0.45s ease, background-color 0.45s ease; }

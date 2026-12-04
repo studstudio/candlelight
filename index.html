@@ -7770,6 +7770,12 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     const tone = pickTone();
     const sliders = {}, on = SLIDER_ON_BY_PHASE[phase], curve = juiced ? SLIDER_CURVE_JUICED : SLIDER_CURVE;
     for (const id of LOOK_SLIDERS) if (Math.random() < Math.min(0.95, (SLIDER_ON_RARE[id] ?? on) * biasOf('sliders', id))) sliders[id] = Math.round(5 + 95 * Math.random() ** curve);
+    // HATCH + SCAN / GRID go together: hatch reads best laid over scan lines or a grid, so when hatch comes on it
+    // brings scan and/or grid with it, and scan or grid coming on brings hatch about a third of the time — extras that don't
+    // count toward how many sliders a look has
+    const val = () => Math.round(5 + 95 * Math.random() ** curve);
+    if (sliders.hatchSlider && !sliders.scanSlider && !sliders.gridSlider) { const r = Math.random(); if (r < 0.45) sliders.scanSlider = val(); else if (r < 0.8) sliders.gridSlider = val(); else { sliders.scanSlider = val(); sliders.gridSlider = val(); } }
+    else if (!sliders.hatchSlider && (sliders.scanSlider || sliders.gridSlider) && Math.random() < 0.3) sliders.hatchSlider = val();
     const inv = Math.random() < 0.15; // invert on 15% of the time
     return { tone, filter, pattern, invert: inv, sliders };
   };
@@ -7956,14 +7962,16 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
   //   misregister never moves (it nudges the whole picture sideways, so a moving one can make a frame look
   //   knocked out of line); it can still be part of the look, held steady.
   //   Mostly played as a loop (it runs one way, then snaps back to the start — 80%); sometimes boomerang.
-  const CYCLE_STEADY = new Set(['misregSlider']);
+  //   hatch never moves either (it shimmers badly animated) — it can be part of the look, held steady.
+  // BASE + MOTION (photo drifts): the look's own sliders are the base and stay put; the motion is 2–4 OTHER
+  // sliders laid on top, rising in from 0 (or swinging), so a drift always reads as the look plus something moving.
+  const CYCLE_STEADY = new Set(['misregSlider', 'hatchSlider']);
   const planCycleMotion = (look) => {
     const N = CYCLE_FRAMES, boomerang = Math.random() < 0.2;
     const pickN = (arr, k, w) => { const a = arr.slice(), o = []; while (o.length < k && a.length) { let r = Math.random() * a.reduce((n, id) => n + (w ? w(id) : 1), 0), j = 0; while (j < a.length - 1 && (r -= (w ? w(a[j]) : 1)) >= 0) j++; o.push(a.splice(j, 1)[0]); } return o; };
     const onIds = Object.keys(look.sliders).filter(id => !CYCLE_STEADY.has(id)), offIds = LOOK_SLIDERS.filter(id => !(id in look.sliders) && !CYCLE_STEADY.has(id));
-    const moving = pickN(onIds, Math.min(onIds.length, 2 + Math.floor(Math.random() * 4)));
-    const fades = 1 + (Math.random() < 0.5 ? 1 : 0) + (Math.random() < 0.2 ? 1 : 0);
-    moving.push(...pickN(offIds, fades, id => SLIDER_ON_RARE[id] ? 0.3 : 1));
+    const moving = pickN(offIds, 2 + Math.floor(Math.random() * 3), id => SLIDER_ON_RARE[id] ? 0.3 : 1); // (on top of the base: the base sliders hold)
+    if (!moving.length) moving.push(...pickN(onIds, Math.min(onIds.length, 2))); // (every slider already in the look: then some of those move)
     const motion = moving.map(id => {
       const base = look.sliders[id] || 0, reach = 10 + 85 * Math.pow(Math.random(), 0.7);
       // where it heads: a slider that's off rises; one that's on rises if there's room, else falls (or either way, at random, when there's room both ways)

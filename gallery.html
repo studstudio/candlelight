@@ -911,6 +911,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       // SLOW-MO (pretty): each tap halves the speed — ½, ¼, ⅛ — then back to normal. What's saved plays the same.
       let slow = 1; const slowLink = row && row.querySelector('#pvSlow');
       const slowLabel = () => { if (slowLink) slowLink.innerHTML = '<u>slow-mo</u><i>' + (slow < 1 ? ({ 0.5: '½', 0.25: '¼', 0.125: '⅛' })[slow] : '1') + '</i>'; }; // (the speed on the right, like the dials' values above)
+      slowLabel();
       if (slowLink) slowLink.addEventListener('click', (e) => { e.preventDefault(); const was = slow; slow = slow === 1 ? 0.5 : slow === 0.5 ? 0.25 : slow === 0.25 ? 0.125 : 1; slowLabel(); if (player && player.reslow) player.reslow(was); });
       // (it lives at the bottom of the motion box: put back there whenever the box re-draws its contents)
       if (slowLink) { const home = () => { const mb = document.getElementById('pvMotionBody'); if (mb && slowLink.parentNode !== mb) mb.appendChild(slowLink); else if (mb && mb.lastChild !== slowLink) mb.appendChild(slowLink); };

@@ -7462,7 +7462,7 @@ function peekOpen(again) {
 }
 // they fade away about 1.5 s after the finger lifts (a tap on one before then opens it)
 let peekFadeT = 0;
-function peekFadeSoon() { clearTimeout(peekFadeT); const el = peekEl; if (!el) return; peekFadeT = setTimeout(() => { if (peekEl !== el) return; peekCardFromThumb(el); el.classList.add('fading'); setTimeout(() => { if (peekEl === el) peekClose(); }, 500); }, 1500); }
+function peekFadeSoon() { clearTimeout(peekFadeT); const el = peekEl; if (!el) return; peekFadeT = setTimeout(() => { if (peekEl !== el) return; peekCardFromThumb(el); el.classList.add('fading'); setTimeout(() => { if (peekEl === el) peekClose(); }, 500); }, 2200); } // (2.2 s after the finger lifts)
 // as the thumbnails go, an open card whose light has one on screen grows back out of it (rather than that thumbnail
 // fading with the rest and the card fading in separately)
 function peekCardFromThumb(el) {

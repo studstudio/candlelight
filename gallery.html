@@ -7965,6 +7965,9 @@ function keyTickerRefresh() {
   const one = [...L.children].find(r => r.classList.contains('ktRow') && !r.querySelector('.ktSub')); // (five lines tall)
   if (one && one.offsetHeight) L.style.maxHeight = (5 * one.offsetHeight) + 'px';
   keyTickerFitWidth();
+  // a light just selected: its row glides up to the top of the list
+  const selRow = L.querySelector('.ktRow.sel'), selK = selRow ? selRow.dataset.key : null;
+  if (selK !== keyTickerRefresh.lastSel) { keyTickerRefresh.lastSel = selK; if (selRow) L.scrollTo({ top: Math.max(0, selRow.offsetTop - 2), behavior: 'smooth' }); }
 }
 // as wide as the longest line on show, so its right margin matches the left one
 function keyTickerFitWidth() {
@@ -8232,9 +8235,14 @@ function mockNextPhoto() {
   fillLivePhotos();
   return ph;
 }
+// STILL DEVELOPING: a send whose picture isn't made yet is kept off the map (and the bars, the list, everything)
+// until it is — then it surfaces, picture and all. It still gets delivered meanwhile, on its own schedule.
+let heldEvents = [];
+function addLights(out) { for (const ev of out || []) (/^pending-/.test(ev.imageId || '') ? heldEvents : events).push(ev); }
+const allLights = () => heldEvents.length ? events.concat(heldEvents) : events;
 function sortPending() {
   if (pendingPhotos.length < 2) return;
-  const sentOf = (ph) => { let m = Infinity; for (const e of events) if (e.imageId === ph.imageId) m = Math.min(m, evSentMs(e) || Infinity); return m; };
+  const sentOf = (ph) => { let m = Infinity; for (const e of allLights()) if (e.imageId === ph.imageId) m = Math.min(m, evSentMs(e) || Infinity); return m; };
   const k = new Map(pendingPhotos.map(ph => [ph, sentOf(ph)])); pendingPhotos.sort((a, b) => k.get(a) - k.get(b));
 }
 // hand finished live photos to lights still waiting on one (oldest wait first)
@@ -8244,10 +8252,12 @@ function fillPendingPhotos(usePainted) {
   sortPending();
   while (pendingPhotos.length && (livePhotos.length || usePainted)) {
     const ph = pendingPhotos.shift();
-    if (!events.some(e => e.imageId === ph.imageId)) continue; // its lights have gone already
-    const p = livePhotos.length ? livePhotos.shift() : paintedPhoto();
+    if (!allLights().some(e => e.imageId === ph.imageId)) continue; // its lights have gone already
+    const pid = ph.imageId, p = livePhotos.length ? livePhotos.shift() : paintedPhoto();
     Object.assign(ph, photoFields(p), { pending: false }); // senders reusing it get it too
-    for (const e of events) if (e.imageId === ph.imageId) Object.assign(e, photoFields(ph));
+    for (const e of allLights()) if (e.imageId === pid || e.imageId === ph.imageId) Object.assign(e, photoFields(ph));
+    // developed: its held lights surface on the map now
+    const up = heldEvents.filter(e => e.imageId === pid); if (up.length) { heldEvents = heldEvents.filter(e => e.imageId !== pid); events.push(...up); } // (its id stays the placeholder's: matched on that)
     changed = true;
   }
   if (changed) { events = events.slice(); nudge(); if (cardEl.classList.contains('open')) renderCard(); }
@@ -9319,9 +9329,9 @@ async function startMock() {
   events = [];
   // the earlier sends, all on the map straight away: they share the first few photos being made (see mockNextPhoto)
   // (the earlier sends: as many as can wait on photos now; the rest join as photos are done — each its own picture)
-  mockBacklog = []; for (let i = 0; i < 34; i++) { const age = (i + 1) * 70e3 + Math.random() * 120e3, out = mockSend(age, null); if (out) events.push(...out); else mockBacklog.push(age); }
+  mockBacklog = []; for (let i = 0; i < 34; i++) { const age = (i + 1) * 70e3 + Math.random() * 120e3, out = mockSend(age, null); if (out) addLights(out); else mockBacklog.push(age); }
   mockStartedAt = Date.now();
-  events.push(...(mockSend(6e3, 9e3) || []), ...(mockSend(2e3, 16e3) || [])); // two already in flight
+  addLights([...(mockSend(6e3, 9e3) || []), ...(mockSend(2e3, 16e3) || [])]); // two already in flight
   mockNextSpawn = Date.now() + (mockRate().label === 'fast' ? 7000 : mockGap());
   mountMockRateBtn();
   fillLivePhotos();
@@ -9329,14 +9339,14 @@ async function startMock() {
   setInterval(() => {
     if (!bgOk()) return; // in the background: keeps going for BG_CAP_MS, then waits for the page to come back
     const now = Date.now(); let changed = false;
-    for (const ev of events) if (ev._dueAt && now >= ev._dueAt) { mockDeliver(ev, now); changed = true; }
+    for (const ev of allLights()) if (ev._dueAt && now >= ev._dueAt) { mockDeliver(ev, now); changed = true; }
     // lights whose placeholders have all gone don't hold up the line
-    for (let i = pendingPhotos.length - 1; i >= 0; i--) if (!events.some(e => e.imageId === pendingPhotos[i].imageId)) pendingPhotos.splice(i, 1);
+    for (let i = pendingPhotos.length - 1; i >= 0; i--) if (!allLights().some(e => e.imageId === pendingPhotos[i].imageId)) pendingPhotos.splice(i, 1);
     // a run stuck for over 2½ minutes (no photo, no progress) is abandoned and started again
     for (const l of liveLanes) if (l.filling && !document.hidden && now - l.beat > 150e3) { console.warn('gallery: photo making stuck — starting it again'); l.run++; l.filling = false; }
     // a send waits (up to 20 s) for its freshly curated photo rather than reuse an old one
-    if (mockBacklog.length && pendingPhotos.length < MOCK_MAX_WAITING) { const out = mockSend(mockBacklog[0] + (now - mockStartedAt), null); if (out) { mockBacklog.shift(); events.push(...out); changed = true; } }
-    if (now >= mockNextSpawn && !(liveWaiting() && now - mockNextSpawn < 20e3)) { const out = mockSend(0, 10e3 + Math.random() * 12e3); if (out) { events.push(...out); mockNextSpawn = now + mockGap(); changed = true; } else mockNextSpawn = now + 2000; }
+    if (mockBacklog.length && pendingPhotos.length < MOCK_MAX_WAITING) { const out = mockSend(mockBacklog[0] + (now - mockStartedAt), null); if (out) { mockBacklog.shift(); addLights(out); changed = true; } }
+    if (now >= mockNextSpawn && !(liveWaiting() && now - mockNextSpawn < 20e3)) { const out = mockSend(0, 10e3 + Math.random() * 12e3); if (out) { addLights(out); mockNextSpawn = now + mockGap(); changed = true; } else mockNextSpawn = now + 2000; }
     if (livePhotos.length < LIVE_READY || pendingPhotos.length) fillLivePhotos();
     let dropped = false;
     while (events.length > MOCK_MAX_LIGHTS) { const i = events.findIndex(e => !e._dueAt); if (i < 0) break; events.splice(i, 1); changed = true; dropped = true; }

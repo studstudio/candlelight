@@ -3424,7 +3424,7 @@ const pointFill = (f) => `rgba(182,197,155,${0.95 + 0.05 * f})`;
 const CROWD_FULL_PX = 16;   // nearest neighbour at least this far away on screen: full icon
 const CROWD_POINT_PX = 6;   // this close or closer: a small crisp point
 const CROWD_EASE_MS = 220;  // how quickly an icon eases between the two
-const POINT_PX = 3;         // a point's size on screen (px): sent = lime circle, received = sage square
+const POINT_PX = 6;         // a point's size on screen (px): sent = lime circle, received = sage square (6: at 3 a crowded one was barely there)
 const iconOffSmooth = new Map(); let iconOffT = 0; // per icon: how pointed it is, eased
 
 // ---- pan / pinch-zoom, plus two-finger twist-to-spin read from the same

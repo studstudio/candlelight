@@ -420,10 +420,10 @@ async function makeCycleGif(sources, opts) {
           const a = e.target.closest('a'); if (!a) return; e.preventDefault();
           if (a.classList.contains('pvNo')) {
             if (na.classList.contains('on')) return; nn.textContent = '…';
-            try { sent = await curVerdict(await pvVerdictBody('badpick', q, im, cyc, srcUrl)); na.classList.add('on'); nn.innerHTML = 'noted — the source, not the look · <a href="#" class="pvNoUndo">undo</a>'; }
+            try { const vb = await pvVerdictBody('badpick', q, im, cyc, srcUrl); sent = await curVerdict(vb); badPickSet(vb.item, true); sent.__item = vb.item; na.classList.add('on'); nn.innerHTML = 'noted — the source, not the look · <a href="#" class="pvNoUndo">undo</a>'; }
             catch (er) { nn.textContent = 'couldn’t add (' + (er.message || er) + ')'; }
           } else if (a.classList.contains('pvNoUndo') && sent) {
-            nn.textContent = '…'; try { await curUndo(sent); na.classList.remove('on'); nn.textContent = 'undone'; sent = null; } catch (er) { nn.textContent = 'couldn’t undo (' + (er.message || er) + ')'; }
+            nn.textContent = '…'; try { await curUndo(sent); badPickSet(sent.__item, false); na.classList.remove('on'); nn.textContent = 'undone'; sent = null; } catch (er) { nn.textContent = 'couldn’t undo (' + (er.message || er) + ')'; }
           }
         });
       }
@@ -472,6 +472,14 @@ const PV_FILTER_COLORS = { red: '#e2584a', green: '#5ec48f', blue: '#5b9fe0' };
 const PV_DITHER_NAMES = { floyd: 'fl-steinberg', atkinson: 'atkinson', ordered: 'ordered', bluenoise: 'blue noise' }; // as the editor names them
 const PV_PRETTY_KEY_SEC = 0.2; // pretty mode: a photo cycle glides from one frame's settings to the next in this long (not the lamp's half-second steps)
 // the photo tab's verdict: what it is, where from, the look as it is now (including any edits), and a few measured numbers
+// BAD PICKS never come back: their sources are kept on this phone (shared by every tab of the gallery) and skipped
+// when samples are picked — by Are.na block id, or the source's address
+const BADPICK_KEY = 'gallery.badPicks.v1';
+const badPickKeys = (it) => it ? [it.id, it.page, it.url].filter(Boolean).map(String) : [];
+function badPickSet(it, on) {
+  try { const S = new Set(JSON.parse(localStorage.getItem(BADPICK_KEY) || '[]')); for (const k of badPickKeys(it)) on ? S.add(k) : S.delete(k); localStorage.setItem(BADPICK_KEY, JSON.stringify([...S].slice(-2000))); } catch (e) {}
+}
+function isBadPick(...keys) { try { const S = new Set(JSON.parse(localStorage.getItem(BADPICK_KEY) || '[]')); return keys.some(k => k && S.has(String(k))); } catch (e) { return false; } }
 async function pvVerdictBody(verdict, q, im, cyc, srcUrl) {
   let origin = null; try { origin = JSON.parse(q.get('origin') || 'null'); } catch (e) {}
   let look0 = null; try { look0 = JSON.parse(q.get('look') || 'null'); } catch (e) {}
@@ -8620,7 +8628,7 @@ async function randomArenaPhoto() { // { blob, credit, title, source }
   const list = await arenaImages();
   for (let tries = 0; tries < 8; tries++) {
     const { b, slug } = list[Math.random() * list.length | 0], key = 'arena:' + b.id;
-    if (liveUsed.has(key) || (seenPictures.has(key) && tries < 6) || (!arenaFresh(b, slug) && tries < 6)) continue;
+    if (liveUsed.has(key) || isBadPick(key, 'https://www.are.na/block/' + b.id) || (seenPictures.has(key) && tries < 6) || (!arenaFresh(b, slug) && tries < 6)) continue;
     liveUsed.add(key); markSeen(key); arenaPicks++; arenaUsed(b, slug);
     const im = b.image, url = (im.large && im.large.url) || (im.display && im.display.url) || (im.original && im.original.url);
     try {
@@ -8661,7 +8669,7 @@ async function randomArenaGif() { // { frameBlobs, meta, boomerang, credit, titl
   const list = await arenaGifList();
   for (let tries = 0; tries < 8; tries++) {
     const b = list[Math.random() * list.length | 0], key = 'arena:' + b.id;
-    if (liveUsed.has(key) || (seenPictures.has(key) && tries < 6) || (!arenaFresh(b, b.__slug) && tries < 6)) continue;
+    if (liveUsed.has(key) || isBadPick(key, 'https://www.are.na/block/' + b.id) || (seenPictures.has(key) && tries < 6) || (!arenaFresh(b, b.__slug) && tries < 6)) continue;
     liveUsed.add(key); markSeen(key); arenaGifPicks++; arenaUsed(b, b.__slug);
     const pic = await gifPicFromBlock(b); if (pic) return pic;
   }
@@ -8735,7 +8743,7 @@ async function poolTake(kind) {
     const skip = [...seenPictures].filter(k => /^(arena|commons):/.test(k)).slice(-200).map(curHash).join(',');
     try {
       const r = await fetch(`${WORKER_BASE_URL}/curate/pick?kind=${kind}&n=8&skip=${encodeURIComponent(skip)}`);
-      if (r.ok) poolCache[kind] = ((await r.json()).items || []).filter(it => it && it.url && !liveUsed.has(it.id) && !seenPictures.has(it.id) && !/^commons:/.test(it.id) && it.host !== 'commons' && !/wikimedia\.org/.test(it.url)); // (no Commons)
+      if (r.ok) poolCache[kind] = ((await r.json()).items || []).filter(it => it && it.url && !liveUsed.has(it.id) && !seenPictures.has(it.id) && !/^commons:/.test(it.id) && it.host !== 'commons' && !/wikimedia\.org/.test(it.url) && !isBadPick(it.id, it.page, it.url)); // (no Commons, no bad picks)
       if (!poolCache[kind].length) poolDown[kind] = Date.now() + 5 * 60e3; // (empty: leave it a few minutes)
     } catch (e) { poolDown[kind] = Date.now() + 5 * 60e3; }
   }

@@ -9052,20 +9052,37 @@ function bucketPageMain(W) {
 }
 // RECENT: the Are.na pictures this phone has been shown (the "seen" list it keeps so samples don't repeat — up to
 // 600, newest first), each fetched from Are.na and linking to its block there, so a lost sample can be found again
+// every sample picture actually made into a light, kept on this phone (newest last, up to 300): its picture's address,
+// title, credit and page — so "recent ▸" can show them straight away without asking Are.na for each (it rate-limits)
+const RECENT_KEY = 'gallery.recentPics.v1';
+function recentNote(pic) {
+  const it = pic && pic.item; if (!it || !it.url) return;
+  try { const L = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').filter(x => x.id !== it.id); L.push({ id: it.id, url: it.url, title: it.title || pic.title || '', credit: it.credit || pic.credit || '', page: it.page || pic.source || '', at: Date.now() }); while (L.length > 300) L.shift(); localStorage.setItem(RECENT_KEY, JSON.stringify(L)); } catch (e) {}
+}
 function openRecentPage() {
   const tab = window.open('', '_blank'); if (!tab) return;
-  const ids = [...seenPictures].filter(k => /^arena:\d+$/.test(k)).map(k => k.slice(6)).reverse();
+  let saved = []; try { saved = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').reverse(); } catch (e) {}
+  const have = new Set(saved.map(x => x.id));
+  const older = [...seenPictures].filter(k => /^arena:\d+$/.test(k) && !have.has(k)).map(k => k.slice(6)).reverse();
   tab.document.open();
   tab.document.write(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>recent pictures</title><style>
-body{margin:0;background:#14100d;color:#d9cfbd;font:12px ui-monospace,Menlo,monospace;padding:16px 12px 60px}h1{font-size:13px;font-weight:400;margin:0 0 4px;opacity:.75}p.n{opacity:.5;margin:0 0 14px}
+body{margin:0;background:#14100d;color:#d9cfbd;font:12px ui-monospace,Menlo,monospace;padding:16px 12px 60px}h1{font-size:13px;font-weight:400;margin:0 0 4px;opacity:.75}h2{font-size:11px;font-weight:400;opacity:.55;margin:22px 0 10px}p.n{opacity:.5;margin:0 0 14px}
 .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}a{color:inherit;text-decoration:none}figure{margin:0}img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;border-radius:4px;display:block}
-figcaption{margin-top:4px;font-size:10px;line-height:1.35;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}figcaption b{font-weight:400;opacity:1;color:#f0e6d8}
-</style><h1>recent pictures from Are.na — newest first</h1><p class="n">${ids.length} this phone has been shown · tap one to open it on Are.na</p><div class="g" id="g"></div><script>
-const ids=${JSON.stringify(ids)},g=document.getElementById('g'),esc=t=>String(t||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
-let i=0;const next=async()=>{while(i<ids.length){const id=ids[i++];const a=document.createElement('a');a.href='https://www.are.na/block/'+id;a.target='_blank';a.rel='noopener';a.innerHTML='<figure><img alt=""><figcaption>…</figcaption></figure>';g.appendChild(a);
-try{const b=await (await fetch('https://api.are.na/v2/blocks/'+id)).json();const im=b.image||{},u=(im.original&&im.original.url)||(im.display&&im.display.url)||'';a.querySelector('img').src=u;
-const who=(b.source&&b.source.title)||(b.user&&(b.user.full_name||b.user.username))||'';a.querySelector('figcaption').innerHTML='<b>'+esc(b.title||b.generated_title||('block '+id))+'</b><br>'+esc(who);}catch(e){a.querySelector('figcaption').textContent='block '+id;}}};
-for(let k=0;k<4;k++)next();
+figcaption{margin-top:4px;font-size:10px;line-height:1.35;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}figcaption b{font-weight:400;opacity:1;color:#f0e6d8}button{background:none;border:1px solid #4a4036;color:#d9cfbd;border-radius:999px;padding:6px 12px;font:inherit;font-size:11px;margin-top:12px}
+</style><h1>recent pictures — newest first</h1><p class="n">${saved.length} made into lights on this phone · tap one to open its page</p><div class="g" id="g"></div>
+<h2>older ones (seen before this list was kept — fetched from Are.na a few at a time)</h2><div class="g" id="g2"></div><button id="more" hidden>load more</button><script>
+const saved=${JSON.stringify(saved)},older=${JSON.stringify(older)},esc=t=>String(t||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const card=(href,src,title,who)=>{const a=document.createElement('a');a.href=href||'#';a.target='_blank';a.rel='noopener';a.innerHTML='<figure><img alt="" loading="lazy"'+(src?' src="'+esc(src)+'"':'')+'><figcaption><b>'+esc(title)+'</b><br>'+esc(who)+'</figcaption></figure>';return a;};
+const g=document.getElementById('g');for(const x of saved)g.appendChild(card(x.page,x.url,x.title,x.credit));
+if(!saved.length)g.innerHTML='<p style="opacity:.5">none kept yet — new samples are noted from now on</p>';
+// older: one at a time with a pause (Are.na turns away quick bursts), 24 per batch
+const g2=document.getElementById('g2'),more=document.getElementById('more');let i=0;
+const batch=async()=>{more.hidden=true;const end=Math.min(older.length,i+24);for(;i<end;i++){const id=older[i],a=card('https://www.are.na/block/'+id,'','…','');g2.appendChild(a);
+ for(let t=0;t<3;t++){try{const r=await fetch('https://api.are.na/v2/blocks/'+id);if(r.status===429){await new Promise(z=>setTimeout(z,2500*(t+1)));continue;}const b=await r.json(),im=b.image||{},u=(im.original&&im.original.url)||(im.display&&im.display.url)||'';
+  if(u)a.querySelector('img').src=u;const who=(b.user&&(b.user.full_name||b.user.username))||'';a.querySelector('figcaption').innerHTML='<b>'+esc(b.title||b.generated_title||('block '+id))+'</b><br>'+esc(who);break;}catch(e){await new Promise(z=>setTimeout(z,1500));}}
+ await new Promise(z=>setTimeout(z,350));}
+ if(i<older.length)more.hidden=false;};
+more.onclick=batch;if(older.length)batch();else document.querySelector('h2').hidden=true;
 <\/script>`);
   tab.document.close();
 }
@@ -9165,6 +9182,7 @@ async function fillLane(lane) {
       // keeps each frame's own picture (srcs), and its first stands in as the original
       const srcs = made1.srcUrls || (made1.srcBlobs ? made1.srcBlobs.map(b => { const u = URL.createObjectURL(b); liveUrls.add(u); return u; }) : null);
       const origUrl = made1.origUrl || (srcs ? srcs[0] : URL.createObjectURL(pic.blob)); liveUrls.add(origUrl);
+      recentNote(pic); // (kept for "recent ▸")
       livePhotos.push({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, origUrl, credit: pic.credit, source: pic.source, look, origin: pic.origin || (pic.item ? originOf(pic.item) : null), bucketItem: pic.item || null, // (origin: where it's from — from the pool's record, else from the source itself)
         frames, boomerang: frames ? !!made1.boomerang : null, frameMs: frames ? made1.frameMs || 500 : null, anim: frames ? made1.anim || null : null,
         srcs, video: made1.video ? { ...made1.video, loop: !made1.boomerang } : null,

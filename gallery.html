@@ -3351,11 +3351,13 @@ function drawEvents(lw, pr) {
   // close by can never cover its icon and leave the highlight looking out of line
   const isPicked = (q) => (dk ? q.key === tickerOpenKey : isSelectedLight(q.ev)) || groupKeyOf(q.ev) === selCircle;
   const ptsOrdered = [...pts].sort((a, b) => isPicked(a) - isPicked(b));
+  const circleDraws = [];
   for (const { ev, from, to, key } of ptsOrdered) {
     const sel = dk ? key === tickerOpenKey : isSelectedLight(ev);
     const g = groupKeyOf(ev);
-    if (from && !drawnCircle.has(g)) {
-      drawnCircle.add(g);
+    // (sender circles are drawn after every square — a received square landing on its own sender used to cover the
+    // circle, so the routes looked to branch out of the square)
+    if (from && !drawnCircle.has(g)) { drawnCircle.add(g); circleDraws.push(() => {
       const p0 = projection(from), p = p0 && offP('s|' + g, p0); // nudged aside if crowded
       const sel = g === selCircle;
       const ks = 1, fp = sel ? 0 : ptOf('s|' + g); // fp: 0 = full icon … 1 = crowded point (a picked one stays full)
@@ -3377,7 +3379,7 @@ function drawEvents(lw, pr) {
         ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * (1 - fp); // points have no glow
         ctx.fillStyle = fp > 0.6 ? 'rgba(181,251,0,0.95)' : lightFill(p[0], p[1], pr(R_DOT)); ctx.fill(); ctx.shadowBlur = 0; // a point stays a lime circle
       }
-    }
+    }); }
     if (to && !(drawn.get(key) < 1)) { // the received square shows once the route has reached it
       const p0 = projection(to), p = p0 && offP('r|' + key, p0); // nudged aside if crowded
       const ia = receivedInProgress(key); // just landed: grows in rather than snapping on
@@ -3415,6 +3417,7 @@ function drawEvents(lw, pr) {
       ctx.globalAlpha = 1;
     }
   }
+  for (const f of circleDraws) f();
   if (events.length) routeBornSeeded = true; // from here on, newly seen routes draw out
 }
 let lightIconOffsets = new Map(); // crowded icons' on-screen nudges (px, before the map's spin), for taps

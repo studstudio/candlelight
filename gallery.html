@@ -926,7 +926,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       // (they live at the bottom of the motion box: put back there whenever the box re-draws its contents)
       // (side by side, on the same line as the "motion" title, to its right — outside the box)
       const speedRow = document.createElement('div'); speedRow.className = 'pvSpeedRow'; speedRow.hidden = true; if (slowLink) speedRow.appendChild(slowLink); if (fastLink) speedRow.appendChild(fastLink);
-      if (slowLink) { const watch = () => { const mb = document.getElementById('pvMotionBtn'); if (!mb) { setTimeout(watch, 400); return; } if (mb.previousSibling !== speedRow) mb.before(speedRow); }; // (before it in the page, floated right: the same line) watch(); }
+      if (slowLink) { const watch = () => { const mb = document.getElementById('pvMotionBtn'); if (!mb) { setTimeout(watch, 400); return; } if (mb.previousSibling !== speedRow) mb.before(speedRow); /* (before it in the page, floated right: the same line) */ }; watch(); }
       // press-and-hold's GIF: pretty's own while pretty is on, the regular cycle's otherwise
       let pressUrl = null;
       const setPressGif = (b) => { if (!P) return; P.prettyGif = true; if (pressUrl) URL.revokeObjectURL(pressUrl); pressUrl = URL.createObjectURL(b); im.src = pressUrl; };

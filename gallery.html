@@ -1667,6 +1667,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #mockKindBtn { bottom: 192px; }
   #consoleBtn { position: absolute; left: 12px; bottom: 256px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
   #bucketBtn { position: absolute; left: 12px; bottom: 224px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
+  #recentBtn { position: absolute; left: 104px; bottom: 256px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
   #dullBtn { position: absolute; left: 104px; bottom: 224px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
   #spotsPanel {
     position: absolute; left: 12px; bottom: 224px; z-index: 6; display: none; flex-direction: column;
@@ -1754,7 +1755,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     border: 0; border-radius: 50%; background: rgba(29,22,16,0.55); color: var(--cream); font-size: 12px; line-height: 26px;
     text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   #app.toggles-hidden #togglesBtn { background: rgba(29,22,16,0.12); color: rgba(74,58,34,0.45); }
-  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #route3dBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #dullBtn, #app.toggles-hidden #bucketBtn, #app.toggles-hidden #consoleBtn,
+  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #route3dBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #dullBtn, #app.toggles-hidden #bucketBtn, #app.toggles-hidden #recentBtn, #app.toggles-hidden #consoleBtn,
   #app.toggles-hidden #spotsPanel, #app.toggles-hidden #layerToggles { display: none !important; }
 
   /* CARD TAPS: the card's text boxes, credit, settings tab and thumbnails don't catch touches themselves — touches
@@ -7599,6 +7600,10 @@ let mockKind = (() => { let v = null; try { v = localStorage.getItem('mockKind.v
   const bk = document.createElement('button'); bk.id = 'bucketBtn'; bk.type = 'button'; bk.textContent = 'bucket ▸';
   bk.addEventListener('click', (e) => { e.stopPropagation(); openBucketPage(); });
   document.querySelector('main').appendChild(bk);
+  // "recent ▸": every Are.na picture this phone has been shown lately (newest first), to find one again
+  const rc = document.createElement('button'); rc.id = 'recentBtn'; rc.type = 'button'; rc.textContent = 'recent ▸';
+  rc.addEventListener('click', (e) => { e.stopPropagation(); openRecentPage(); });
+  document.querySelector('main').appendChild(rc);
 })();
 const coverRect = (im = imgEl) => { const iw = im.naturalWidth, ih = im.naturalHeight, sc = Math.max(VW / iw, VH / ih), sw = VW / sc, sh = VH / sc; return [(iw - sw) / 2, (ih - sh) / 2, sw, sh]; };
 function buildGray() { // area-average the photo down 4x (two exact 2:1 halvings), then smooth it back up
@@ -9044,6 +9049,25 @@ function bucketPageMain(W) {
     } catch (er) { say('couldn’t add (' + (er.message || er) + ')'); }
   });
   load();
+}
+// RECENT: the Are.na pictures this phone has been shown (the "seen" list it keeps so samples don't repeat — up to
+// 600, newest first), each fetched from Are.na and linking to its block there, so a lost sample can be found again
+function openRecentPage() {
+  const tab = window.open('', '_blank'); if (!tab) return;
+  const ids = [...seenPictures].filter(k => /^arena:\d+$/.test(k)).map(k => k.slice(6)).reverse();
+  tab.document.open();
+  tab.document.write(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>recent pictures</title><style>
+body{margin:0;background:#14100d;color:#d9cfbd;font:12px ui-monospace,Menlo,monospace;padding:16px 12px 60px}h1{font-size:13px;font-weight:400;margin:0 0 4px;opacity:.75}p.n{opacity:.5;margin:0 0 14px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}a{color:inherit;text-decoration:none}figure{margin:0}img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;border-radius:4px;display:block}
+figcaption{margin-top:4px;font-size:10px;line-height:1.35;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}figcaption b{font-weight:400;opacity:1;color:#f0e6d8}
+</style><h1>recent pictures from Are.na — newest first</h1><p class="n">${ids.length} this phone has been shown · tap one to open it on Are.na</p><div class="g" id="g"></div><script>
+const ids=${JSON.stringify(ids)},g=document.getElementById('g'),esc=t=>String(t||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+let i=0;const next=async()=>{while(i<ids.length){const id=ids[i++];const a=document.createElement('a');a.href='https://www.are.na/block/'+id;a.target='_blank';a.rel='noopener';a.innerHTML='<figure><img alt=""><figcaption>…</figcaption></figure>';g.appendChild(a);
+try{const b=await (await fetch('https://api.are.na/v2/blocks/'+id)).json();const im=b.image||{},u=(im.original&&im.original.url)||(im.display&&im.display.url)||'';a.querySelector('img').src=u;
+const who=(b.source&&b.source.title)||(b.user&&(b.user.full_name||b.user.username))||'';a.querySelector('figcaption').innerHTML='<b>'+esc(b.title||b.generated_title||('block '+id))+'</b><br>'+esc(who);}catch(e){a.querySelector('figcaption').textContent='block '+id;}}};
+for(let k=0;k<4;k++)next();
+<\/script>`);
+  tab.document.close();
 }
 function openDullPage() {
   const tab = window.open('', '_blank'); if (!tab) return;

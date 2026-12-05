@@ -9647,9 +9647,10 @@ function controlUnder(x, y) {
   for (const el of document.elementsFromPoint(x, y)) {
     if (el === barsHit) continue;
     if (el.closest && el.closest('.maplibregl-ctrl-attrib, .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left')) continue; // (the 3D map's credit links sit under the bars: a tap there is the bars', never a trip to MapTiler)
-    const c = el.closest && el.closest('button, a, #eventCard.open, #spotsPanel.open, .eruda-entry-btn');
-    // (the bars are drawn above the popout card: where they actually show, a tap is theirs even with the card underneath)
-    if (c && c.id === 'eventCard' && (() => { const b = barsCv.getBoundingClientRect(); return y >= b.top && y <= b.bottom; })()) continue;
+    // (the popout card never takes a tap from the bars' strip: a tap there that landed on its picture used to open
+    // its photo tab — a new tab — out of nowhere. Real buttons and links under the strip still get theirs.)
+    if (el.closest && el.closest('#eventCard')) continue;
+    const c = el.closest && el.closest('button, a, #spotsPanel.open, .eruda-entry-btn');
     if (c) return c;
     if (!docked && !in3D && el.closest && el.closest('#location')) return document.getElementById('location'); // (a tap there opens 3D)
     if (el.id === 'dataBars' || el.tagName === 'MAIN' || el.id === 'galleryBelow' || el.closest && el.closest('#galleryBelow')) continue; // the ticker's faded tail belongs to the reach bar

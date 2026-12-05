@@ -6248,7 +6248,7 @@ function computeLayerGray(layer, W, H) {
   if (layer.dotgridAmount > 0) fxDotGrid(gray, layer, W, H);
   if (layer.glimmerAmount > 0) fxGlimmer(gray, layer, W, H);
 
-  const levelCount = pretty ? 4 : 2; // the lamp: pure black & white; pretty mode: 4 grays
+  const levelCount = pretty && prettyGrays ? 4 : 2; // the lamp: pure black & white; pretty mode: the same, or 4 grays when its two-grays switch is on
   const step = 255/(levelCount-1);
   function quantize(v){ v=Math.max(0,Math.min(255,v)); return Math.round(Math.round(v/step)*step); }
 
@@ -6377,7 +6377,7 @@ function stampPostcardText(composite, W, H) {
 
   const baseLayer = layers[0];
   const cfg = STEPS[baseLayer.stepIndex];
-  const levelCount = pretty ? 4 : 2; // pure black & white (pretty mode: 4 grays)
+  const levelCount = pretty && prettyGrays ? 4 : 2; // pure black & white (pretty mode with its two-grays switch: 4 grays)
   const cappedStrength = 0; // text is hard-thresholded (no error diffusion) so thin strokes stay crisp instead of speckling
   const step = 255 / (levelCount - 1);
   function quantize(v){ v=Math.max(0,Math.min(255,v)); return Math.round(Math.round(v/step)*step); }
@@ -7378,6 +7378,7 @@ function applyPrettySize() {
   sizePreviewCanvas();
   return true;
 }
+let prettyGrays = false; // (pretty mode keeps black & white unless the Gallery's two-grays switch is on)
 function setPretty(on) {
   on = !!on; if (on === pretty) return;
   if (animPlaying) stopAnimPreview(true);
@@ -8246,6 +8247,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
   // ---- PRETTY MODE for the Gallery's photo tab: switch it on here, take a clip's picture at any moment, draw any
   // picture with given settings, and turn a run of frames into an MP4 (encoded here, with the editor's muxer) ----
   window.curatorPretty = (on) => { setPretty(!!on); return [targetW, targetH]; };
+  window.curatorPrettyGrays = (on) => { on = !!on; if (on === prettyGrays) return; prettyGrays = on; if (naturalW) render(); };
   let clipCv = null;
   window.curatorClipCanvas = async (blob, t) => { // the clip at time t, framed exactly like curatorClipFrames' pictures
     const c = await loadClip(blob);

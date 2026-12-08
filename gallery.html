@@ -2719,22 +2719,17 @@ function drawMoon(c, p, r, towardAngle) {
   glow.addColorStop(0,   'rgba(255, 255, 255, 0.50)');
   glow.addColorStop(0.4, 'rgba(240, 246, 255, 0.16)');
   glow.addColorStop(1,   'rgba(235, 243, 255, 0)');
-  c.beginPath(); c.arc(p[0], p[1], hR, 0, Math.PI * 2);
-  c.fillStyle = glow; c.fill();
-  if (mg > 1) { c.globalAlpha = (mg - 1) / 0.4 * 0.5; c.fill(); } // the extra swell: the halo laid on once more, faintly
-  if (sp > 0.02) { c.globalAlpha = 0.22 * sp; c.fill(); } // and a little brighter while spinning (the white halo shows much more than the sun's)
+  // (the halo rings the disc but not over it: the moon's unlit part is see-through)
+  c.beginPath(); c.arc(p[0], p[1], hR, 0, Math.PI * 2); c.moveTo(p[0] + r, p[1]); c.arc(p[0], p[1], r, 0, Math.PI * 2, true);
+  c.fillStyle = glow; c.fill('evenodd');
+  if (mg > 1) { c.globalAlpha = (mg - 1) / 0.4 * 0.5; c.fill('evenodd'); } // the extra swell: the halo laid on once more, faintly
+  if (sp > 0.02) { c.globalAlpha = 0.22 * sp; c.fill('evenodd'); } // and a little brighter while spinning (the white halo shows much more than the sun's)
   c.restore();
 
   c.save();
   c.translate(p[0], p[1]);
   c.rotate(towardAngle); // local +x now points toward the sun, i.e. the lit side
-  // unlit part of the disc: a faint blue-grey white
-  const base = c.createRadialGradient(0, 0, 0, 0, 0, r);
-  base.addColorStop(0,    'rgba(214, 224, 242, 0.80)');
-  base.addColorStop(0.8,  'rgba(206, 217, 238, 0.74)');
-  base.addColorStop(1,    'rgba(204, 215, 238, 0.45)');
-  c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2);
-  c.fillStyle = base; c.fill();
+  // (no unlit disc: only the lit part is drawn — the dark side is see-through)
   // lit part: right half-disc, then the terminator ellipse (bulging right for a
   // crescent, left for gibbous). Three slightly different terminator widths at
   // low alpha soften that edge.

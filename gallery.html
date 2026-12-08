@@ -1571,6 +1571,14 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #ecBody { flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
   .ecGroup { background: var(--panel); border-radius: 3px; padding: 2px 6px; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; }
   .ecRoute { display: flex; align-items: flex-start; gap: 5px; font-size: 9.5px; line-height: 1.25; }
+  /* REWORKED: a light others have reworked gets a little piece of its own beside the sent box — the branch symbol, one
+     branch per rework (a number past 3); a tap shows every rework's thumbnail on the map, the card staying open */
+  #ecSentRow { display: flex; align-items: flex-start; gap: 3px; max-width: 100%; min-width: 0; }
+  #ecReworked { flex: 0 0 auto; background: var(--panel); border-radius: 3px; padding: 2px 4px; font-size: 9.5px; line-height: 1.25; color: var(--lightgreen); display: flex; align-items: center; gap: 1px; pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: box-shadow 0.45s ease, background-color 0.45s ease; }
+  #ecReworked[hidden] { display: none; }
+  #eventCard.sideR #ecSentRow { flex-direction: row-reverse; } /* card right of its light: the piece on the box's right, never over the light */
+  #ecReworked .brIcon { margin-right: 0; width: 1.15em; height: 1.15em; }
+  #ecReworked.tapped { box-shadow: inset 0 0 0 1px var(--lightgreen); background-color: rgba(255, 255, 255, 0.14); transition: none; }
   /* PRESS AND HOLD on the open map: little thumbnails of the lights on screen, each above its light */
   #peek { position: fixed; inset: 0; z-index: 30; pointer-events: none; transition: opacity 0.5s ease; }
   #peek.fading { opacity: 0; }
@@ -1786,7 +1794,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
      go straight through to the map, so a pinch or pan that lands partly on the card still zooms / moves the map. A
      plain tap on one of them is picked out by hand (see CARD TAPS in the script). The photo itself still takes
      touches directly, for the phone's own press-and-hold Save menu. */
-  #eventCard:not(.hitTest) .ecGroup, #eventCard:not(.hitTest) #ecCredit.link, #eventCard:not(.hitTest) #ecRemix, #eventCard:not(.hitTest) #ecLookBtn,
+  #eventCard:not(.hitTest) .ecGroup, #eventCard:not(.hitTest) #ecCredit.link, #eventCard:not(.hitTest) #ecRemix, #eventCard:not(.hitTest) #ecReworked, #eventCard:not(.hitTest) #ecLookBtn,
   #eventCard:not(.hitTest) #ecLookList, #eventCard:not(.hitTest) #ecThumbs .th { pointer-events: none; }
 </style>
 </head>
@@ -1827,10 +1835,10 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
         <div id="ecRemix"></div>
       </div>
       <div id="ecBody">
-        <div class="ecGroup" id="ecSentGroup">
+        <div id="ecSentRow"><span id="ecReworked" hidden></span><div class="ecGroup" id="ecSentGroup">
           <div class="ecRoute"><span class="ecMark circle"></span><span class="txt" id="ecFrom"></span></div>
           <div id="ecMid"></div>
-        </div>
+        </div></div>
         <div class="ecGroup" id="ecRecvGroup">
           <div class="ecRoute"><span class="ecMark square" id="ecToMark"></span><span class="txt" id="ecTo"></span></div>
           <div id="ecMeta"></div>
@@ -7114,6 +7122,8 @@ function renderCard() {
   }
   renderLook(url ? evLook(ev) : null, url && ev.frames && ev.frames.length > 1 && mockKind !== 'still' ? { anim: ev.anim || {}, boom: !!ev.boomerang, src: ev.srcs || null, n: ev.frames.length } : null);
   document.getElementById('ecFrom').textContent = placeName(ev.sentGeo);
+  { const rw = document.getElementById('ecReworked'), n = url ? reworksOf(ev).length : 0;
+    rw.hidden = !n; rw.innerHTML = n ? branchSvg(Math.min(3, n)) + (n > 3 ? '<span>' + n + '</span>' : '') : ''; rw.title = n ? 'reworked ' + n + (n > 1 ? ' times' : ' time') : ''; }
   const grouped = !!selectedGroup;
   cardEl.classList.toggle('grouped', grouped);
   renderThumbs(grouped ? groupEvents(selectedGroup) : [], ev);
@@ -7210,6 +7220,7 @@ function positionCard() {
   // bundle: ITS header dot sits exactly level with the light, and ITS near edge sits just clear of the light
   // (the rest of the card hangs above / below, so nothing covers the light). A tap on a route line just centres
   // the text block on the tap, as before.
+  cardEl.classList.toggle('sideR', cardAnchor.side === 'right'); // (the reworked piece goes on the sent box's far side from the light)
   const bodyEl = document.getElementById('ecBody'), tg = cardAnchor.part === 'sent' ? document.getElementById('ecSentGroup') : cardAnchor.part === 'received' ? recvGroup : bodyEl;
   const cRect = cardEl.getBoundingClientRect(), gRect = tg.getBoundingClientRect();
   const markEl = cardAnchor.part === 'sent' ? tg.querySelector('.ecMark') : cardAnchor.part === 'received' ? document.getElementById('ecToMark') : null;
@@ -7361,10 +7372,10 @@ const cardTapJustNow = () => performance.now() - cardTapAt < 450;
         if (best) { cardTapAt = performance.now(); reworkGo(best); return; } } }
     if (cardEl.contains(e.target)) return; // landed on a part that takes touches itself (the photo)
     cardEl.classList.add('hitTest'); const el = document.elementFromPoint(e.clientX, e.clientY); cardEl.classList.remove('hitTest');
-    const part = el && cardEl.contains(el) && el.closest('.ecGroup, #ecCredit.link, #ecRemix.link, #ecLookBtn, #ecLookList, #ecThumbs .th');
+    const part = el && cardEl.contains(el) && el.closest('.ecGroup, #ecReworked, #ecCredit.link, #ecRemix.link, #ecLookBtn, #ecLookList, #ecThumbs .th');
     if (!part) return;
     cardTapAt = performance.now();
-    el.click();
+    (typeof el.click === 'function' ? el : part).click(); // (an svg part — the branch symbol — has no click())
   }, { capture: true, passive: true });
 }
 // the card's two place boxes: a tap anywhere on the sent box goes to the sent place (its light, with the card), on
@@ -7407,6 +7418,55 @@ function remixChain(ev) { // [{ id, place, ev (the light, if it's still on the m
 // for photo tabs (opened from here): is a light still on the map, and open its photo tab
 window.__lightAlive = (id) => !!events.find(e => lightIdOf(e) === String(id));
 window.__openLightPhotoTab = (id) => { const e = events.find(x => lightIdOf(x) === String(id)); if (e) openPhotoTab(e); return !!e; };
+// REWORKED: the lights reworked from this one (and their reworks, up to 3 down), one per picture — a rework sent to
+// several places at once counts once
+function reworksOf(ev) {
+  const id = lightIdOf(ev), seen = new Set(), out = [];
+  for (const e of events.slice().sort(newestFirst)) {
+    if (e === ev || !(e.imageUrl || (e.frames && e.frames[0])) || !remixChain(e).some(c => String(c.id) === id)) continue;
+    const k = e.imageId || evKey(e); if (seen.has(k)) continue; seen.add(k); out.push(e);
+  }
+  return out;
+}
+// tap the reworked piece: the map moves (zooming out if it has to) so the light and every rework are on screen, then
+// each rework's thumbnail comes up at the place it was sent from — the card stays open throughout
+function showReworks(ev) {
+  const list = reworksOf(ev); if (!list.length) return;
+  const part = (cardAnchor && cardAnchor.part) || 'sent';
+  const vw = innerWidth, barsTop = barsCv.getBoundingClientRect().top;
+  if (in3D && terrainMapInstance) {
+    const lls = [lightLonLat(ev, part), ...list.map(e => lightLonLat(e, 'sent'))].filter(Boolean); if (!lls.length) return;
+    let w = 180, e = -180, so = 90, n = -90; for (const [lo, la] of lls) { w = Math.min(w, lo); e = Math.max(e, lo); so = Math.min(so, la); n = Math.max(n, la); }
+    const r = terrainMapInstance.getContainer().getBoundingClientRect();
+    try { terrainMapInstance.fitBounds([[w, so], [e, n]], { padding: { top: 90, bottom: Math.max(40, r.bottom - barsTop + 30), left: 50, right: 50 }, maxZoom: terrainMapInstance.getZoom(), duration: 1100 }); } catch (er) {}
+  } else {
+    const rect = canvas.getBoundingClientRect();
+    const pts = [peekScreenPoint(ev, part), ...list.map(e => peekScreenPoint(e, 'sent'))].filter(Boolean).map(p => [p[0] - rect.left, p[1] - rect.top]);
+    if (!pts.length) return;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    // the room to fit them in: clear of the top (thumbnails sit above their lights) and of the bars
+    const L = 46, R = rect.width - 46, T = 96, B = Math.min(rect.height, barsTop - rect.top) - 36;
+    const k = transform.k, kMin = zoomBehavior.scaleExtent()[0];
+    // the open card stays the same size as the map zooms, so room is kept for it too: the fit leaves its width and
+    // height spare, then the whole lot slides over so the card ends up fully on screen
+    const c = cardEl.getBoundingClientRect(), lp = pts[0], cdx0 = c.left - rect.left - lp[0], cdx1 = c.right - rect.left - lp[0], cdy0 = c.top - rect.top - lp[1], cdy1 = c.bottom - rect.top - lp[1];
+    const s = Math.min(1, Math.max(40, R - L - c.width) / Math.max(1, x1 - x0), Math.max(40, B - T - c.height * 0.6) / Math.max(1, y1 - y0)), k2 = Math.max(kMin, k * s);
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, ux = (cx - transform.x) / k, uy = (cy - transform.y) / k; // (that middle, before the zoom)
+    let tx = (L + R) / 2 - k2 * ux, ty = (T + B) / 2 - k2 * uy;
+    const lx = tx + k2 * (lp[0] - transform.x) / k, ly = ty + k2 * (lp[1] - transform.y) / k, Bv = Math.min(rect.height, barsTop - rect.top) - 8; // (where the light lands)
+    if (lx + cdx0 < 8) tx += 8 - (lx + cdx0); else if (lx + cdx1 > rect.width - 8) tx -= lx + cdx1 - (rect.width - 8);
+    if (ly + cdy0 < 8) ty += 8 - (ly + cdy0); else if (ly + cdy1 > Bv) ty -= ly + cdy1 - Bv;
+    const target = d3.zoomIdentity.translate(tx, ty).scale(k2);
+    d3.select(canvas).interrupt().transition().duration(1100).ease(d3.easeCubicInOut).call(zoomBehavior.transform, target);
+  }
+  setTimeout(() => { if (cardEl.classList.contains('open')) peekOpen(true, { only: list, keepCard: true }); }, 1150);
+}
+document.getElementById('ecReworked').addEventListener('pointerdown', (e) => e.stopPropagation());
+document.getElementById('ecReworked').addEventListener('click', (e) => {
+  e.stopPropagation(); const el = e.currentTarget, ev = events.find(x => evKey(x) === selectedKey); if (!ev) return;
+  el.classList.remove('tapped'); void el.offsetWidth; el.classList.add('tapped'); setTimeout(() => el.classList.remove('tapped'), 650);
+  showReworks(ev); wake();
+});
 // a tapped rework place underlines (like a link being followed) for a moment, then the map goes to it
 function reworkGo(sp) {
   const k = sp && sp.dataset.key; if (!k) return;
@@ -7434,11 +7494,13 @@ function peekScreenPoint(ev, part) {
   const g = part === 'received' ? ev.downloadGeo : ev.sentGeo; if (!g) return null;
   const pt = screenPointFor(g); if (!pt) return null; const r = canvas.getBoundingClientRect(); return [r.left + pt[0], r.top + pt[1]];
 }
-function peekOpen(again) {
+function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their sent places), keepCard (the open card stays) }
   peekClose();
   const vw = innerWidth, barsTop = barsCv.getBoundingClientRect().top, TW = 64, TH = 48, GAP = 10;
   const seenRank = new Map(peekViewed.map((x, i) => [x.key, i]));
   const items = [], seenPic = new Set();
+  if (opt && opt.only) for (const ev of opt.only) { const pt = peekScreenPoint(ev, 'sent'); if (pt && pt[0] >= 4 && pt[0] <= vw - 4 && pt[1] >= 4 && pt[1] <= barsTop - 4) items.push({ ev, part: 'sent', x: pt[0], y: pt[1], seen: null }); }
+  else
   // MULTI-PHOTO SENDS: a sender who sent several photos from one place gets ONE stacked thumbnail at their
   // sent circle — the photos piled with the edges of the ones behind showing, cycling to the front in turn
   { const groups = new Map();
@@ -7453,7 +7515,7 @@ function peekOpen(again) {
       for (const k of byPic.keys()) seenPic.add(k);
     }
   }
-  for (const ev of events) {
+  if (!(opt && opt.only)) for (const ev of events) {
     if (!ev.imageUrl && !(ev.frames && ev.frames[0])) continue;
     const pic = ev.imageId || evKey(ev); if (seenPic.has(pic)) continue;
     for (const part of ev.downloadedAt && !isSelfSend(ev) ? ['received', 'sent'] : ['sent']) {
@@ -7463,7 +7525,7 @@ function peekOpen(again) {
     }
   }
   // NO LIGHTS ON SCREEN: glide over to the nearest light, then show the thumbnails there
-  if (items.length && cardEl.classList.contains('open')) cardEl.style.willChange = 'transform'; // (its layer made ahead, while it's hidden — no hitch when it grows back)
+  if (items.length && cardEl.classList.contains('open') && !(opt && opt.keepCard)) cardEl.style.willChange = 'transform'; // (its layer made ahead, while it's hidden — no hitch when it grows back)
   if (!items.length) {
     if (again) return;
     const c = viewCenterLonLat(); let best = null, bd = Infinity;
@@ -7476,7 +7538,8 @@ function peekOpen(again) {
   // the ones you were just on first (so they always get a place), then the rest; each tries above its light, then
   // below, then nudged sideways — skipping any that can't find room, past 30
   items.sort((a, b) => (a.seen ?? 99) - (b.seen ?? 99));
-  const placed = [], overlaps = (r) => placed.some(q => r.x < q.x + q.w + 4 && q.x < r.x + r.w + 4 && r.y < q.y + q.h + 4 && q.y < r.y + r.h + 4);
+  const placed = [], keepOut = [], overlaps0 = (r) => placed.some(q => r.x < q.x + q.w + 4 && q.x < r.x + r.w + 4 && r.y < q.y + q.h + 4 && q.y < r.y + r.h + 4), overlaps = (r) => overlaps0(r) || keepOut.some(q => r.x < q.x + q.w + 4 && q.x < r.x + r.w + 4 && r.y < q.y + q.h + 4 && q.y < r.y + r.h + 4);
+  if (opt && opt.keepCard && cardEl.classList.contains('open')) { const c = cardEl.getBoundingClientRect(); keepOut.push({ x: c.left, y: c.top, w: c.width, h: c.height }); } // (thumbnails find room around the open card)
   for (const it of items) {
     if (placed.length >= 30) break;
     const tries = [[0, -GAP - TH], [0, GAP], [TW * 0.75, -TH / 2], [-TW * 0.75, -TH / 2], [TW * 0.8, -GAP - TH], [-TW * 0.8, -GAP - TH], [TW * 0.8, GAP], [-TW * 0.8, GAP]];
@@ -7515,7 +7578,7 @@ function peekOpen(again) {
     pk.addEventListener('click', (e) => { e.stopPropagation(); cardTapAt = performance.now(); peekClose(); revealHoldOnce = 650; cardEl.style.willChange = 'transform'; openCardFramedAt(front, it.part); revealHoldOnce = 0; setTimeout(() => { if (!cardGrowing) cardEl.style.willChange = ''; }, 1400); wake(); });
     el.appendChild(pk); setTimeout(() => pk.classList.add('in'), 20 + Math.min(i, 12) * 28);
   });
-  document.body.appendChild(el); peekEl = el; document.body.classList.add('peeking');
+  document.body.appendChild(el); peekEl = el; if (!(opt && opt.keepCard)) document.body.classList.add('peeking');
   // they stay with their lights, like the cards: as the map moves, each keeps its place beside its light
   const follow = () => {
     if (peekEl !== el || el.classList.contains('fading')) return; // (fading: they hold still, leaving the frames to the card coming back)

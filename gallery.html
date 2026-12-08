@@ -1577,7 +1577,16 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
               transition: transform 0.5s cubic-bezier(.22,1,.36,1), opacity 0.45s ease; will-change: transform, opacity; /* (a gentle rise, no bounce) */ -webkit-tap-highlight-color: transparent; }
   #peek .pk.in { transform: scale(1); opacity: 1; }
   #peek .pk img, #peek .pk canvas { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: auto; } /* shrunk smoothly: hard pixels at a third of the size just picked every third dot of the dither — a plain grid */
+  /* multi-photo send: a pile — no frame on the holder, each photo framed; the two behind peek out up and to the right */
+  #peek .pk.stack { overflow: visible; background: transparent; box-shadow: none; }
+  #peek .pk.stack canvas.ly { position: absolute; inset: 0; border-radius: 3px; background: #000; box-shadow: 0 0 0 1px rgba(242, 233, 216, 0.55), 0 3px 8px rgba(20, 14, 8, 0.4);
+              transition: transform 0.55s cubic-bezier(.22,1,.36,1), opacity 0.45s ease, filter 0.45s ease; }
+  #peek .pk.stack canvas.ly[data-slot="1"] { transform: translate(4px, -4px) scale(0.95); filter: brightness(0.7); }
+  #peek .pk.stack canvas.ly[data-slot="2"] { transform: translate(8px, -8px) scale(0.9); filter: brightness(0.5); }
+  #peek .pk.stack canvas.ly[data-slot="3"] { transform: translate(8px, -8px) scale(0.9); opacity: 0; }
+  #peek .pk.stack.seen canvas.ly[data-slot="0"] { box-shadow: 0 0 0 1.5px var(--lightgreen), 0 3px 8px rgba(20, 14, 8, 0.4); }
   #peek .pk.seen { box-shadow: 0 0 0 1.5px var(--lightgreen), 0 4px 10px rgba(20, 14, 8, 0.35); }
+  #peek .pk.stack.seen { box-shadow: none; }
   /* (no outline flash when one is tapped) */
   body.peeking #eventCard { opacity: 0; transition: opacity 0.35s ease; pointer-events: none; } /* (an open card steps away while the thumbnails are up) */
   #map, #map canvas, canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
@@ -7427,6 +7436,20 @@ function peekOpen(again) {
   const vw = innerWidth, barsTop = barsCv.getBoundingClientRect().top, TW = 64, TH = 48, GAP = 10;
   const seenRank = new Map(peekViewed.map((x, i) => [x.key, i]));
   const items = [], seenPic = new Set();
+  // MULTI-PHOTO SENDS: a sender who sent several photos from one place gets ONE stacked thumbnail at their
+  // sent circle — the photos piled with the edges of the ones behind showing, cycling to the front in turn
+  { const groups = new Map();
+    for (const ev of events) { if (!ev.imageUrl && !(ev.frames && ev.frames[0])) continue; const g = groupKeyOf(ev); if (!g.startsWith('g:')) continue; (groups.get(g) || groups.set(g, []).get(g)).push(ev); }
+    for (const list of groups.values()) {
+      const byPic = new Map(); for (const ev of list.slice().sort(newestFirst)) { const k = ev.imageId || evKey(ev); if (!byPic.has(k)) byPic.set(k, ev); }
+      if (byPic.size < 2) continue;
+      const ev0 = [...byPic.values()][0], pt = peekScreenPoint(ev0, 'sent'); if (!pt) continue;
+      if (pt[0] < 4 || pt[0] > vw - 4 || pt[1] < 4 || pt[1] > barsTop - 4) continue;
+      const seenR = Math.min(...list.map(e => seenRank.has(evKey(e)) ? seenRank.get(evKey(e)) : 99));
+      items.push({ ev: ev0, part: 'sent', x: pt[0], y: pt[1], seen: seenR < 99 ? seenR : null, stack: [...byPic.values()], keys: list.map(evKey) });
+      for (const k of byPic.keys()) seenPic.add(k);
+    }
+  }
   for (const ev of events) {
     if (!ev.imageUrl && !(ev.frames && ev.frames[0])) continue;
     const pic = ev.imageId || evKey(ev); if (seenPic.has(pic)) continue;
@@ -7466,18 +7489,27 @@ function peekOpen(again) {
     const { it } = r, cx = r.x + r.w / 2, cy = it.y < r.y ? r.y : r.y + r.h; // (the line leaves the near edge)
     const ln = document.createElementNS(svgNS, 'line'); r.ln = ln; ln.setAttribute('x1', it.x); ln.setAttribute('y1', it.y); ln.setAttribute('x2', cx); ln.setAttribute('y2', cy);
     ln.setAttribute('stroke', it.seen != null ? '#b5fb00' : 'rgba(242,233,216,0.55)'); ln.setAttribute('stroke-width', '1'); svg.appendChild(ln);
-    const pk = document.createElement('div'); r.pk = pk; pk.className = 'pk' + (it.seen != null ? ' seen' : ''); pk.dataset.key = evKey(it.ev); pk.style.left = r.x + 'px'; pk.style.top = r.y + 'px';
+    const pk = document.createElement('div'); r.pk = pk; pk.className = 'pk' + (it.seen != null ? ' seen' : '') + (it.stack ? ' stack' : ''); pk.dataset.key = evKey(it.ev); pk.dataset.keys = (it.keys || [evKey(it.ev)]).join(' '); pk.style.left = r.x + 'px'; pk.style.top = r.y + 'px';
     // the picture shrunk properly (averaged, in halves): a dither pattern then reads as the shades it stands for
-    const im = document.createElement('canvas'); pk.appendChild(im);
-    { const src = new Image(); src.onload = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.round(64 * dpr), h = Math.round(48 * dpr);
+    const thumbInto = (im, url) => { const src = new Image(); src.onload = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.round(64 * dpr), h = Math.round(48 * dpr);
         let c = src, cw = src.naturalWidth, ch = src.naturalHeight;
         while (cw / 2 >= w) { const t = document.createElement('canvas'); t.width = Math.round(cw / 2); t.height = Math.round(ch / 2); const tg = t.getContext('2d'); tg.imageSmoothingEnabled = true; tg.imageSmoothingQuality = 'high'; tg.drawImage(c, 0, 0, t.width, t.height); c = t; cw = t.width; ch = t.height; }
         im.width = w; im.height = h; const g = im.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
         const sc = Math.max(w / cw, h / ch), dw = cw * sc, dh = ch * sc; g.drawImage(c, (w - dw) / 2, (h - dh) / 2, dw, dh); };
-      src.src = it.ev.imageUrl || it.ev.frames[0]; }
+      src.src = url; };
+    let front = it.ev;
+    if (!it.stack) { const im = document.createElement('canvas'); pk.appendChild(im); thumbInto(im, it.ev.imageUrl || it.ev.frames[0]); }
+    else { // the pile: layer i sits at slot (i - turn) mod n; slot 0 in front, the next two peeking out up and to the right
+      const layers = it.stack.map((ev) => { const im = document.createElement('canvas'); im.className = 'ly'; pk.appendChild(im); thumbInto(im, ev.imageUrl || ev.frames[0]); return im; });
+      const n = layers.length; let turn = 0;
+      const lay = () => layers.forEach((im, i) => { const sl = (i - turn + n) % n; im.dataset.slot = Math.min(sl, 3); im.style.zIndex = String(10 - sl); });
+      lay();
+      const cyc = setInterval(() => { if (peekEl !== el || !el.isConnected) return clearInterval(cyc); if (el.classList.contains('fading')) return;
+        turn = (turn + 1) % n; front = it.stack[turn]; pk.dataset.key = evKey(front); lay(); }, 1300);
+    }
     pk.addEventListener('pointerdown', (e) => e.stopPropagation());
     // (a tap: the map glides there first and the card's picture comes in after — doing both at once on a phone stuttered)
-    pk.addEventListener('click', (e) => { e.stopPropagation(); cardTapAt = performance.now(); peekClose(); revealHoldOnce = 650; cardEl.style.willChange = 'transform'; openCardFramedAt(it.ev, it.part); revealHoldOnce = 0; setTimeout(() => { if (!cardGrowing) cardEl.style.willChange = ''; }, 1400); wake(); });
+    pk.addEventListener('click', (e) => { e.stopPropagation(); cardTapAt = performance.now(); peekClose(); revealHoldOnce = 650; cardEl.style.willChange = 'transform'; openCardFramedAt(front, it.part); revealHoldOnce = 0; setTimeout(() => { if (!cardGrowing) cardEl.style.willChange = ''; }, 1400); wake(); });
     el.appendChild(pk); setTimeout(() => pk.classList.add('in'), 20 + Math.min(i, 12) * 28);
   });
   document.body.appendChild(el); peekEl = el; document.body.classList.add('peeking');
@@ -7503,7 +7535,7 @@ function peekFadeSoon() { clearTimeout(peekFadeT); const el = peekEl; if (!el) r
 // fading with the rest and the card fading in separately)
 function peekCardFromThumb(el) {
   if (!cardEl.classList.contains('open') || !selectedKey) return;
-  const pk = el.querySelector('.pk[data-key="' + CSS.escape(selectedKey) + '"]'), pic = document.getElementById('ecImgWrap');
+  const pk = el.querySelector('.pk[data-key="' + CSS.escape(selectedKey) + '"]') || el.querySelector('.pk[data-keys~="' + CSS.escape(selectedKey) + '"]'), pic = document.getElementById('ecImgWrap');
   if (!pk || !pic) return;
   const a = pk.getBoundingClientRect(), b = pic.getBoundingClientRect(), c = cardEl.getBoundingClientRect(); if (!b.width || !a.width) return;
   const sc = a.width / b.width, ox = b.left - c.left, oy = b.top - c.top;

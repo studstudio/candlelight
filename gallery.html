@@ -8081,7 +8081,7 @@ function keyTickerRefresh() {
     const fromC = ktCity(x.ev.sentGeo), toC = toEv && toEv.downloadGeo ? ktCity(toEv.downloadGeo) : null;
     // sent and received in the same city: the city once, then a little arrow curling back onto it (a backwards C)
     const th = toC && toC === fromC && dests.length <= 1
-      ? '<span class="ktFrom ktTo near">' + pvEscHtml(fromC) + '</span><svg class="ktLoop" width="6.6" height="8" viewBox="0 0 9 11" aria-label="back to itself"><path d="M1.5 1.6H4a3.4 3.4 0 0 1 0 6.8H2" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/><path d="M3.6 6.6 1.6 8.4l2 1.8" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      ? '<span class="ktFrom ktTo near">' + pvEscHtml(fromC) + '</span><svg class="ktLoop" width="8.8" height="6.6" viewBox="0 0 12 9" aria-label="back to itself"><path d="M1.2 1.3H7.4a2.55 2.55 0 0 1 0 5.1H2.3" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/><path d="M3.9 4.9 2.1 6.4l1.8 1.5" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round"/></svg>'
       : '<span class="ktFrom' + (near === 'from' ? ' near' : '') + '">' + pvEscHtml(fromC) + '</span> → <span class="ktTo' + (near === 'to' ? ' near' : '') + '">' + (toC ? pvEscHtml(toC) : '…') + '</span>';
     if (tx.dataset.h !== th) { tx.dataset.h = th; tx.innerHTML = th; }
     let sub = row.querySelector('.ktSub');

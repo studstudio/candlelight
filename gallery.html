@@ -2716,8 +2716,10 @@ function drawMoon(c, p, r, towardAngle) {
   const hR = r * (3.2 + 0.6 * Math.max(0, mg - 1) / 0.4) * (1 + 0.12 * sp);
   c.save(); c.globalAlpha = Math.min(1, mg);
   const glow = c.createRadialGradient(p[0], p[1], r * 0.6, p[0], p[1], hR);
-  glow.addColorStop(0,   'rgba(255, 255, 255, 0.50)');
-  glow.addColorStop(0.4, 'rgba(240, 246, 255, 0.16)');
+  const thin = Math.max(0, 1 - 2 * Math.min(k, 1 - k)); // 1 at new/full, 0 at half: slivers get a stronger halo (only when crescent)
+  const hb = k < 0.5 ? 1 + 0.5 * thin : 1;
+  glow.addColorStop(0,   `rgba(255, 255, 255, ${Math.min(0.85, 0.50 * hb)})`);
+  glow.addColorStop(0.4, `rgba(240, 246, 255, ${0.16 * hb})`);
   glow.addColorStop(1,   'rgba(235, 243, 255, 0)');
   // (the halo rings the disc but not over it: the moon's unlit part is see-through)
   c.beginPath(); c.arc(p[0], p[1], hR, 0, Math.PI * 2); c.moveTo(p[0] + r, p[1]); c.arc(p[0], p[1], r, 0, Math.PI * 2, true);
@@ -2746,6 +2748,27 @@ function drawMoon(c, p, r, towardAngle) {
     c.fillStyle = lit; c.fill();
   }
   c.globalAlpha = 1;
+  // gleam: a still starburst of thin tapered rays from the brightest part of
+  // the lit side, so even a thin sliver catches the eye. Stronger the thinner it is.
+  const gx = r * (1 - k) * 0.9;
+  const gs = Math.min(1, mg) * (0.55 + 0.45 * (k < 0.5 ? thin : 0)) * (1 + 0.15 * sp);
+  c.translate(gx, 0);
+  c.rotate(-towardAngle + 0.26); // rays sit at a fixed slight tilt, not swung with the sun
+  const ray = (ang, len, w, a) => {
+    c.save(); c.rotate(ang);
+    const g = c.createLinearGradient(0, 0, len, 0);
+    g.addColorStop(0, `rgba(255,255,255,${a})`);
+    g.addColorStop(0.35, `rgba(240,246,255,${a * 0.45})`);
+    g.addColorStop(1, 'rgba(235,243,255,0)');
+    c.beginPath(); c.moveTo(0, -w); c.lineTo(len, 0); c.lineTo(0, w); c.closePath();
+    c.fillStyle = g; c.fill(); c.restore();
+  };
+  for (let i = 0; i < 4; i++) ray(i * Math.PI / 2, r * 4.2 * gs, r * 0.16, 0.9 * gs);           // four long rays
+  for (let i = 0; i < 4; i++) ray(Math.PI / 4 + i * Math.PI / 2, r * 1.9 * gs, r * 0.11, 0.6 * gs); // four short diagonals
+  const core = c.createRadialGradient(0, 0, 0, 0, 0, r * 0.9);
+  core.addColorStop(0, `rgba(255,255,255,${0.95 * gs})`);
+  core.addColorStop(1, 'rgba(255,255,255,0)');
+  c.beginPath(); c.arc(0, 0, r * 0.9, 0, Math.PI * 2); c.fillStyle = core; c.fill();
   c.restore();
 }
 

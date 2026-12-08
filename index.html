@@ -1302,6 +1302,7 @@ html, body { background-color: #fdd48d; background-image: none; }
 <div class="moire-row"><span class="moire-label">emboss</span><input type="range" id="embossSlider" min="0" max="100" value="0"></div>
 <div class="moire-row"><span class="moire-label">deboss</span><input type="range" id="debossSlider" min="0" max="100" value="0"></div>
 <div class="moire-row"><span class="moire-label">dot grid</span><input type="range" id="dotgridSlider" min="0" max="100" value="0"></div>
+<div class="moire-row" data-pretty="1"><span class="moire-label">fine dots</span><input type="range" id="finedotSlider" min="0" max="100" value="0"></div>
 <div class="moire-row"><span class="moire-label">glimmer</span><input type="range" id="glimmerSlider" min="0" max="100" value="0"></div>
 <div class="moire-row" hidden><span class="moire-label">water shimmer</span><input type="range" id="shimmerSlider" min="0" max="100" value="0"></div>
 <div class="moire-row"><span class="moire-label">datamosh</span><input type="range" id="datamoshSlider" min="0" max="100" value="0"></div>
@@ -6305,12 +6306,40 @@ function renderCore() {
   // still-mode base layer.
   if (mode !== 'cycle' && postcardText.trim()) stampPostcardText(composite, W, H);
 
+  if (pretty && finedotAmount > 0) { prettyFineDots(composite, W, H); liveCanvas._grayCache = composite; return; }
   if (liveCanvas.width !== W || liveCanvas.height !== H) { liveCanvas.width = W; liveCanvas.height = H; } // (a pretty preview may have left it smaller)
   const outData = lctx.createImageData(W, H);
   const od = outData.data;
   for (let i=0;i<W*H;i++){ const v=Math.max(0,Math.min(255,composite[i])); od[i*4]=v;od[i*4+1]=v;od[i*4+2]=v;od[i*4+3]=255; }
   lctx.putImageData(outData,0,0);
   liveCanvas._grayCache = composite;
+}
+
+// FINE DOTS (pretty mode only): the finished picture as a grid of separate little round panels, each lit with its
+// cell's light, drawn FINELY_UP times bigger than the lamp grid so even the smallest — one panel per lamp pixel —
+// is a clean round dot with dark gaps (the dot grid slider works on the lamp grid itself, so below ~5 lamp pixels a
+// cell its dots blur into static). The slider picks the panel size: 1, 2, 3 or 4 lamp pixels across.
+const FINEDOT_UP = 3;
+let fineDotMask = null;
+function prettyFineDots(composite, W, H) {
+  const c = 1 + Math.min(3, Math.floor(finedotAmount * 4)), U = FINEDOT_UP, cs = c * U;
+  const OW = W * U, OH = H * U;
+  if (!fineDotMask || fineDotMask.cs !== cs) { // each panel's shape: a round dot, its rim antialiased (4x4 samples a pixel)
+    const m = new Float32Array(cs * cs), r = cs * 0.42, cc = cs / 2;
+    for (let y = 0; y < cs; y++) for (let x = 0; x < cs; x++) { let k = 0; for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) if (Math.hypot(x + (sx + 0.5) / 4 - cc, y + (sy + 0.5) / 4 - cc) <= r) k++; m[y * cs + x] = k / 16; }
+    fineDotMask = { cs, m };
+  }
+  const m = fineDotMask.m, gw = Math.ceil(W / c), gh = Math.ceil(H / c);
+  if (liveCanvas.width !== OW || liveCanvas.height !== OH) { liveCanvas.width = OW; liveCanvas.height = OH; }
+  const out = lctx.createImageData(OW, OH), od = out.data;
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    let sum = 0, n = 0;
+    for (let y = gy * c; y < Math.min(H, gy * c + c); y++) for (let x = gx * c; x < Math.min(W, gx * c + c); x++) { sum += composite[y * W + x]; n++; }
+    const v = Math.min(255, (sum / n) * 1.1 + 4), haze = v * 0.07; // (a touch lifted, since the gaps take some light; a faint spill between)
+    const x0 = gx * cs, y0 = gy * cs;
+    for (let y = 0; y < cs && y0 + y < OH; y++) { let o = ((y0 + y) * OW + x0) * 4; for (let x = 0; x < cs && x0 + x < OW; x++, o += 4) { const a = m[y * cs + x], val = v * a + haze * (1 - a); od[o] = od[o + 1] = od[o + 2] = val; od[o + 3] = 255; } }
+  }
+  lctx.putImageData(out, 0, 0);
 }
 
 // draws the postcard message directly onto the finished composite (as real
@@ -6543,6 +6572,7 @@ let grainAmount = 0;   // 0..1 — random noise, breaks up flat gradients organi
 let chromaAmount = 0;  // 0..1 — R/G/B channel offset before grayscale, ghostly fringing
 let reliefAmount = 0;  // 0..1 — bump-map style emboss, simulates a raking light for a "3D" carved look
 let embossAmount = 0, debossAmount = 0; // 0..1 — raised / pressed-in metal plate (see fxPlate)
+let finedotAmount = 0; // 0..1 — PRETTY ONLY: fine dot panels drawn at high definition (see prettyFineDots)
 let dotgridAmount = 0, glimmerAmount = 0, shimmerAmount = 0, datamoshAmount = 0; // 0..1 — glowing dot grid, highlights that bloom and twinkle (see fxDotGrid / fxGlimmer)
 let outlineAmount = 0; // 0..1 — edge-detected contour extraction; suppresses interior tone, keeps only the line work
 let halationAmount = 0, echoAmount = 0, engraveAmount = 0, tiltshiftAmount = 0, wovenAmount = 0, solarizeAmount = 0, kuwaharaAmount = 0, sliceAmount = 0, pixelsortAmount = 0, contourAmount = 0, rimAmount = 0, radialAmount = 0, misregAmount = 0, paperAmount = 0, raysAmount = 0, fogAmount = 0, glossAmount = 0, softenAmount = 0; // 0..1 — the eight extra look sliders (halation, echo, engrave, tilt shift, facets, solarize, kuwahara, slice)
@@ -6919,6 +6949,7 @@ const EFFECT_SLIDERS = [
   { id: 'embossSlider', setter: v => embossAmount = v },
   { id: 'debossSlider', setter: v => debossAmount = v },
   { id: 'dotgridSlider', setter: v => dotgridAmount = v },
+  { id: 'finedotSlider', setter: v => finedotAmount = v },
   { id: 'glimmerSlider', setter: v => glimmerAmount = v },
   { id: 'shimmerSlider', setter: v => shimmerAmount = v },
   { id: 'datamoshSlider', setter: v => datamoshAmount = v }
@@ -8217,7 +8248,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     filters: FILTER_STEPS.map(st => st.label),
     patterns: PATTERN_ORDER.slice(), patternLabels: { ...PATTERN_LABELS },
     sliders: [...document.querySelectorAll('#texSection input[type=range]')].filter(el => el.id !== 'opacitySlider' && !el.closest('.moire-row[hidden]')).map(el => ({ // (retired ones — contour, water shimmer — left out)
-      id: el.id, label: el.closest('.moire-row')?.querySelector('.moire-label')?.textContent?.trim() || el.id.replace(/Slider$/, ''),
+      id: el.id, label: el.closest('.moire-row')?.querySelector('.moire-label')?.textContent?.trim() || el.id.replace(/Slider$/, ''), pretty: !!el.closest('.moire-row[data-pretty]'),
       min: +el.min || 0, max: +(el.max || 100), step: +(el.step || 1) || 1, rest: +el.defaultValue })),
   });
   // load the source photo once

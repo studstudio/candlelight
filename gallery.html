@@ -2737,21 +2737,26 @@ function drawMoon(c, p, r, towardAngle) {
   c.save(); c.globalAlpha = Math.min(1, mg);
   const glow = c.createRadialGradient(p[0], p[1], r * 0.6, p[0], p[1], hR);
   const thin = Math.max(0, 1 - 2 * Math.min(k, 1 - k)); // 1 at new/full, 0 at half: slivers get a stronger halo (only when crescent)
-  const hb = k < 0.5 ? 1 + 0.5 * thin : 1;
+  const hb = k < 0.5 ? 1 + 0.25 * thin : 1;
   glow.addColorStop(0,   `rgba(255, 255, 255, ${Math.min(0.85, 0.50 * hb)})`);
   glow.addColorStop(0.4, `rgba(240, 246, 255, ${0.16 * hb})`);
   glow.addColorStop(1,   'rgba(235, 243, 255, 0)');
-  // (the halo rings the disc but not over it: the moon's unlit part is see-through)
-  c.beginPath(); c.arc(p[0], p[1], hR, 0, Math.PI * 2); c.moveTo(p[0] + r, p[1]); c.arc(p[0], p[1], r, 0, Math.PI * 2, true);
-  c.fillStyle = glow; c.fill('evenodd');
-  if (mg > 1) { c.globalAlpha = (mg - 1) / 0.4 * 0.5; c.fill('evenodd'); } // the extra swell: the halo laid on once more, faintly
-  if (sp > 0.02) { c.globalAlpha = 0.22 * sp; c.fill('evenodd'); } // and a little brighter while spinning (the white halo shows much more than the sun's)
+  c.beginPath(); c.arc(p[0], p[1], hR, 0, Math.PI * 2);
+  c.fillStyle = glow; c.fill();
+  if (mg > 1) { c.globalAlpha = (mg - 1) / 0.4 * 0.5; c.fill(); } // the extra swell: the halo laid on once more, faintly
+  if (sp > 0.02) { c.globalAlpha = 0.22 * sp; c.fill(); } // and a little brighter while spinning (the white halo shows much more than the sun's)
   c.restore();
 
   c.save();
   c.translate(p[0], p[1]);
   c.rotate(towardAngle); // local +x now points toward the sun, i.e. the lit side
-  // (no unlit disc: only the lit part is drawn — the dark side is see-through)
+  // unlit part of the disc: a faint blue-grey white
+  const base = c.createRadialGradient(0, 0, 0, 0, 0, r);
+  base.addColorStop(0,    'rgba(214, 224, 242, 0.80)');
+  base.addColorStop(0.8,  'rgba(206, 217, 238, 0.74)');
+  base.addColorStop(1,    'rgba(204, 215, 238, 0.45)');
+  c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2);
+  c.fillStyle = base; c.fill();
   // lit part: right half-disc, then the terminator ellipse (bulging right for a
   // crescent, left for gibbous). Three slightly different terminator widths at
   // low alpha soften that edge.
@@ -2771,7 +2776,7 @@ function drawMoon(c, p, r, towardAngle) {
   // gleam: a still starburst of thin tapered rays from the brightest part of
   // the lit side, so even a thin sliver catches the eye. Stronger the thinner it is.
   const gx = r * (1 - k) * 0.9;
-  const gs = Math.min(1, mg) * (0.55 + 0.45 * (k < 0.5 ? thin : 0)) * (1 + 0.15 * sp);
+  const gs = Math.min(1, mg) * (0.6 + 0.4 * (k < 0.5 ? thin : 0)) * (1 + 0.1 * sp);
   c.translate(gx, 0);
   c.rotate(-towardAngle + 0.26); // rays sit at a fixed slight tilt, not swung with the sun
   const ray = (ang, len, w, a) => {
@@ -2783,12 +2788,12 @@ function drawMoon(c, p, r, towardAngle) {
     c.beginPath(); c.moveTo(0, -w); c.lineTo(len, 0); c.lineTo(0, w); c.closePath();
     c.fillStyle = g; c.fill(); c.restore();
   };
-  for (let i = 0; i < 4; i++) ray(i * Math.PI / 2, r * 4.2 * gs, r * 0.16, 0.9 * gs);           // four long rays
-  for (let i = 0; i < 4; i++) ray(Math.PI / 4 + i * Math.PI / 2, r * 1.9 * gs, r * 0.11, 0.6 * gs); // four short diagonals
-  const core = c.createRadialGradient(0, 0, 0, 0, 0, r * 0.9);
-  core.addColorStop(0, `rgba(255,255,255,${0.95 * gs})`);
+  for (let i = 0; i < 4; i++) ray(i * Math.PI / 2, r * 2.8 * gs, r * 0.045, 0.5 * gs);           // four fine rays
+  for (let i = 0; i < 4; i++) ray(Math.PI / 4 + i * Math.PI / 2, r * 1.1 * gs, r * 0.03, 0.3 * gs); // and four tiny diagonals
+  const core = c.createRadialGradient(0, 0, 0, 0, 0, r * 0.45);
+  core.addColorStop(0, `rgba(255,255,255,${0.5 * gs})`);
   core.addColorStop(1, 'rgba(255,255,255,0)');
-  c.beginPath(); c.arc(0, 0, r * 0.9, 0, Math.PI * 2); c.fillStyle = core; c.fill();
+  c.beginPath(); c.arc(0, 0, r * 0.45, 0, Math.PI * 2); c.fillStyle = core; c.fill();
   c.restore();
 }
 
@@ -8081,7 +8086,7 @@ function keyTickerRefresh() {
     const fromC = ktCity(x.ev.sentGeo), toC = toEv && toEv.downloadGeo ? ktCity(toEv.downloadGeo) : null;
     // sent and received in the same city: the city once, then a little arrow curling back onto it (a backwards C)
     const th = toC && toC === fromC && dests.length <= 1
-      ? '<span class="ktFrom ktTo near">' + pvEscHtml(fromC) + '</span><svg class="ktLoop" width="8.8" height="6.6" viewBox="0 0 12 9" aria-label="back to itself"><path d="M1.2 1.3H7.4a2.55 2.55 0 0 1 0 5.1H2.3" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/><path d="M3.9 4.9 2.1 6.4l1.8 1.5" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      ? '<span class="ktFrom ktTo near">' + pvEscHtml(fromC) + '</span><svg class="ktLoop" width="8.4" height="6.6" viewBox="0 0 11.5 9" aria-label="back to itself"><path d="M2 1.3H7a2.55 2.55 0 0 1 0 5.1H2" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/><path d="M3.8 4.9 2 6.4l1.8 1.5" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round"/></svg>'
       : '<span class="ktFrom' + (near === 'from' ? ' near' : '') + '">' + pvEscHtml(fromC) + '</span> → <span class="ktTo' + (near === 'to' ? ' near' : '') + '">' + (toC ? pvEscHtml(toC) : '…') + '</span>';
     if (tx.dataset.h !== th) { tx.dataset.h = th; tx.innerHTML = th; }
     let sub = row.querySelector('.ktSub');

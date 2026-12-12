@@ -1682,27 +1682,27 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #eventCard.grouped #ecRecvGroup > .ecRoute, #eventCard.grouped #ecMeta { display: none; }
   #ecDestList .dt { color: var(--cream-dim); }
   #routeStyleBtn, #route3dBtn, #mockRateBtn, #spotsBtn, #cardSizeBtn, #pickModeBtn, #mockKindBtn {
-    position: absolute; left: 12px; bottom: 32px; z-index: 5; padding: 6px 10px;
+    position: absolute; left: 12px; bottom: 32px; z-index: 5; padding: 3px 7px;
     background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px;
-    font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace;
+    font-size: 8.5px; letter-spacing: 0.04em; font-family: 'SF Mono','Menlo','Courier New',monospace;
     touch-action: manipulation; cursor: pointer;
   }
   /* sits directly above the route button, same look */
-  #mockRateBtn { bottom: 64px; }
+  #mockRateBtn { bottom: 54px; }
   /* test spots: above the new-light button, list opens upward */
-  #spotsBtn { bottom: 96px; }
+  #spotsBtn { bottom: 76px; }
   /* card photo size (dev aid): above test spots */
-  #cardSizeBtn { bottom: 128px; }
+  #cardSizeBtn { bottom: 98px; }
   /* what picking a light does to the docked globe: re-centre on it, or spin it to the top */
-  #pickModeBtn { bottom: 160px; }
+  #pickModeBtn { bottom: 120px; }
   /* sample photos: little cycles or stills (dev aid) */
-  #mockKindBtn { bottom: 192px; }
-  #consoleBtn { position: absolute; left: 12px; bottom: 256px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
-  #bucketBtn { position: absolute; left: 12px; bottom: 224px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
-  #recentBtn { position: absolute; left: 104px; bottom: 256px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
-  #dullBtn { position: absolute; left: 104px; bottom: 224px; z-index: 5; padding: 6px 10px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 10px; letter-spacing: 0.05em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
+  #mockKindBtn { bottom: 142px; }
+  #consoleBtn { position: absolute; left: 12px; bottom: 186px; z-index: 5; padding: 3px 7px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 8.5px; letter-spacing: 0.04em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
+  #bucketBtn { position: absolute; left: 12px; bottom: 164px; z-index: 5; padding: 3px 7px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 8.5px; letter-spacing: 0.04em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
+  #recentBtn { position: absolute; left: 84px; bottom: 186px; z-index: 5; padding: 3px 7px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 8.5px; letter-spacing: 0.04em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
+  #dullBtn { position: absolute; left: 84px; bottom: 164px; z-index: 5; padding: 3px 7px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 8.5px; letter-spacing: 0.04em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
   #spotsPanel {
-    position: absolute; left: 12px; bottom: 224px; z-index: 6; display: none; flex-direction: column;
+    position: absolute; left: 12px; bottom: 98px; z-index: 6; display: none; flex-direction: column;
     max-height: 55vh; overflow-y: auto; touch-action: pan-y; min-width: 190px;
     background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 0;
     font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; font-weight: 300; font-size: 11px;
@@ -3154,7 +3154,7 @@ const ROUTE_STYLES = {
   // 3D ROUTES, a test toggle: "ground" (the default — on the terrain, along the sea lanes and meandering overland) or
   // "air" (plain arcs up through the sky, fading with distance)
   const b2 = document.createElement('button'); b2.id = 'route3dBtn';
-  const lab2 = () => { b2.textContent = '3d: ' + route3dMode + ' ▸'; requestAnimationFrame(() => { b2.style.left = (btn.offsetLeft + btn.offsetWidth + 8) + 'px'; }); };
+  const lab2 = () => { b2.textContent = '3d: ' + route3dMode + ' ▸'; requestAnimationFrame(() => { if (btn.offsetWidth) b2.style.left = (btn.offsetLeft + btn.offsetWidth + 6) + 'px'; }); };
   b2.addEventListener('click', (e) => { e.stopPropagation(); route3dMode = { ground: 'low', low: 'air', air: 'ground' }[route3dMode]; routeArcs = route3dMode !== 'ground'; routeLow = route3dMode === 'low'; try { localStorage.setItem('route3dMode', route3dMode); } catch (er) {} lab2(); applyRouteMode3D(); wake(); });
   btn.addEventListener('click', () => lab2());
   lab2(); document.querySelector('main').appendChild(b2);
@@ -9740,9 +9740,16 @@ mountSpotsBtn();
 (function setupTogglesBtn() {
   const app = document.getElementById('app');
   const btn = document.createElement('button'); btn.id = 'togglesBtn';
-  const apply = (hidden) => { app.classList.toggle('toggles-hidden', hidden); btn.textContent = hidden ? '◌' : '●'; btn.title = hidden ? 'show controls' : 'hide controls'; };
+  const apply = (hidden) => { app.classList.toggle('toggles-hidden', hidden); btn.textContent = hidden ? '◌' : '●'; btn.title = hidden ? 'show controls' : 'hide controls';
+    if (!hidden) requestAnimationFrame(() => { // (laid out only once shown: second-column buttons sit just right of the first column)
+      const rt = document.getElementById('routeStyleBtn'), r3 = document.getElementById('route3dBtn');
+      if (rt && r3) r3.style.left = (rt.offsetLeft + rt.offsetWidth + 6) + 'px';
+      const c = document.getElementById('consoleBtn'), b = document.getElementById('bucketBtn');
+      const x = Math.max(c ? c.offsetLeft + c.offsetWidth : 0, b ? b.offsetLeft + b.offsetWidth : 0) + 6;
+      for (const id of ['recentBtn', 'dullBtn']) { const e = document.getElementById(id); if (e && x > 6) e.style.left = x + 'px'; }
+    }); };
   btn.addEventListener('click', (e) => { e.stopPropagation(); apply(!app.classList.contains('toggles-hidden')); });
-  apply(false); document.querySelector('main').appendChild(btn);
+  apply(true); document.querySelector('main').appendChild(btn); // (dev controls start tucked away)
 })();
 
 // ============================================================

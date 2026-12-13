@@ -2521,13 +2521,16 @@ function updateLocationReadout() {
 }
 
 let events = [];
-let dpr = window.devicePixelRatio || 1;
+// HEAT: the map canvases are drawn at no more than 2x — an iPhone's 3x is 2.25 times the pixels for every redraw
+// of the whole globe, and that sustained load is what makes the phone warm up and dim its screen
+const RENDER_DPR = () => Math.min(2, window.devicePixelRatio || 1);
+let dpr = RENDER_DPR();
 let transform = d3.zoomIdentity;
 
 function resize() {
   wake();
   const rect = canvas.parentElement.getBoundingClientRect();
-  dpr = window.devicePixelRatio || 1;
+  dpr = RENDER_DPR();
   canvas.width = rect.width * dpr;
   canvas.height = rect.height * dpr;
   canvas.style.width = rect.width + 'px';
@@ -5671,6 +5674,7 @@ function initTerrainMap() {
   if (terrainMapInstance) return terrainMapInstance;
   terrainMapInstance = new maplibregl.Map({
     container: 'terrainMap',
+    pixelRatio: RENDER_DPR(), // (the 3D map too: 2x, not the phone's 3x — far less GPU work per frame, so less heat)
     renderWorldCopies: true,
     style: {
       version: 8,
@@ -9245,7 +9249,7 @@ section{border-top:1px solid #3a3229;padding:12px 0}.why{color:#f0e6d8;font-size
 const LIVE_EDITOR_REUSE = 8; // photos made per editor load before it's reloaded fresh
 function fillLivePhotos() { // keeps LIVE_READY photos ready, never in the background: the second lane joins when there's more than one to make
   const want = pendingPhotos.length + Math.max(0, LIVE_READY - livePhotos.length);
-  for (let i = 0; i < LIVE_LANES; i++) if (i === 0 || want > i) fillLane(i);
+  for (let i = 0; i < LIVE_LANES; i++) if (i === 0 || want > i + 1) fillLane(i); // (the second editor only joins for a real backlog: two at once heats the phone)
 }
 async function fillLane(lane) {
   const L = liveLanes[lane];
@@ -9328,6 +9332,9 @@ async function fillLane(lane) {
       if (made1.video) console.log('gallery: video cycle —', pic.title, JSON.stringify(made1.video), made1.boomerang ? 'boomerang' : 'loop');
       liveFails = 0; L.beat = Date.now(); L.prog = 0;
       fillPendingPhotos(); // lights waiting on a photo get it first
+      // a breather between photos (longer when nothing is waiting): back-to-back making keeps the processor flat
+      // out, and the phone dims its screen to cool down
+      await new Promise(r => setTimeout(r, pendingPhotos.length ? 700 : 2500)); L.beat = Date.now();
     }
   } catch (e) {
     console.warn('gallery: live curation failed —', e.message);
@@ -9633,7 +9640,7 @@ function tick() {
   // quiet + nothing animating → ~1/sec; quiet but lights are animating (slinky
   // routes, pulsing rings) → ~30/sec; anything else (touch, spin, undocked, 3D…) → every frame
   const animating = events.some(ev => project(ev.sentGeo));
-  const gap = in3D && !transitioning ? 100 : !isIdle(now) ? 0 : ((animating || now < routeDrawUntil) ? 33 : IDLE_DRAW_MS); // (3D: only the lights' sync runs here, 10x a second) // a route drawing out is slow: 30 fps is plenty
+  const gap = in3D && !transitioning ? 100 : !isIdle(now) ? 0 : ((animating || now < routeDrawUntil) ? 50 : IDLE_DRAW_MS); // (3D: only the lights' sync runs here, 10x a second) // a route drawing out is slow: 30 fps is plenty
   // a thrown error must never stop the loop — that would freeze the flat map
   // for good (it only redraws from here). Log it (at most once a second) and carry on.
   if (now - lastDrawAt >= gap || drawSoon) {

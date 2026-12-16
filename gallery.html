@@ -2668,8 +2668,24 @@ function wrap180(x) { return ((((x % 360) + 360) % 360) + 540) % 360 - 180; }
 //   sun:  a beat later, its halo blooms outward from close around it to full width, warming up as it spreads
 const MOON_GLOW_DELAY_MS = 300, MOON_GLOW_MS = 2600;
 const SUN_GLOW_DELAY_MS = 900, SUN_GLOW_MS = 3400;
+// SMOOTH START: the intros' clock only starts once the page has stopped stuttering from loading (a run of even
+// frames), or after INTRO_WAIT_MAX_MS at the latest — started mid-load, the moon's roll played out in jerks
+const INTRO_WAIT_MAX_MS = 4500;
+let introCalmFrames = 0, introLastRaf = 0;
+function introCalmWatch(now) {
+  if (introLastRaf) introCalmFrames = now - introLastRaf < 22 && typeof land !== 'undefined' && land && lastDrawAt ? introCalmFrames + 1 : 0; // (counted only once the map is loaded and drawing)
+  introLastRaf = now;
+  if (!moonIntroT0) requestAnimationFrame(introCalmWatch);
+}
+requestAnimationFrame(introCalmWatch);
+function introClockReady() {
+  if (moonIntroT0) return true;
+  const now = performance.now();
+  if (introCalmFrames >= 12 || now > INTRO_WAIT_MAX_MS) moonIntroT0 = now; // whichever of sun / moon draws first starts the clock
+  return !!moonIntroT0;
+}
 function glowIntro(delay, dur) { // 0 → 1
-  if (!moonIntroT0) moonIntroT0 = performance.now(); // whichever of sun / moon draws first starts the clock
+  if (!introClockReady()) return 0;
   const t0 = moonIntroT0;
   return Math.max(0, Math.min(1, (performance.now() - t0 - delay) / dur));
 }
@@ -2718,14 +2734,14 @@ function drawSun(c, p, r) {
 
 // MOON INTRO: on page load the moon shows full, then the shadow slides across like a slow eyelid
 // until it rests at tonight's real phase. Only the phase moves: the moon itself stays put.
-const MOON_INTRO_DELAY_MS = 900;   // waits for the page's blue veil to lift first
+const MOON_INTRO_DELAY_MS = 500;   // waits for the page's blue veil to lift first (the clock itself waits for a calm page)
 const MOON_INTRO_MS = 2800;        // the roll itself
 let moonIntroT0 = 0;               // set the first time the moon is drawn
 const moonIntroActive = () => !moonIntroT0 || performance.now() - moonIntroT0 < MOON_INTRO_DELAY_MS + MOON_INTRO_MS;
 const MOON_INTRO_TURN = -0.9;      // radians the lit side swings through as it settles (about 50°)
 function moonIntroEase() { // 0 → 1 over the intro
   const now = performance.now();
-  if (!moonIntroT0) moonIntroT0 = now;
+  if (!introClockReady()) return 0;
   return d3.easeCubicInOut(Math.max(0, Math.min(1, (now - moonIntroT0 - MOON_INTRO_DELAY_MS) / MOON_INTRO_MS)));
 }
 const moonPhaseShown = () => 1 + (solarCache.k - 1) * moonIntroEase(); // 1 = full → tonight's phase
@@ -9256,6 +9272,9 @@ async function fillLane(lane) {
   if (liveBroken || L.filling) return;
   L.filling = true; const run = ++L.run; L.beat = Date.now();
   try {
+    // (the hidden editors and downloads hold off until the moon and sun have settled in — loading them at the same
+    // time is what made the intro stutter)
+    while (performance.now() < 12000 && (!moonIntroT0 || moonIntroActive() || glowIntroActive())) { await new Promise(r => setTimeout(r, 250)); L.beat = Date.now(); }
     // the editor is loaded once per run and reused (a fresh load every photo was most of the wait), refreshed
     // every LIVE_EDITOR_REUSE photos; the next picture downloads while the current one is being made
     // (video mode: a video that won't work is skipped for the next; after 3 failures in a row ONE photo cycle is
@@ -9618,7 +9637,7 @@ const nudge = () => { drawSoon = true; if (typeof barsKick === 'function') barsK
 function isIdle(now) {
   return !in3D && !transitioning && !twist && !swipe // (docked or the open flat map: left alone, 30 fps is plenty)
     && !projAnim && !gammaAnim
-    && !(moonIntroT0 && (moonIntroActive() || glowIntroActive())) // keep drawing smoothly while the moon and sun settle in
+    && !(moonIntroActive() || glowIntroActive()) // keep drawing smoothly while the moon and sun settle in
     && Math.abs(spinVelocity) <= 0.01
     && now >= introUntil // the first-load pop-ups run smoothly
     && now - lastActivity > IDLE_AFTER_MS;

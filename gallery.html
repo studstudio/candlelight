@@ -3510,6 +3510,7 @@ const iconOffSmooth = new Map(); let iconOffT = 0; // per icon: how pointed it i
 // Reading rotation from event.sourceEvent inside d3.zoom's own 'zoom'
 // callback sidesteps that entirely, since that event always fires. ----
 let twist = null; // { prevAngle, lastTime } while a 2-touch zoom gesture is active
+let dockPinch = null; // { d0 } — the fingers' spacing when a two-finger touch began on the docked globe
 // One-finger swipe spin (docked only): the finger's angle around the inlay's
 // center drives rotation, like turning a record with a fingertip. Only
 // starts if the gesture BEGAN as a single touch — lifting one finger off a
@@ -3578,6 +3579,20 @@ const zoomBehavior = d3.zoom()
         }
         swipe = { prevAngle: angle, lastTime: now };
       }
+      // PINCH OUT ON THE DOCKED GLOBE: spreading two fingers apart (by a third) opens the map there — at the point
+      // between the fingers, or the globe's middle if that's off the globe. A twist keeps the fingers' spacing, so
+      // spinning never opens it by accident.
+      if (se && se.touches && se.touches.length === 2 && !transitioning) {
+        const a = se.touches[0], b = se.touches[1], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        if (!dockPinch) dockPinch = { d0: d };
+        else if (d > dockPinch.d0 * 1.35) {
+          const rect = canvas.getBoundingClientRect();
+          const ll = lonLatAtScreenPoint((a.clientX + b.clientX) / 2 - rect.left, (a.clientY + b.clientY) / 2 - rect.top)
+            || lonLatAtScreenPoint(transform.x + transform.k * discCenter.x, transform.y + transform.k * discCenter.y);
+          dockPinch = null; twist = null; spinVelocity = 0;
+          if (ll) { if (tickerOpenKey) clearTickerSelection(); undockWithFade(ll[0], ll[1]); }
+        }
+      } else dockPinch = null;
       if (se && se.touches && se.touches.length === 2) {
         const angle = touchAngle(se.touches);
         const now = performance.now();

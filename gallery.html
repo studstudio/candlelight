@@ -7349,7 +7349,35 @@ imgWrap.addEventListener('pointerdown', (e) => { if (imgWrap.classList.contains(
     try { imgWrap.setPointerCapture(e.pointerId); } catch (er) {}
     last = mid(); if (pts.size > 1) panning = true;
   });
+  // ONE FINGER ON THE PHOTO, ONE ON THE MAP (flat map): before, each side moved the map on its own — the photo's
+  // finger panned it, the map's finger panned it too, and neither saw a pinch, so zooming (out to the dock above all)
+  // stalled and lurched. Now any two-finger gesture touching the card is one pinch, read from both fingers here,
+  // exactly like a pinch on the bare map; the map's own handler and the photo's are kept out of it until every
+  // finger has lifted. (3D has its own version of this, further up.)
+  let mixed = null;
+  const touchMid = (tl) => { const a = tl[0], b = tl[1]; return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1 }; };
+  document.addEventListener('touchstart', (e) => {
+    if (in3D || docked || transitioning || e.touches.length < 2 || !cardEl.classList.contains('open')) return;
+    if (mixed) { if (!mixed.done) mixed.last = touchMid(e.touches); return; }
+    if (![...e.touches].some(t => cardEl.contains(t.target))) return; // (both on the map: d3's own pinch)
+    mixed = { last: touchMid(e.touches), done: false };
+  }, { capture: true, passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!mixed) return;
+    e.stopPropagation(); if (e.cancelable) e.preventDefault(); // (d3 never sees these moves: one gesture, read here)
+    if (mixed.done || e.touches.length < 2 || docked || in3D || transitioning) { mixed.done = true; return; }
+    const m = touchMid(e.touches), l = mixed.last; mixed.last = m;
+    moveMap(m.x - l.x, m.y - l.y, m.d / l.d, m.x, m.y); wake();
+  }, { capture: true, passive: false });
+  const mixedEnd = (e) => {
+    if (!mixed) return;
+    if (e.touches.length < 2) { mixed.done = true; cardTapAt = performance.now(); } // (a lifted pinch is never a tap on the photo)
+    if (!e.touches.length) mixed = null;
+  };
+  document.addEventListener('touchend', mixedEnd, { capture: true, passive: true });
+  document.addEventListener('touchcancel', mixedEnd, { capture: true, passive: true });
   imgWrap.addEventListener('pointermove', (e) => {
+    if (mixed) return;
     const p = pts.get(e.pointerId); if (!p) return;
     p.x = e.clientX; p.y = e.clientY;
     if (!panning && Math.hypot(p.x - p.x0, p.y - p.y0) > 8) { panning = true; last = mid(); }

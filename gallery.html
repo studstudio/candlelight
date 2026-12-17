@@ -4704,7 +4704,7 @@ function installNightLightsProtocol() {
   let terrainMaterialLandMask = null;
   const MATERIAL_Z = 2; // 16 global tiles: deliberately broad environmental scale
   const MATERIAL_SAMPLES = 32;
-  const MATERIAL_SIZE = 256;
+  const MATERIAL_SIZE = 128; // (each of the ~10 broad environmental textures at 512², not 1024²: a quarter of the memory, and they're blurry by design)
   const MATERIAL_EARTH_CIRC = 40075016.68557849;
   const WORLDCOVER_WIDTH = 1536;
   const WORLDCOVER_HEIGHT = 612; // EPSG:4326 bbox -180,-60,180,83
@@ -5727,6 +5727,7 @@ function initTerrainMap() {
   if (terrainMapInstance) return terrainMapInstance;
   terrainMapInstance = new maplibregl.Map({
     container: 'terrainMap',
+    maxTileCacheSize: 60, // (memory: far fewer old tiles held while flying about — the phone tab has a hard limit)
     pixelRatio: RENDER_DPR(), // (the 3D map too: 2x, not the phone's 3x — far less GPU work per frame, so less heat)
     renderWorldCopies: true,
     style: {
@@ -9574,8 +9575,9 @@ function mockDeliver(ev, at) { // delivery time is log-uniform 8 s … 36 h so e
   ev.downloadGeo = near ? mockNearbyGeo(ev._from) : mockGeo(to); ev.downloadedAt = at; ev.sentAt = at - dur; ev.deliveryMs = dur; ev._dueAt = 0;
   if (ev._burstSent != null) { ev.sentAt = Math.min(ev._burstSent, at - 1000); ev.deliveryMs = at - ev.sentAt; } // part of a burst: keeps the burst's send time
 }
-// how many sample lights the map holds at once: 100 x the golden ratio (162)
-const MOCK_MAX_LIGHTS = Math.round(100 * (1 + Math.sqrt(5)) / 2);
+// how many sample lights the map holds at once. (Was 162; every light keeps its photos and originals in memory, and
+// near 100 of them plus the 3D map was more than an iPhone tab is allowed — it crashed. 90 keeps well clear.)
+const MOCK_MAX_LIGHTS = 90;
 // TEMPORARY dev aid: how often a new sample light is sent. The map holds up to
 // MOCK_MAX_LIGHTS lights and drops the oldest when a new one comes in, so a slower rate
 // keeps every light (and its spot) on the page for longer. 'off' stops new

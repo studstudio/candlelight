@@ -3776,6 +3776,11 @@ function undockWithFade(lon, lat, after) { // (after: run once the map is open a
 function dockWithFade() {
   document.getElementById('transitionCoords').textContent = '';
   if (cardEl.classList.contains('open')) cardEl.classList.add('fadeout'); // the open card fades out with the page instead of snapping off
+  if (keyTickerEl.classList.contains('open')) { // the nearby list too: fades away over the same slow veil, rather than lingering on top then blinking off
+    keyTickerEl.style.transition = 'opacity 0.9s ease'; keyTickerEl.style.transform = 'none';
+    toggleKeyTicker(false);
+    setTimeout(() => { keyTickerEl.style.transition = keyTickerEl.style.transform = ''; }, 1000);
+  }
   playFadeTransition(() => {
     cardEl.classList.remove('fadeout'); closeCard();
     docked = true; if (window.__fitPage) window.__fitPage();

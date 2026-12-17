@@ -5958,6 +5958,7 @@ function initTerrainMap() {
       if (![...e.touches].some(t => cardEl.contains(t.target))) return; // (both on the map: the map's own gestures handle it)
       const ev = selectedKey && events.find(x => evKey(x) === selectedKey), ll = ev && cardAnchor && cardAnchor.part !== 'route' ? lightLonLat(ev, cardAnchor.part) : null;
       const p = pair(e); g = { ...p, b0: m.getBearing(), z0: m.getZoom(), around: ll ? { lng: ll[0], lat: ll[1] } : m.getCenter() };
+      cardEl.__pinch = true; // (the photo's own one-finger pan stays out of it until every finger lifts)
       try { m.dragPan.disable(); m.touchZoomRotate.disable(); } catch (er) {}
     }, { capture: true, passive: true });
     document.addEventListener('touchmove', (e) => {
@@ -5966,7 +5967,7 @@ function initTerrainMap() {
       const p = pair(e); let da = (p.ang - g.ang) * 180 / Math.PI; da = ((da + 540) % 360) - 180;
       try { m.easeTo({ bearing: g.b0 - da, zoom: Math.max(m.getMinZoom(), g.z0 + Math.log2(p.dist / g.dist)), around: g.around, duration: 0 }); } catch (er) {}
     }, { capture: true, passive: false });
-    const end = (e) => { if (!g || e.touches.length >= 2) return; g = null; try { m.dragPan.enable(); m.touchZoomRotate.enable(); } catch (er) {} };
+    const end = (e) => { if (!e.touches.length) cardEl.__pinch = false; if (!g || e.touches.length >= 2) return; g = null; try { m.dragPan.enable(); m.touchZoomRotate.enable(); } catch (er) {} };
     document.addEventListener('touchend', end, { capture: true, passive: true });
     document.addEventListener('touchcancel', end, { capture: true, passive: true });
   }
@@ -7382,7 +7383,7 @@ imgWrap.addEventListener('pointerdown', (e) => { if (imgWrap.classList.contains(
   document.addEventListener('touchend', mixedEnd, { capture: true, passive: true });
   document.addEventListener('touchcancel', mixedEnd, { capture: true, passive: true });
   imgWrap.addEventListener('pointermove', (e) => {
-    if (mixed) return;
+    if (mixed || cardEl.__pinch) return;
     const p = pts.get(e.pointerId); if (!p) return;
     p.x = e.clientX; p.y = e.clientY;
     if (!panning && Math.hypot(p.x - p.x0, p.y - p.y0) > 8) { panning = true; last = mid(); }

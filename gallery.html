@@ -1591,10 +1591,11 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   /* multi-photo send: a pile — no frame on the holder, each photo framed; the two behind peek out up and to the right */
   #peek .pk.stack { overflow: visible; background: transparent; box-shadow: none; }
   #peek .pk.stack canvas.ly { position: absolute; inset: 0; border-radius: 3px; background: #000; box-shadow: 0 0 0 1px rgba(242, 233, 216, 0.55), 0 3px 8px rgba(20, 14, 8, 0.4);
-              transition: transform 0.55s cubic-bezier(.22,1,.36,1), opacity 0.45s ease, filter 0.45s ease; }
-  #peek .pk.stack canvas.ly[data-slot="1"] { transform: translate(4px, -4px) scale(0.95); filter: brightness(0.7); }
-  #peek .pk.stack canvas.ly[data-slot="2"] { transform: translate(8px, -8px) scale(0.9); filter: brightness(0.5); }
-  #peek .pk.stack canvas.ly[data-slot="3"] { transform: translate(8px, -8px) scale(0.9); opacity: 0; }
+              transition: transform 1.2s cubic-bezier(.45,.05,.35,1), opacity 0.9s ease, filter 1.2s ease; }
+  #peek .pk.stack canvas.ly[data-slot="1"] { transform: translate(2.5px, -2.5px) scale(0.965); filter: brightness(0.7); }
+  #peek .pk.stack canvas.ly[data-slot="2"] { transform: translate(5px, -5px) scale(0.93); filter: brightness(0.5); }
+  #peek .pk.stack canvas.ly[data-slot="3"] { transform: translate(5px, -5px) scale(0.93); opacity: 0; }
+  #peek .pk.stack canvas.ly.leaving { opacity: 0; z-index: 20 !important; } /* (the front one fades away on top, then slips in at the back) */
   #peek .pk.stack.seen canvas.ly[data-slot="0"] { box-shadow: 0 0 0 1.5px var(--lightgreen), 0 3px 8px rgba(20, 14, 8, 0.4); }
   #peek .pk.seen { box-shadow: 0 0 0 1.5px var(--lightgreen), 0 4px 10px rgba(20, 14, 8, 0.35); }
   #peek .pk.stack.seen { box-shadow: none; }
@@ -7644,8 +7645,9 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
   placed.forEach((r, i) => {
     const { it } = r, cx = r.x + r.w / 2, cy = it.y < r.y ? r.y : r.y + r.h; // (the line leaves the near edge)
     const ln = document.createElementNS(svgNS, 'line'); r.ln = ln; ln.setAttribute('x1', it.x); ln.setAttribute('y1', it.y); ln.setAttribute('x2', cx); ln.setAttribute('y2', cy);
-    ln.setAttribute('stroke', it.seen != null ? '#b5fb00' : 'rgba(242,233,216,0.55)'); ln.setAttribute('stroke-width', '1'); svg.appendChild(ln);
-    const pk = document.createElement('div'); r.pk = pk; pk.className = 'pk' + (it.seen != null ? ' seen' : '') + (it.stack ? ' stack' : ''); pk.dataset.key = evKey(it.ev); pk.dataset.keys = (it.keys || [evKey(it.ev)]).join(' '); pk.style.left = r.x + 'px'; pk.style.top = r.y + 'px';
+    const isOpen = cardEl.classList.contains('open') && selectedKey && (it.keys || [evKey(it.ev)]).includes(selectedKey); // (the green outline: only the card that's open now)
+    ln.setAttribute('stroke', isOpen ? '#b5fb00' : 'rgba(242,233,216,0.55)'); ln.setAttribute('stroke-width', '1'); svg.appendChild(ln);
+    const pk = document.createElement('div'); r.pk = pk; pk.className = 'pk' + (isOpen ? ' seen' : '') + (it.stack ? ' stack' : ''); pk.dataset.key = evKey(it.ev); pk.dataset.keys = (it.keys || [evKey(it.ev)]).join(' '); pk.style.left = r.x + 'px'; pk.style.top = r.y + 'px';
     // the picture shrunk properly (averaged, in halves): a dither pattern then reads as the shades it stands for
     const thumbInto = (im, url) => { const src = new Image(); src.onload = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.round(64 * dpr), h = Math.round(48 * dpr);
         let c = src, cw = src.naturalWidth, ch = src.naturalHeight;
@@ -7658,10 +7660,20 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
     else { // the pile: layer i sits at slot (i - turn) mod n; slot 0 in front, the next two peeking out up and to the right
       const layers = it.stack.map((ev) => { const im = document.createElement('canvas'); im.className = 'ly'; pk.appendChild(im); thumbInto(im, ev.imageUrl || ev.frames[0]); return im; });
       const n = layers.length; let turn = 0;
-      const lay = () => layers.forEach((im, i) => { const sl = (i - turn + n) % n; im.dataset.slot = Math.min(sl, 3); im.style.zIndex = String(10 - sl); });
+      const lay = (skip) => layers.forEach((im, i) => { if (im === skip) return; const sl = (i - turn + n) % n; im.dataset.slot = Math.min(sl, 3); im.style.zIndex = String(10 - sl); });
       lay();
-      const cyc = setInterval(() => { if (peekEl !== el || !el.isConnected) return clearInterval(cyc); if (el.classList.contains('fading')) return;
-        turn = (turn + 1) % n; front = it.stack[turn]; pk.dataset.key = evKey(front); lay(); }, 1300);
+      // GENTLE, UNEVEN TURNS: the front photo fades off the top of the pile (the next one easing forward under it),
+      // then reappears at the back; each pile keeps its own unsteady rhythm, so several never turn together
+      const step = () => {
+        if (peekEl !== el || !el.isConnected) return;
+        if (!el.classList.contains('fading')) {
+          const old = layers[turn]; old.classList.add('leaving');
+          turn = (turn + 1) % n; front = it.stack[turn]; pk.dataset.key = evKey(front); lay(old);
+          setTimeout(() => { const sl = n - 1; old.dataset.slot = Math.min(sl, 3); old.style.zIndex = String(10 - sl); old.classList.remove('leaving'); }, 950);
+        }
+        setTimeout(step, 2300 + Math.random() * 1700);
+      };
+      setTimeout(step, 1200 + Math.random() * 2200);
     }
     pk.addEventListener('pointerdown', (e) => e.stopPropagation());
     // (a tap: the map glides there first and the card's picture comes in after — doing both at once on a phone stuttered)

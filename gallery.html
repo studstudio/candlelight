@@ -3511,6 +3511,16 @@ const iconOffSmooth = new Map(); let iconOffT = 0; // per icon: how pointed it i
 // callback sidesteps that entirely, since that event always fires. ----
 let twist = null; // { prevAngle, lastTime } while a 2-touch zoom gesture is active
 let dockPinch = null; // { d0 } — the fingers' spacing when a two-finger touch began on the docked globe
+// the docked globe (and the sun and moon around it) drawn bigger, about its own middle, while a pinch spreads
+function dockGrow(sc, transition) {
+  const ox = transform.x + transform.k * discCenter.x, oy = transform.y + transform.k * discCenter.y;
+  for (const el of [canvas, document.getElementById('solarOverlay')]) {
+    if (!el) continue;
+    el.style.transition = transition; el.style.transformOrigin = ox + 'px ' + oy + 'px';
+    el.style.transform = sc === 1 ? '' : 'scale(' + sc + ')';
+    if (sc === 1) setTimeout(() => { if (!el.style.transform) el.style.transition = el.style.transformOrigin = ''; }, 350); // (its own fades back)
+  }
+}
 // One-finger swipe spin (docked only): the finger's angle around the inlay's
 // center drives rotation, like turning a record with a fingertip. Only
 // starts if the gesture BEGAN as a single touch — lifting one finger off a
@@ -3590,9 +3600,13 @@ const zoomBehavior = d3.zoom()
           const ll = lonLatAtScreenPoint((a.clientX + b.clientX) / 2 - rect.left, (a.clientY + b.clientY) / 2 - rect.top)
             || lonLatAtScreenPoint(transform.x + transform.k * discCenter.x, transform.y + transform.k * discCenter.y);
           dockPinch = null; twist = null; spinVelocity = 0;
-          if (ll) { if (tickerOpenKey) clearTickerSelection(); undockWithFade(ll[0], ll[1]); }
-        }
-      } else dockPinch = null;
+          if (ll) {
+            if (tickerOpenKey) clearTickerSelection();
+            dockGrow(1.45, 'transform 0.5s cubic-bezier(.3,.6,.4,1)'); // (keeps swelling as the veil comes down)
+            undockWithFade(ll[0], ll[1], null, 480, () => dockGrow(1, 'none')); // (back to size under the veil)
+          } else dockGrow(1, 'transform 0.3s ease');
+        } else dockGrow(1 + (d / dockPinch.d0 - 1) * 0.6, 'none'); // the globe swells with the fingers as they spread
+      } else if (dockPinch) { dockPinch = null; dockGrow(1, 'transform 0.3s ease'); } // (let go short of opening: it settles back)
       if (se && se.touches && se.touches.length === 2) {
         const angle = touchAngle(se.touches);
         const now = performance.now();
@@ -3647,6 +3661,7 @@ const zoomBehavior = d3.zoom()
     // If the finger paused before lifting, don't fling with a stale velocity.
     if (swipe && performance.now() - swipe.lastTime > 100) spinVelocity = 0;
     swipe = null;
+    if (dockPinch) { dockPinch = null; dockGrow(1, 'transform 0.3s ease'); }
     swipeBlocked = false;
   });
 d3.select(canvas).call(zoomBehavior);
@@ -3764,10 +3779,11 @@ function wikimapUrl(lon, lat) {
   return `https://wikimap.wiki/?${params.toString()}`;
 }
 
-function undockWithFade(lon, lat, after) { // (after: run once the map is open and the fade has cleared)
-  if (after) setTimeout(after, 260 + 300 + 40);
+function undockWithFade(lon, lat, after, fadeInMs = 260, onSwap = null) { // (after: run once the map is open and the fade has cleared)
+  if (after) setTimeout(after, fadeInMs + 300 + 40);
   document.getElementById('transitionCoords').textContent = formatLatLon(lon, lat);
   playFadeTransition(() => {
+    if (onSwap) onSwap();
     docked = false;
     twist = null;
     swipe = null;
@@ -3785,7 +3801,7 @@ function undockWithFade(lon, lat, after) { // (after: run once the map is open a
       d3.select(canvas).interrupt().call(zoomBehavior.transform, d3.zoomIdentity.translate(tx, ty).scale(targetK));
     }
     draw();
-  }, 260, 300); // quick in, quick out — entering doesn't need to linger
+  }, fadeInMs, 300); // quick in, quick out — entering doesn't need to linger
 }
 
 function dockWithFade() {

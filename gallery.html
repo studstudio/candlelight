@@ -2904,10 +2904,11 @@ function stepProjAnim(now) {
 // curve (gentle at both ends, so no visible line where the fade starts or ends); 'solid' — plain ocean right up to a
 // crisp edge. A dev toggle picks it.
 const EDGE_KEY = 'gallery.edgeStyle.v1';
+const EDGE_FADE_R0 = 0.92; // the fade runs over the outer 8% of the radius
 let edgeStyle = (() => { try { return localStorage.getItem(EDGE_KEY) === 'solid' ? 'solid' : 'soft'; } catch (e) { return 'soft'; } })();
 function oceanEdgeFill(c, oceanColor) {
   if (edgeStyle === 'solid') return oceanColor;
-  const [r, g, b] = hexToRgb(oceanColor), R0 = 0.86;
+  const [r, g, b] = hexToRgb(oceanColor), R0 = EDGE_FADE_R0;
   const grad = c.createRadialGradient(discCenter.x, discCenter.y, discRadius * R0, discCenter.x, discCenter.y, discRadius);
   for (let i = 0; i <= 16; i++) { const t = i / 16, e = t * t * t * (t * (t * 6 - 15) + 10); grad.addColorStop(t, `rgba(${r}, ${g}, ${b}, ${(1 - e).toFixed(4)})`); }
   return grad;
@@ -2927,9 +2928,12 @@ function drawDockedBase(rect) {
     const c = dockBaseCtx;
     c.setTransform(transform.k * dpr, 0, 0, transform.k * dpr, transform.x * dpr, transform.y * dpr);
     const pth = d3.geoPath(projection, c);
-    c.beginPath(); pth(sphere); c.fillStyle = oceanEdgeFill(c, oceanColor); c.fill();
+    c.beginPath(); pth(sphere); c.fillStyle = oceanColor; c.fill();
     c.beginPath(); pth(land); c.fillStyle = landColor; c.fill();
     if (lakes) { c.beginPath(); pth(lakes); c.fillStyle = oceanColor; c.fill(); }
+    // the soft edge fades the WHOLE disc evenly — land and lakes too. (Only the ocean used to fade, so wherever a
+    // coast ran out to the rim the land stayed solid right to the edge and the fade looked patchy.)
+    if (edgeStyle === 'soft') { c.globalCompositeOperation = 'destination-in'; c.beginPath(); pth(sphere); c.fillStyle = oceanEdgeFill(c, '#000000'); c.fill(); c.globalCompositeOperation = 'source-over'; }
   }
   // rotate the picture about the disc centre (in screen space), then restore the map transform for the live layers
   const cx = (transform.x + transform.k * discCenter.x) * dpr, cy = (transform.y + transform.k * discCenter.y) * dpr;

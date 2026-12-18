@@ -1682,7 +1682,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #eventCard.grouped #ecDestList { display: flex; }
   #eventCard.grouped #ecRecvGroup > .ecRoute, #eventCard.grouped #ecMeta { display: none; }
   #ecDestList .dt { color: var(--cream-dim); }
-  #routeStyleBtn, #route3dBtn, #mockRateBtn, #spotsBtn, #cardSizeBtn, #pickModeBtn, #mockKindBtn {
+  #routeStyleBtn, #route3dBtn, #mockRateBtn, #spotsBtn, #cardSizeBtn, #pickModeBtn, #mockKindBtn, #edgeBtn {
     position: absolute; left: 12px; bottom: 32px; z-index: 5; padding: 3px 7px;
     background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px;
     font-size: 8.5px; letter-spacing: 0.04em; font-family: 'SF Mono','Menlo','Courier New',monospace;
@@ -1694,6 +1694,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #spotsBtn { bottom: 76px; }
   /* card photo size (dev aid): above test spots */
   #cardSizeBtn { bottom: 98px; }
+  #edgeBtn { bottom: 208px; }
   /* what picking a light does to the docked globe: re-centre on it, or spin it to the top */
   #pickModeBtn { bottom: 120px; }
   /* sample photos: little cycles or stills (dev aid) */
@@ -1788,7 +1789,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     border: 0; border-radius: 50%; background: rgba(29,22,16,0.55); color: var(--cream); font-size: 12px; line-height: 26px;
     text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   #app.toggles-hidden #togglesBtn { background: rgba(29,22,16,0.12); color: rgba(74,58,34,0.45); }
-  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #route3dBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #dullBtn, #app.toggles-hidden #bucketBtn, #app.toggles-hidden #recentBtn, #app.toggles-hidden #consoleBtn,
+  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #route3dBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #edgeBtn, #app.toggles-hidden #dullBtn, #app.toggles-hidden #bucketBtn, #app.toggles-hidden #recentBtn, #app.toggles-hidden #consoleBtn,
   #app.toggles-hidden #spotsPanel, #app.toggles-hidden #layerToggles { display: none !important; }
 
   /* CARD TAPS: the card's text boxes, credit, settings tab and thumbnails don't catch touches themselves — touches
@@ -2899,6 +2900,18 @@ function stepProjAnim(now) {
   projection.rotate(projAnim.from.map((v, i) => v + (projAnim.to[i] - v) * e));
   if (u >= 1) projAnim = null;
 }
+// THE GLOBE'S EDGE against the beige page: 'soft' — the ocean thins away over its outer rim along a smootherstep
+// curve (gentle at both ends, so no visible line where the fade starts or ends); 'solid' — plain ocean right up to a
+// crisp edge. A dev toggle picks it.
+const EDGE_KEY = 'gallery.edgeStyle.v1';
+let edgeStyle = (() => { try { return localStorage.getItem(EDGE_KEY) === 'solid' ? 'solid' : 'soft'; } catch (e) { return 'soft'; } })();
+function oceanEdgeFill(c, oceanColor) {
+  if (edgeStyle === 'solid') return oceanColor;
+  const [r, g, b] = hexToRgb(oceanColor), R0 = 0.86;
+  const grad = c.createRadialGradient(discCenter.x, discCenter.y, discRadius * R0, discCenter.x, discCenter.y, discRadius);
+  for (let i = 0; i <= 16; i++) { const t = i / 16, e = t * t * t * (t * (t * 6 - 15) + 10); grad.addColorStop(t, `rgba(${r}, ${g}, ${b}, ${(1 - e).toFixed(4)})`); }
+  return grad;
+}
 const dockBaseCv = document.createElement('canvas'), dockBaseCtx = dockBaseCv.getContext('2d');
 let dockBaseKey = '';
 // draws the cached docked base map (rotated) onto the main canvas; false if it can't (falls back to live drawing)
@@ -2907,17 +2920,14 @@ function drawDockedBase(rect) {
   const css = getComputedStyle(document.documentElement);
   const oceanColor = css.getPropertyValue('--ocean').trim(), landColor = css.getPropertyValue('--land').trim();
   const W = Math.round(rect.width * dpr), H = Math.round(rect.height * dpr);
-  const key = [W, H, dpr, transform.k, transform.x, transform.y, oceanColor, landColor, !!lakes, projection.rotate().join(',')].join('|');
+  const key = [W, H, dpr, transform.k, transform.x, transform.y, oceanColor, landColor, !!lakes, projection.rotate().join(','), edgeStyle].join('|');
   if (key !== dockBaseKey) { // (re)build the picture, unrotated, exactly as the live code would draw it
     dockBaseKey = key;
     dockBaseCv.width = W; dockBaseCv.height = H;
     const c = dockBaseCtx;
     c.setTransform(transform.k * dpr, 0, 0, transform.k * dpr, transform.x * dpr, transform.y * dpr);
     const pth = d3.geoPath(projection, c);
-    const grad = c.createRadialGradient(discCenter.x, discCenter.y, discRadius * 0.92, discCenter.x, discCenter.y, discRadius);
-    const [or, og, ob] = hexToRgb(oceanColor);
-    grad.addColorStop(0, oceanColor); grad.addColorStop(1, `rgba(${or}, ${og}, ${ob}, 0)`);
-    c.beginPath(); pth(sphere); c.fillStyle = grad; c.fill();
+    c.beginPath(); pth(sphere); c.fillStyle = oceanEdgeFill(c, oceanColor); c.fill();
     c.beginPath(); pth(land); c.fillStyle = landColor; c.fill();
     if (lakes) { c.beginPath(); pth(lakes); c.fillStyle = oceanColor; c.fill(); }
   }
@@ -2970,7 +2980,6 @@ function draw() {
 
   // ocean fades to transparent near the disc's outer edge, so it blends
   // softly into the beige page background instead of a hard circular border
-  const oceanGrad = ctx.createRadialGradient(discCenter.x, discCenter.y, discRadius * 0.92, discCenter.x, discCenter.y, discRadius);
   const oceanColor = getComputedStyle(document.documentElement).getPropertyValue('--ocean').trim();
   const [or, og, ob] = hexToRgb(oceanColor);
   // UNDOCKED: past the disc's rim the screen is filled with plain ocean too, so panning to the edge
@@ -2981,10 +2990,8 @@ function draw() {
     ctx.fillStyle = `rgba(${or}, ${og}, ${ob}, ${fillA})`; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.restore();
   }
-  oceanGrad.addColorStop(0, oceanColor);
-  oceanGrad.addColorStop(1, `rgba(${or}, ${og}, ${ob}, 0)`);
   ctx.beginPath(); path(sphere);
-  ctx.fillStyle = oceanGrad;
+  ctx.fillStyle = oceanEdgeFill(ctx, oceanColor);
   ctx.fill();
 
   if (land) {
@@ -7824,6 +7831,19 @@ function photoTitle(ev) {
     try { localStorage.setItem(CARD_SIZE_KEY, cardSize); } catch (err) {}
     fitImgBox(); label(); wake();
     if (selectedKey && cardEl.classList.contains('open')) { lastCardPos = ''; if (cardAnchor) cardAnchor.side = null; positionCard(); startReveal(); }
+  });
+  label(); document.querySelector('main').appendChild(btn);
+})();
+// TEMPORARY dev aid: the docked globe's edge — a soft fade into the page, or solid
+(function () {
+  const btn = document.createElement('button');
+  btn.id = 'edgeBtn';
+  const label = () => { btn.textContent = 'edge: ' + edgeStyle + ' ▸'; };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    edgeStyle = edgeStyle === 'soft' ? 'solid' : 'soft';
+    try { localStorage.setItem(EDGE_KEY, edgeStyle); } catch (err) {}
+    label(); dockBaseKey = ''; draw(); wake();
   });
   label(); document.querySelector('main').appendChild(btn);
 })();

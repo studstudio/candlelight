@@ -4666,11 +4666,15 @@ function installPaintEarth() {
   const vnoise = (x, y, cell) => { const fx = x / cell, fy = y / cell, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
     const a = hash(x0, y0), b = hash(x0 + 1, y0), c = hash(x0, y0 + 1), d = hash(x0 + 1, y0 + 1); return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy; };
   const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const painted = new Map(); // (finished tiles kept — at most PAINT_CACHE — so a route flown again isn't painted again)
+  const PAINT_CACHE = 48;
   maplibregl.addProtocol('paint-earth', async (params, abortController) => {
+    const key = params.url; if (painted.has(key)) { const v = painted.get(key); painted.delete(key); painted.set(key, v); return { data: v.slice(0) }; }
     const [z, x, y] = params.url.replace('paint-earth://', '').split('/').map(Number);
     const res = await fetch(`https://api.maptiler.com/tiles/satellite-v2/${z}/${x}/${y}.jpg?key=${MAPTILER_API_KEY}`, { signal: abortController && abortController.signal });
     if (!res.ok) throw new Error('paint-earth tile ' + res.status);
     const bitmap = await createImageBitmap(await res.blob());
+    if (abortController && abortController.signal && abortController.signal.aborted) { if (bitmap.close) bitmap.close(); throw new Error('aborted'); } // (flown past already: don't paint it)
     const S = 256, canvas = new OffscreenCanvas(S, S), ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(bitmap, 0, 0, S, S); if (bitmap.close) bitmap.close();
     const img = ctx.getImageData(0, 0, S, S), d = img.data;
@@ -4690,7 +4694,9 @@ function installPaintEarth() {
       d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
-    return { data: await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer() };
+    const out = await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.86 })).arrayBuffer(); // (jpeg: a fraction of the PNG's bytes)
+    painted.set(key, out); if (painted.size > PAINT_CACHE) painted.delete(painted.keys().next().value);
+    return { data: out.slice(0) };
   });
 
 }
@@ -10523,14 +10529,24 @@ async function destLine(lat, lon) { // "Sunny, 39°, 9:15AM" at the destination 
     return `${weatherCodeDescription(cw.weathercode, cw.is_day === 1)}, ${Math.round(cw.temperature)}°, ${formatOpenMeteoTime(cw.time)}`;
   } catch (e) { return ''; }
 }
+// (ROBUST: lights picked in quick succession mid-flight don't each start a new flight — every re-route made the
+// 3D map fetch and paint a fresh trail of tiles, and a burst of them ran the phone tab out of memory. A new pick
+// within FLIGHT_RETARGET_MS of the last take-off waits until then, and only the latest one goes)
+const FLIGHT_RETARGET_MS = 1200;
+let flightStartedAt = 0, flightPendingT = 0;
 function transport3D(ll, z, off, km, sx, sy) {
+  const since = performance.now() - flightStartedAt;
+  clearTimeout(flightPendingT);
+  if (since < FLIGHT_RETARGET_MS) { flightPendingT = setTimeout(() => transport3D(ll, z, off, km, sx, sy), FLIGHT_RETARGET_MS - since); return; }
+  flightStartedAt = performance.now();
   const m = terrainMapInstance, run = ++transportRun;
   const dur = Math.max(1900, Math.min(3600, 1500 + km * 0.32));
   const ev = selectedKey && events.find(e => evKey(e) === selectedKey);
   const from = m.getCenter();
   // (the ground under unloaded tiles is the painted earth now — see 'paint-earth' — so no tone is needed here)
   enteredAt = performance.now() + dur; // (flyTo arcs out mid-flight: the zoom-out exit check stays quiet until it lands)
-  try { m.flyTo({ center: ll, zoom: z, offset: off, duration: dur, curve: 1.5, essential: true }); m.once('moveend', () => updateZoomFloor(true)); } catch (e) { return; }
+  // (level: no climbing out and diving back in — the same height the whole way)
+  try { m.easeTo({ center: ll, zoom: z, offset: off, duration: dur, easing: (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, essential: true }); m.once('moveend', () => updateZoomFloor(true)); } catch (e) { return; }
   // the readout
   let hud = document.getElementById('transitHud');
   if (!hud) { hud = document.createElement('div'); hud.id = 'transitHud'; hud.innerHTML = '<div class="th1"></div><div class="th2"></div><div class="th3"></div>'; document.querySelector('main').appendChild(hud); }

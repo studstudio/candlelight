@@ -1105,6 +1105,7 @@ html, body { background-color: #fdd48d; background-image: none; }
   /* the play button is gone from a plain cycle (cycles just play, like the photo tab): what's left there is the
      speed — press and hold it to change the seconds per frame */
   #animPlayBtn.speed-only { font-weight: 300; letter-spacing: 0.04em; }
+  #holdBtn { font-weight: 300; letter-spacing: 0.04em; opacity: 0.6; margin-left: 2px; } #holdBtn.on { opacity: 1; color: var(--ember); }
 
   /* DARK MODE (the underlined link up in the toolbar): the editor dressed like the Gallery's photo tab — black page,
      soft cream mono text, hairline outlines, dark panels — with the same controls. The knobs stay, in very dark grey,
@@ -1163,6 +1164,7 @@ html, body { background-color: #fdd48d; background-image: none; }
   </div>
   <button class="tool-btn message-toggle-btn" id="messageToggleBtn" type="button" title="add a message" aria-label="add a message"><svg class="msg-cursor" viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17h12"/></svg></button>
   <button class="tool-btn play-tool" id="animPlayBtn" type="button" aria-label="preview the cycle" style="display:none;">▶ preview</button>
+  <button class="tool-btn play-tool speed-only" id="holdBtn" type="button" aria-label="pause on the last frame" style="display:none;">hold off</button>
   <button class="dark-link" id="darkModeBtn" type="button" aria-pressed="false">dark mode</button>
   <button class="crop-toggle" id="cropToggleBtn" type="button" aria-label="show or hide crop area" aria-expanded="false">
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path id="cropChevron" d="M6 15l6-6 6 6"/></svg>
@@ -1521,6 +1523,10 @@ let cycleBoomerang = false; // play the cycle 1..N..1 (the lamp does the same: i
 let animIntervalSec = 0.5; // global; 0.5s is the fastest the real panel can play, so it's both the default and the floor
 let animPlaying = false;
 let animPlayTimer = null;
+// HOLD: the cycle stops on its last frame and rests there this many seconds before going round again (0 = a
+// constant loop). Kept like the boomerang setting; sent with the cycle (the 'epHd' chunk) so the gallery plays it so too
+const HOLD_STEPS = [0, 1, 2, 4];
+let cycleHoldSec = (() => { try { const v = +localStorage.getItem('lamp.hold'); return HOLD_STEPS.includes(v) ? v : 0; } catch (e) { return 0; } })();
 
 function currentStack() {
   if (mode !== 'cycle') return layers;
@@ -2072,6 +2078,7 @@ function updateAnimControlsVisibility() {
   const cyc = mode === 'cycle' && frames.some(frameIsFilled);
   animControls.style.display = cyc ? 'block' : 'none';
   animPlayBtn.style.display = (cyc || activeShaderLayer()) ? 'flex' : 'none';
+  { const hb = document.getElementById('holdBtn'); hb.style.display = cyc ? 'flex' : 'none'; hb.textContent = cycleHoldSec ? 'hold ' + cycleHoldSec + 's' : 'hold off'; hb.classList.toggle('on', !!cycleHoldSec); }
   animPlayBtn.classList.toggle('idle', !(mode === 'cycle' && frames.filter(frameIsFilled).length >= 2));
   animPlayBtn.classList.toggle('idle', !animPlaying && !cycleReady());
   placePlayBtn();
@@ -2092,6 +2099,13 @@ function placePlayBtn() {
   setPlayIcon(animPlaying);
 }
 const frameBoomBtn = document.getElementById('frameBoomBtn');
+const holdBtnEl = document.getElementById('holdBtn');
+holdBtnEl.onclick = () => { // off → 1 s → 2 s → 4 s → off
+  cycleHoldSec = HOLD_STEPS[(HOLD_STEPS.indexOf(cycleHoldSec) + 1) % HOLD_STEPS.length];
+  try { localStorage.setItem('lamp.hold', String(cycleHoldSec)); } catch (e) {}
+  holdBtnEl.textContent = cycleHoldSec ? 'hold ' + cycleHoldSec + 's' : 'hold off'; holdBtnEl.classList.toggle('on', !!cycleHoldSec);
+  if (animPlaying) startAnimTimer();
+};
 function updateBoomBtn(n) {
   frameBoomBtn.classList.toggle('show', mode === 'cycle' && n >= 2);
   frameBoomBtn.classList.toggle('on', cycleBoomerang);
@@ -2498,12 +2512,15 @@ function playOrder(n) {
 let animSeqPos = 0;
 function startAnimTimer() {
   if (animPlayTimer) clearInterval(animPlayTimer);
-  const seq = playOrder(animFilled.length);
-  animPlayTimer = setInterval(() => {
+  const seq = playOrder(animFilled.length), last = animFilled.length - 1;
+  // (each frame its interval; the last frame — the far end, with boomerang — that plus the hold)
+  const next = () => {
     animSeqPos = (animSeqPos + 1) % seq.length;
     animCursor = seq[animSeqPos];
     renderFrameForPreview(animFilled[animCursor].i);
-  }, animIntervalSec * 1000);
+    animPlayTimer = setTimeout(next, animIntervalSec * 1000 + (animCursor === last ? cycleHoldSec * 1000 : 0));
+  };
+  animPlayTimer = setTimeout(next, animIntervalSec * 1000 + (animCursor === last ? cycleHoldSec * 1000 : 0));
 }
 
 // ---------- contacts ----------
@@ -6840,7 +6857,10 @@ function gifEncode(framesBits, W, H, delayCs, scale) { // framesBits: array of U
 function cycleGifURL(stacks) { // the cycle as an animated GIF, in the preview's order and speed
   const W = targetW, H = targetH, bits = stacks.map(st => { const comp = compositeStack(st, 2); if (!comp) return null; const b = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) b[i] = comp[i] < 128 ? 0 : 1; return b; }).filter(Boolean);
   if (bits.length < 2) return null;
-  const seq = playOrder(bits.length).map(i => bits[i]), bytes = gifEncode(seq, W, H, Math.max(2, Math.round(animIntervalSec * 100)), 2);
+  // (the hold: the last frame repeated for as long as it rests)
+  const holdN = Math.round(cycleHoldSec / animIntervalSec), seq = [];
+  for (const i of playOrder(bits.length)) { seq.push(bits[i]); if (i === bits.length - 1) for (let r = 0; r < holdN; r++) seq.push(bits[i]); }
+  const bytes = gifEncode(seq, W, H, Math.max(2, Math.round(animIntervalSec * 100)), 2);
   let bin = ''; for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
   return 'data:image/gif;base64,' + btoa(bin);
 }
@@ -7045,6 +7065,8 @@ async function buildChunkedPNG() {
     customChunks.push(makeChunk('epRa', animHeader));
     // epBm: 1 = the lamp should play the frames back and forth (1..N..1) instead of 1..N repeating
     customChunks.push(makeChunk('epBm', new Uint8Array([cycleBoomerang && activeFrames.length >= 3 ? 1 : 0])));
+    // epHd: how long the last frame rests before the cycle goes round again, in ms (16-bit); only when there is one
+    if (cycleHoldSec > 0) { const hm = Math.min(65535, Math.round(cycleHoldSec * 1000)); customChunks.push(makeChunk('epHd', new Uint8Array([(hm >> 8) & 255, hm & 255]))); }
     for (const stack of activeFrames) {
       const gray = compositeStack(stack, 2); // forced B/W, base + overlays composited
       customChunks.push(makeChunk(CHUNK_TYPE, packBits(gray, W, H, 1)));

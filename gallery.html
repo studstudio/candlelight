@@ -230,7 +230,10 @@ async function makeCycleGif(sources, opts) {
   const w = ok[0].naturalWidth || ok[0].width, h = ok[0].naturalHeight || ok[0].height;
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { willReadFrequently: true });
   const datas = ok.map(im => { g.clearRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; });
-  const order = opts.boomerang ? [...datas, ...datas.slice(1, -1).reverse()] : datas;
+  let order = opts.boomerang ? [...datas, ...datas.slice(1, -1).reverse()] : datas;
+  // the HOLD: the last frame repeated for as long as it rests before the cycle goes round again
+  const holdN = Math.round((opts.hold || 0) / (opts.ms || 500));
+  if (holdN > 0) { const lastD = datas[datas.length - 1], o2 = []; for (const d of order) { o2.push(d); if (d === lastD) for (let r = 0; r < holdN; r++) o2.push(d); } order = o2; }
   await new Promise(r => setTimeout(r, 0));
   return await gifEncode(order, w, h, Math.max(2, Math.round((opts.ms || 500) / 10)));
 }
@@ -548,7 +551,7 @@ function pvCyclePlayer(im, cyc) {
   const thumbs = orig.map((x, i) => { const t = document.createElement('canvas'); t.width = 80; t.height = 60; strip.appendChild(t); return t; });
   const n = orig.length, orderFor = (b) => b ? [...orig.keys(), ...[...orig.keys()].slice(1, -1).reverse()] : [...orig.keys()];
   let order = orderFor(!!cyc.boom);
-  const P = { orig, edited: null, cur: 0, k: 0, paused: false, onFrame: null, strip, n, ms: Math.max(100, +cyc.ms || 500), anim: cyc.anim || {}, boom: !!cyc.boom, src: Array.isArray(cyc.src) && cyc.src.length === orig.length ? cyc.src : null, clip: cyc.clip || null, video: cyc.video || null }; // src: each frame's own picture (video cycles)
+  const P = { orig, edited: null, cur: 0, k: 0, paused: false, onFrame: null, strip, n, ms: Math.max(100, +cyc.ms || 500), hold: Math.max(0, +cyc.hold || 0), anim: cyc.anim || {}, boom: !!cyc.boom, src: Array.isArray(cyc.src) && cyc.src.length === orig.length ? cyc.src : null, clip: cyc.clip || null, video: cyc.video || null }; // src: each frame's own picture (video cycles)
   const srcOf = (i) => (P.edited && P.edited[i]) || orig[i];
   const ready = (x) => x instanceof HTMLCanvasElement || (x.complete && x.naturalWidth);
   // the strip's little frames, shrunk properly: every thumbnail pixel is the average of the block of picture pixels it
@@ -586,12 +589,14 @@ function pvCyclePlayer(im, cyc) {
   // (and a moment after the frames settle it's made anyway, for the "save gif" link and its size)
   P.setGif = (sources) => { gifFrom = sources; clearTimeout(gifSoon); if (P.onGifPending) P.onGifPending(); gifSoon = setTimeout(() => { const b = buildGif(); if (b) b.then(() => { if (P.onGifReady) P.onGifReady(); }); }, 900); };
   // boomerang on / off: plays straight on from the frame showing; the GIF (if made) is re-made next press
-  P.boom0 = P.boom;
+  P.boom0 = P.boom; P.hold0 = P.hold;
+  // the HOLD (ms the last frame rests before going round again): the GIF is re-made with it next press
+  P.setHold = (ms) => { P.hold = Math.max(0, ms | 0); gifBuilt = null; P.setGif(gifFrom); };
   P.setBoom = (b) => { P.boom = !!b; order = orderFor(P.boom); P.k = Math.max(0, order.indexOf(P.cur)); gifBuilt = null; P.setGif(gifFrom); };
   const buildGif = () => {
     if (!gifFrom || gifBuilt === gifFrom) return gifBusy;
     const from = gifFrom;
-    gifBusy = makeCycleGif(from, { ms: P.ms, boomerang: P.boom }).then(b => { if (!b || gifFrom !== from) return; const u = URL.createObjectURL(b); if (P.gifUrl) URL.revokeObjectURL(P.gifUrl); P.gifUrl = u; P.gifBlob = b; if (!P.prettyGif) im.src = u; gifBuilt = from; }); // (in pretty, press-and-hold keeps pretty's GIF)
+    gifBusy = makeCycleGif(from, { ms: P.ms, boomerang: P.boom, hold: P.hold }).then(b => { if (!b || gifFrom !== from) return; const u = URL.createObjectURL(b); if (P.gifUrl) URL.revokeObjectURL(P.gifUrl); P.gifUrl = u; P.gifBlob = b; if (!P.prettyGif) im.src = u; gifBuilt = from; }); // (in pretty, press-and-hold keeps pretty's GIF)
     return gifBusy;
   };
   im.addEventListener('touchstart', buildGif, { passive: true });
@@ -599,7 +604,7 @@ function pvCyclePlayer(im, cyc) {
   im.addEventListener('contextmenu', buildGif);
   P.stage = stage;
   const tick = () => { const held = P.editHold || P.prettyWait; // (an edit pauses on the frame showing — in pretty too, until its new smooth cycle is ready)
-    if (!P.paused && !held && !P.prettyHold) { P.k = (P.k + 1) % order.length; P.draw(order[P.k]); } setTimeout(tick, P.ms); };
+    if (!P.paused && !held && !P.prettyHold) { P.k = (P.k + 1) % order.length; P.draw(order[P.k]); } setTimeout(tick, P.ms + (order[P.k] === n - 1 && !P.paused && !held ? P.hold : 0)); }; // (the last frame rests its hold)
   thumbs.forEach((t, i) => t.addEventListener('click', () => {
     if (P.paused && P.cur === i) { P.paused = false; P.k = Math.max(0, order.indexOf(i)); }
     else { P.paused = true; P.draw(i); }
@@ -657,7 +662,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
   window.__pvSaved = () => {
     const kind = !P ? 'still' : P.video ? (/^gif/.test(P.video.span || '') ? 'gif' : 'video') : 'cycle';
     const frames = P ? Array.from({ length: P.n }, (_, i) => P.frameSt(i)) : [JSON.parse(JSON.stringify(st))];
-    const o = { v: 1, kind, frames, boom: P ? !!P.boom : false, ms: P ? P.ms : null };
+    const o = { v: 1, kind, frames, boom: P ? !!P.boom : false, ms: P ? P.ms : null, hold: P ? P.hold || 0 : 0 };
     if (P && P.video) {
       const sp = window.__pvSpanNow ? window.__pvSpanNow() : null; o.video = { ...P.video };
       if (kind === 'gif') { if (sp && sp.idx) o.gifIdx = sp.idx; else { o.gifStart = P.video.gifStart || 0; o.gifStep = P.video.gifStep ?? 'loop'; } }
@@ -675,7 +680,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
   // (tone works like the editor: drag up / down on the photo; tap the photo or the symbol for the next filter)
   let h = '<div class="pvTop pvEdit"><button type="button" class="pvSym" id="pvSym" aria-label="filter"></button>' +
           '<button type="button" class="pvChip" id="pvDither"></button><button type="button" class="pvChip" id="pvInvert"></button>' +
-          (P ? '<button type="button" class="pvChip pvBoom" id="pvBoom" aria-label="boomerang"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg></button>' : '') + '</div>';
+          (P ? '<button type="button" class="pvChip pvBoom" id="pvBoom" aria-label="boomerang"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg></button><button type="button" class="pvChip pvBoom pvHold" id="pvHold" aria-label="pause on the last frame">hold off</button>' : '') + '</div>';
   // the sliders: the ones this photo used first; the rest folded away under an arrow
   const animDefs = C.sliders.filter(d => animById[d.id]);
   const used = C.sliders.filter(d => !animById[d.id] && original.sliders[d.id] != null && original.sliders[d.id] !== d.rest), rest = C.sliders.filter(d => !animById[d.id] && !used.includes(d));
@@ -700,6 +705,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
     sym.innerHTML = pvSymbol(st.tone / Math.max(1, N - 1) * 3, st.filter);
     panel.querySelector('#pvDither').innerHTML = '<i>dither</i>' + pvEsc((C.patternLabels || PV_DITHER_NAMES)[st.dither] || st.dither);
     panel.querySelector('#pvInvert').innerHTML = '<i>invert</i>' + (st.invert ? 'on' : 'off');
+    const hb = panel.querySelector('#pvHold'); if (hb && P) { hb.classList.toggle('on', P.hold > 0); hb.textContent = P.hold > 0 ? 'hold ' + (P.hold / 1000) + 's' : 'hold off'; hb.title = 'stops on the last frame and rests there before going round again'; }
     const bb = panel.querySelector('#pvBoom'); if (bb) { bb.classList.toggle('on', P.boom); bb.setAttribute('aria-pressed', String(P.boom)); bb.title = P.boom ? 'boomerang: plays back and forth' : 'loop: plays round and starts again'; }
     panel.querySelectorAll('.pvGrid .pvCell[data-id]').forEach(c => {
       const d = C.sliders.find(x => x.id === c.dataset.id), inp = c.querySelector('input'), val = st.sliders[d.id] ?? d.rest;
@@ -714,7 +720,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       } }
     panel.querySelector('#pvTry').href = 'index.html#try=' + encodeURIComponent(JSON.stringify(fromEditor())) +
       (P ? '&cycle=' + encodeURIComponent(JSON.stringify({ anim: Object.fromEntries(Object.entries(P.anim).filter(([k]) => !animOff.has(byLabel[k]))), boom: P.boom, src: P.src || undefined })) : '') + pvParentQ(); // a cycle: the editor opens in cycle mode with this motion
-    const changed = JSON.stringify(st) !== JSON.stringify(original) || !!(P && (P.retimed || P.boom !== P.boom0)) || animOff.size > 0;
+    const changed = JSON.stringify(st) !== JSON.stringify(original) || !!(P && (P.retimed || P.boom !== P.boom0 || P.hold !== P.hold0)) || animOff.size > 0;
     panel.querySelector('#pvUndo').classList.toggle('off', !changed);
   };
   // RE-MAKE THE PHOTO: at most once per screen refresh, always with the latest settings. The editor draws,
@@ -882,6 +888,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
     panel.addEventListener('click', (e) => { if (e.target.closest('.pvCell[data-id]')) e.preventDefault(); }); // (a tap on a slider's label mustn't also poke the slider)
   }
   // (a cycle) boomerang on / off — how it plays, so nothing needs re-making
+  if (P) panel.querySelector('#pvHold').addEventListener('click', () => { const steps = [0, 1000, 2000, 4000]; P.setHold(steps[(steps.indexOf(P.hold) + 1) % steps.length] ?? 0); sync(); });
   if (P) panel.querySelector('#pvBoom').addEventListener('click', () => { P.setBoom(!P.boom); sync(); if (!(window.__pvPrettyBoom && window.__pvPrettyBoom(P.boom)) && P.onEdit) P.onEdit(); });
   panel.querySelectorAll('.pvGrid .pvCell[data-id]').forEach(c => { const inp = c.querySelector('input'); inp.addEventListener('input', () => { st.sliders[c.dataset.id] = +inp.value; sync(); remake(); }); });
   panel.querySelector('#pvUndo').addEventListener('click', (e) => {
@@ -889,6 +896,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
     Object.assign(st, JSON.parse(JSON.stringify(original))); st.sliders = JSON.parse(JSON.stringify(original.sliders));
     if (P && P.unretime) P.unretime(); // and the motion back to how it was cut
     if (P && P.boom !== P.boom0) P.setBoom(P.boom0);
+    if (P && P.hold !== P.hold0) P.setHold(P.hold0);
     animOff.clear(); panel.querySelectorAll('.pvAnim.off').forEach(c => c.classList.remove('off'));
     sync(); remake(); // snaps straight back to the original photo
   });
@@ -7809,6 +7817,8 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
   items.sort((a, b) => (a.seen ?? 99) - (b.seen ?? 99));
   const placed = [], keepOut = [], overlaps0 = (r) => placed.some(q => r.x < q.x + q.w + 4 && q.x < r.x + r.w + 4 && r.y < q.y + q.h + 4 && q.y < r.y + r.h + 4), overlaps = (r) => overlaps0(r) || keepOut.some(q => r.x < q.x + q.w + 4 && q.x < r.x + r.w + 4 && r.y < q.y + q.h + 4 && q.y < r.y + r.h + 4);
   if (opt && opt.keepCard && cardEl.classList.contains('open')) { const c = cardEl.getBoundingClientRect(); keepOut.push({ x: c.left, y: c.top, w: c.width, h: c.height }); } // (thumbnails find room around the open card)
+  // the holding finger: nothing goes under it (a fingertip and a little round it, more below where the hand is)
+  if (opt && opt.finger) { const [fx, fy] = opt.finger; keepOut.push({ x: fx - 34, y: fy - 30, w: 68, h: 90 }); }
   // lights folded into a cluster row: their thumbnail's line goes to where the light is DRAWN (its bar or dot)
   for (const it of items) { const q = peekDrawnPoint(it.ev, it.part); if (q && (q[0] !== it.x || q[1] !== it.y)) { it.x = q[0]; it.y = q[1]; it.clustered = true; } }
   // the rings of spots further out, nearest first — so a crowded row's thumbnails fan out around it rather than
@@ -7954,7 +7964,7 @@ function peekCardFromThumb(el, opt) { // opt: { dur, fade } — a slower, softer
     fingers++;
     if (docked || fingers > 1 || !onMap(e.target)) { if (hold) { clearTimeout(hold.t); hold = null; } return; }
     const x0 = e.clientX, y0 = e.clientY, id = e.pointerId;
-    hold = { x0, y0, id, t: setTimeout(() => { hold = null; cardTapAt = performance.now(); peekOpen(); }, 450) };
+    hold = { x0, y0, id, t: setTimeout(() => { hold = null; cardTapAt = performance.now(); peekOpen(false, { finger: [x0, y0] }); }, 450) };
   }, { capture: true, passive: true });
   document.addEventListener('pointermove', (e) => { if (hold && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x0, e.clientY - hold.y0) > 8) { clearTimeout(hold.t); hold = null; } }, { capture: true, passive: true });
   const up = (e) => { fingers = Math.max(0, fingers - 1); if (hold && e.pointerId === hold.id) { clearTimeout(hold.t); hold = null; } if (peekEl && !e.target.closest('#peek .pk')) { if (!peekEl.dataset.lifted) { peekEl.dataset.lifted = '1'; cardTapAt = performance.now(); } peekFadeSoon(); } };
@@ -7966,7 +7976,7 @@ function openPhotoTab(forEv) { // (forEv: a light other than the card's — from
   const ev = forEv || events.find(x => evKey(x) === selectedKey);
   const url = forEv ? (forEv.imageUrl || (forEv.frames && forEv.frames[0])) : (imgEl.dataset.src || imgEl.src); if (!url) return;
   const look = ev ? evLook(ev) : null;
-  const cyc = ev && ev.frames && ev.frames.length > 1 && mockKind !== 'still' ? { frames: ev.frames, boom: !!ev.boomerang, ms: ev.frameMs || 500, anim: ev.anim || {}, src: ev.srcs || null, video: ev.video || null, clip: ev.clipUrl || null,
+  const cyc = ev && ev.frames && ev.frames.length > 1 && mockKind !== 'still' ? { frames: ev.frames, boom: !!ev.boomerang, ms: ev.frameMs || 500, hold: ev.holdMs || 0, anim: ev.anim || {}, src: ev.srcs || null, video: ev.video || null, clip: ev.clipUrl || null,
     showClip: !!(ev.clipUrl && ev.video && (['moment', 'stretch'].includes(ev.video.span) || /^gif/.test(ev.video.span))) } : null; // a cycle opens as a cycle
   window.open(location.pathname + '#photo=' + encodeURIComponent(url) + '&title=' + encodeURIComponent(photoTitle(ev)) +
     (look ? '&look=' + encodeURIComponent(typeof look === 'string' ? look : JSON.stringify(look)) : '') +
@@ -8159,7 +8169,7 @@ for (const t of ['touchstart', 'pointerdown', 'contextmenu']) imgEl.addEventList
 const cycleGifs = new Map(); // frames[0] url → gif url
 function cycleGifFor(ev) {
   const k = ev.frames[0];
-  if (!cycleGifs.has(k)) cycleGifs.set(k, makeCycleGif(ev.frames.map(u => { const im = new Image(); im.src = u; return im; }), { ms: ev.frameMs, boomerang: ev.boomerang })
+  if (!cycleGifs.has(k)) cycleGifs.set(k, makeCycleGif(ev.frames.map(u => { const im = new Image(); im.src = u; return im; }), { ms: ev.frameMs, boomerang: ev.boomerang, hold: ev.holdMs || 0 })
     .then(b => { if (!b) return null; const u = URL.createObjectURL(b); liveUrls.add(u); return u; }).catch(() => null));
   return cycleGifs.get(k);
 }
@@ -8181,7 +8191,11 @@ function startCycle(ev) {
   // (the GIF is made only when someone starts pressing on the card's picture to save it — see below)
   cycleGifWant = () => cycleGifFor(ev).then(u => { if (u && cycleFor === key && selectedKey === key && imgEl.src !== u) { imgEl.dataset.gif = '1'; imgEl.src = u; } });
   const order = ev.boomerang ? [...imgs.keys(), ...[...imgs.keys()].slice(1, -1).reverse()] : [...imgs.keys()];
-  const ms = ev.frameMs || 500;
+  const ms = ev.frameMs || 500, hold = Math.max(0, ev.holdMs || 0), lastIdx = imgs.length - 1;
+  // (with a HOLD the last frame stays up longer: each step's length, and where each step starts in the round)
+  const durs = order.map(i => ms + (i === lastIdx ? hold : 0)), starts = []; { let a = 0; for (const d of durs) { starts.push(a); a += d; } }
+  const roundMs = durs.reduce((a, b) => a + b, 0);
+  const posAt = (t) => { const e = ((t % roundMs) + roundMs) % roundMs; let p = 0; while (p + 1 < starts.length && starts[p + 1] <= e) p++; return p; };
   cycleFor = key;
   const live = () => selectedKey === key && cycleFor === key;
   let t0 = 0, shown = 0;
@@ -8196,20 +8210,20 @@ function startCycle(ev) {
   const step = () => {
     if (!live()) return;
     if (cardGrowing) { cycleTimer = setTimeout(() => requestAnimationFrame(step), 60); return; } // (holds still while the card grows back: nothing to repaint mid-animation)
-    let now = performance.now(), n = Math.floor((now - t0) / ms);
-    if (n > 0 && (n % order.length) !== shown) {
-      n = Math.max(n, 1); const pos = n % order.length, late = now - (t0 + n * ms);
-      if (late > 60) t0 += late; // came late (the phone was busy): this frame still gets its full time — no rushed frame after
+    let now = performance.now(), el = now - t0, pos = posAt(el);
+    if (pos !== shown) {
+      const rs = Math.floor(el / roundMs) * roundMs, late = el - (rs + starts[pos]);
+      if (late > 60) { t0 += late; el -= late; } // came late (the phone was busy): this frame still gets its full time — no rushed frame after
       shown = pos; paint(order[pos]); cycleFlipped();
     }
-    const wait = t0 + (n + 1) * ms - performance.now();
+    const rs = Math.floor(el / roundMs) * roundMs, wait = t0 + rs + starts[pos] + durs[pos] - performance.now();
     cycleTimer = setTimeout(() => requestAnimationFrame(step), Math.max(0, wait - 6)); // wake just before the beat, draw on the frame
   };
   Promise.all(imgs.map(im => im.decode ? im.decode().catch(() => {}) : null)).then(() => {
     if (!live()) return;
     for (const im of imgs) { try { if (im.naturalWidth) cardImage(im); } catch (e) {} } // card copies ready ahead too
     t0 = performance.now(); shown = 0;
-    cycleTimer = setTimeout(() => requestAnimationFrame(step), ms - 6);
+    cycleTimer = setTimeout(() => requestAnimationFrame(step), durs[0] - 6);
   });
 }
 const ease01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -8776,7 +8790,7 @@ const livePhotos = [], liveUsed = new Set(), liveUrls = new Set();
 // little animation made from its one Commons picture — the editor just moves its settings frame to frame
 // (curatorRenderCycle). A photo then carries frames: [frame URLs] (frames[0] is imageUrl), boomerang and
 // frameMs, and its card plays them on loop / back and forth for as long as it's open. 'still' = as before.
-const PHOTO_FIELDS = ['imageUrl', 'origUrl', 'credit', 'source', 'look', 'frames', 'boomerang', 'frameMs', 'anim', 'srcs', 'video', 'clipUrl', 'origin', 'remix', 'bucketItem']; // what a light copies from its photo
+const PHOTO_FIELDS = ['imageUrl', 'origUrl', 'credit', 'source', 'look', 'frames', 'boomerang', 'frameMs', 'holdMs', 'anim', 'srcs', 'video', 'clipUrl', 'origin', 'remix', 'bucketItem']; // what a light copies from its photo
 const photoFields = (p) => Object.fromEntries(PHOTO_FIELDS.map(k => [k, p[k] ?? null]));
 let liveRun = 0, liveBeat = 0; // (unused now: each lane below keeps its own)
 // TWO LANES: two hidden editors make sample pictures side by side (one at a time held the map to 7–10 lights)
@@ -9235,7 +9249,7 @@ async function bucketMadePic(it) {
     const blobs = await Promise.all(Array.from({ length: m.n }, (_, i) => fetch(bucketFile(it, 'f' + i + '.png')).then(x => { if (!x.ok) throw new Error('frame ' + i); return x.blob(); })));
     const M = m.meta || {}, S = it.saved;
     const srcUrls = m.srcs ? Array.from({ length: m.srcs }, (_, i) => bucketFile(it, 's' + i + '.jpg')) : null;
-    const made = { blobs, blob: blobs[0], settings: M.settings || null, look: M.settings || null, anim: M.anim || {}, boomerang: !!M.boomerang, frameMs: M.frameMs || 500, video: M.video || null,
+    const made = { blobs, blob: blobs[0], settings: M.settings || null, look: M.settings || null, anim: M.anim || {}, boomerang: !!M.boomerang, frameMs: M.frameMs || 500, holdMs: M.holdMs || 0, video: M.video || null,
       srcUrls, origUrl: srcUrls ? srcUrls[0] : bucketFile(it, 'src'), clipUrl: S.kind === 'gif' || S.kind === 'video' ? bucketFile(it, 'src') : null };
     if (S.kind === 'still') { made.blobs = null; made.anim = null; }
     return { blob: null, credit: it.credit, title: it.title, source: it.page, origin: originOf(it), item: it, __made: made };
@@ -9247,7 +9261,7 @@ async function bucketKeepMade(it, made) {
     const b64 = async (b) => { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
     const frames = await Promise.all((made.blobs || [made.blob]).map(b64)), srcs = made.srcBlobs ? await Promise.all(made.srcBlobs.map(b64)) : null;
     await fetch(`${WORKER_BASE_URL}/curate/bucket/made?id=${encodeURIComponent(it.id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ frames, srcs, meta: { settings: made.settings || null, anim: made.anim || null, boomerang: !!made.boomerang, frameMs: made.frameMs || 500, video: made.video || null } }) });
+      body: JSON.stringify({ frames, srcs, meta: { settings: made.settings || null, anim: made.anim || null, boomerang: !!made.boomerang, frameMs: made.frameMs || 500, holdMs: made.holdMs || 0, video: made.video || null } }) });
   } catch (e) { console.warn('gallery: couldn’t keep the made frames —', e.message); }
 }
 // one candidate (a pool's, or the bucket's — same shape) → a picture ready to be made, or null if it won't do
@@ -9316,7 +9330,7 @@ async function renderSaved(ed, pic) {
   const anim = {}; try { const labels = Object.fromEntries(ed.curatorControls().sliders.map(x => [x.id, x.label])); const ids = new Set(S.frames.flatMap(f => Object.keys(f.sliders || {})));
     for (const id of ids) { const vals = S.frames.map(f => +(f.sliders || {})[id] || 0); if (new Set(vals).size > 1) anim[labels[id] || id] = vals; } } catch (e) {}
   if (S.kind === 'still') return { blob: blobs[0], look: settings, settings };
-  return { blobs, blob: blobs[0], srcBlobs, look: settings, settings, anim, boomerang: !!S.boom, frameMs: S.ms || 500,
+  return { blobs, blob: blobs[0], srcBlobs, look: settings, settings, anim, boomerang: !!S.boom, frameMs: S.ms || 500, holdMs: +S.hold || 0,
     video: S.kind === 'cycle' ? null : { ...(S.video || {}), ...(S.kind === 'video' ? { start: +S.start || 0, seconds: +((S.dt || 0) * (n - 1)).toFixed(2) } : {}) } };
 }
 // SENT TO TEST-LAMP-1: samples made from what was actually sent to test-lamp-1 with the Gallery toggle on — the
@@ -9327,11 +9341,12 @@ async function renderSaved(ed, pic) {
 const LAMP1_ID = 'test-lamp-1';
 let lamp1Cache = null, lamp1At = 0; const lamp1Round = new Set();
 function lampFileFrames(buf) {
-  const u = new Uint8Array(buf), dv = new DataView(buf); let off = 8, W = 400, H = 300, n = 0, ms = 500, boom = false; const raw = [];
+  const u = new Uint8Array(buf), dv = new DataView(buf); let off = 8, W = 400, H = 300, n = 0, ms = 500, boom = false, hold = 0; const raw = [];
   while (off + 8 <= u.length) {
     const len = dv.getUint32(off), type = String.fromCharCode(u[off + 4], u[off + 5], u[off + 6], u[off + 7]), d = u.subarray(off + 8, off + 8 + len);
     if (type === 'epRa') { W = (d[0] << 8) | d[1]; H = (d[2] << 8) | d[3]; n = d[5]; ms = (d[6] << 8) | d[7]; }
     else if (type === 'epBm') boom = d[0] === 1;
+    else if (type === 'epHd') hold = (d[0] << 8) | d[1]; // (ms the last frame rests)
     else if (type === 'epRb') raw.push(d);
     else if (type === 'IEND') break;
     off += 12 + len;
@@ -9339,7 +9354,7 @@ function lampFileFrames(buf) {
   if (!raw.length) return null;
   if (!n && raw[0].length >= 5) { W = (raw[0][0] << 8) | raw[0][1]; H = (raw[0][2] << 8) | raw[0][3]; raw[0] = raw[0].subarray(5); } // (a still)
   const row = Math.ceil(W / 8);
-  return { W, H, ms, boom, frames: raw.map(d => { const g = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) g[y * W + x] = (d[y * row + (x >> 3)] >> (7 - (x & 7))) & 1 ? 255 : 0; return g; }) };
+  return { W, H, ms, boom, hold, frames: raw.map(d => { const g = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) g[y * W + x] = (d[y * row + (x >> 3)] >> (7 - (x & 7))) & 1 ? 255 : 0; return g; }) };
 }
 async function lamp1Pic() {
   if (!lamp1Cache || Date.now() - lamp1At > 120e3) {
@@ -9359,7 +9374,7 @@ async function lamp1Pic() {
       lamp1Trouble = '';
       return { blob: null, credit: 'sent to ' + LAMP1_ID + ' · ' + when, title: 'sent to ' + LAMP1_ID, source: null, origin: { id: 'lamp:' + e.itemId, host: 'lamp' },
         __sub: cyc ? 'cycle' : 'still', __k: cyc ? 'cycle' : 'still',
-        __made: { blobs: cyc ? blobs : null, blob: blobs[0], settings: e.settings || null, look: e.settings || null, anim: cyc ? {} : null, boomerang: L.boom, frameMs: Math.max(100, L.ms || 500), video: null, origUrl: e.imageUrl } };
+        __made: { blobs: cyc ? blobs : null, blob: blobs[0], settings: e.settings || null, look: e.settings || null, anim: cyc ? {} : null, boomerang: L.boom, frameMs: Math.max(100, L.ms || 500), holdMs: L.hold || 0, video: null, origUrl: e.imageUrl } };
     } catch (er) { console.warn('gallery: a test-lamp-1 send failed —', er.message); }
   }
   lamp1Trouble = 'its sends won’t load'; window.__mockKindLabel && window.__mockKindLabel();
@@ -9662,7 +9677,7 @@ async function fillLane(lane) {
       const origUrl = made1.origUrl || (srcs ? srcs[0] : URL.createObjectURL(pic.blob)); liveUrls.add(origUrl);
       recentNote(pic); // (kept for "recent ▸")
       livePhotos.push({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, origUrl, credit: pic.credit, source: pic.source, look, origin: pic.origin || (pic.item ? originOf(pic.item) : null), bucketItem: pic.item || null, // (origin: where it's from — from the pool's record, else from the source itself)
-        frames, boomerang: frames ? !!made1.boomerang : null, frameMs: frames ? made1.frameMs || 500 : null, anim: frames ? made1.anim || null : null,
+        frames, boomerang: frames ? !!made1.boomerang : null, frameMs: frames ? made1.frameMs || 500 : null, holdMs: frames ? made1.holdMs || 0 : 0, anim: frames ? made1.anim || null : null,
         srcs, video: made1.video ? { ...made1.video, loop: !made1.boomerang } : null,
         // every video / GIF cycle keeps its downloaded clip / GIF while its lights are around: the photo tab's motion
         // dials re-pick frames from it (and it's shown below there for moment / stretch / GIF cycles)
@@ -9728,7 +9743,7 @@ async function makeMockRemix(ed) {
   const pid = String(P.itemId || P.id), place = placeName(P.sentGeo) || '';
   const lineage = [{ id: pid, place }, ...(Array.isArray(P.lineage) ? P.lineage : P.parent ? [{ id: String(P.parent), place: P.parentPlace || '' }] : [])].slice(0, 5);
   livePhotos.unshift({ imageId: 'live-' + (++mockImageSeq), imageUrl: url, origUrl: P.origUrl, credit: P.credit, source: P.source, look: made1.settings || made1.look, origin: P.origin || null, bucketItem: P.bucketItem || null,
-    frames, boomerang: frames ? !!made1.boomerang : null, frameMs: frames ? made1.frameMs || 500 : null, anim: frames ? made1.anim || null : null,
+    frames, boomerang: frames ? !!made1.boomerang : null, frameMs: frames ? made1.frameMs || 500 : null, holdMs: frames ? (made1.holdMs ?? P.holdMs ?? 0) : 0, anim: frames ? made1.anim || null : null,
     srcs: P.srcs || null, video: P.video || null, clipUrl: P.clipUrl || null,
     remix: { id: pid, place, lineage, home: { city: P.downloadGeo.city, region: P.downloadGeo.region, country: P.downloadGeo.country, lat: P.downloadGeo.lat, lon: P.downloadGeo.lon } } });
   console.log('gallery: sample remix of light', pid, 'from', place);

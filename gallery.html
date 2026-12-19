@@ -3361,19 +3361,24 @@ function drawEvents(lw, pr) {
         if (j > i && Math.hypot(items[j].x - it.x, items[j].y - it.y) < BAR_JOIN_PX) par[find(j)] = find(i);
     });
     const groups = new Map(); items.forEach((it, i) => { if (it.pick) return; const r = find(i); (groups.get(r) || groups.set(r, []).get(r)).push(it); });
-    const slotOf = new Map();
+    const slotOf = new Map(), clusterOf = new Map(); lightClusters = clusterOf;
     for (const mem of groups.values()) {
       if (mem.length < 2 || mem.every(it => it.g === mem[0].g)) continue;
       // laid out on screen (left to right in the order they sit), centred on the cluster, up to BAR_ROW_MAX a row
       const sx = (it) => it.x * cg - it.y * sg; mem.sort((a, b) => sx(a) - sx(b) || b.s - a.s);
       const cx0 = mem.reduce((t, it) => t + it.x, 0) / mem.length, cy0 = mem.reduce((t, it) => t + it.y, 0) / mem.length;
-      const rows = Math.ceil(mem.length / BAR_ROW_MAX);
-      mem.forEach((it, n) => {
-        const row = Math.floor(n / BAR_ROW_MAX), inRow = Math.min(BAR_ROW_MAX, mem.length - row * BAR_ROW_MAX), col = n - row * BAR_ROW_MAX;
-        const ox = (col - (inRow - 1) / 2) * (BAR_W + BAR_GAP), oy = (row - (rows - 1) / 2) * (BAR_H + BAR_GAP + 1);
-        // (screen-level offsets turned back by the map's spin, so rows lie flat on screen)
-        slotOf.set(it.id, [cx0 + ox * cg + oy * sg - it.x, cy0 - ox * sg + oy * cg - it.y]);
-      });
+      const rows = Math.ceil(mem.length / BAR_ROW_MAX), wOf = (it) => it.s ? BAR_DOT : BAR_W;
+      for (let row = 0; row < rows; row++) {
+        const rm = mem.slice(row * BAR_ROW_MAX, row * BAR_ROW_MAX + BAR_ROW_MAX);
+        const tot = rm.reduce((t, it) => t + wOf(it), 0) + BAR_GAP * (rm.length - 1); let x = -tot / 2;
+        const oy = (row - (rows - 1) / 2) * (BAR_H + BAR_GAP + 1);
+        for (const it of rm) {
+          const ox = x + wOf(it) / 2; x += wOf(it) + BAR_GAP;
+          // (screen-level offsets turned back by the map's spin, so rows lie flat on screen)
+          slotOf.set(it.id, [cx0 + ox * cg + oy * sg - it.x, cy0 - ox * sg + oy * cg - it.y]);
+        }
+      }
+      for (const it of mem) clusterOf.set(it.id, mem); // (a tap on any of them zooms in until they come apart)
     }
     const tNow = performance.now(), dt = Math.min(100, tNow - (iconOffT || tNow)); iconOffT = tNow;
     const a = dt > 0 ? 1 - Math.exp(-dt / BAR_EASE_MS) : 1, seen = new Set();
@@ -3384,7 +3389,7 @@ function drawEvents(lw, pr) {
       if (b > 0.002) { const e = b * b * (3 - 2 * b); iconBar.set(it.id, e); iconOff.set(it.id, [o[0] * e, o[1] * e]); }
     }
     for (const id of iconOffSmooth.keys()) if (!seen.has(id)) iconOffSmooth.delete(id);
-  } else { iconOffSmooth.clear(); iconOffT = 0; }
+  } else { iconOffSmooth.clear(); iconOffT = 0; lightClusters = new Map(); }
   lightIconOffsets = iconOff; // for taps: each icon is tapped where it's drawn
   const offP = (id, p) => { const o = iconOff.get(id); return o ? [p[0] + o[0] / transform.k, p[1] + o[1] / transform.k] : p; };
   const ptOf = (id) => iconBar.get(id) || 0; // (routes from clustered lights are drawn quieter)
@@ -3478,10 +3483,11 @@ function drawEvents(lw, pr) {
       const sel = g === selCircle;
       const ks = 1, fp = 0, eb = sel ? 0 : barOf('s|' + g); // eb: 0 = full icon … 1 = its cluster bar
       const ipC = groupIP.get(g) ?? 1, R_DOT = R_DOT0 * (ipC < 1 ? INTRO_EASE(ipC) : 1);
-      if (p && ipC > 0 && eb > 0.01) { // a rounded lime bar (on its way to or from one)
-        const d = R_DOT * 2, w = pr(d + (BAR_W - d) * eb), h = pr(d + (BAR_H - d) * eb), r = pr(R_DOT + (1.3 - R_DOT) * eb);
-        barShape(p, w, h, r); ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * (1 - eb);
-        ctx.fillStyle = eb > 0.5 ? 'rgba(181,251,0,0.95)' : lightFill(0, 0, pr(R_DOT)); ctx.fill(); ctx.shadowBlur = 0; ctx.restore();
+      if (p && ipC > 0 && eb > 0.01) { // in a row: still a round dot, a little smaller, its glow drawn in
+        const rr = pr(R_DOT + (BAR_DOT / 2 - R_DOT) * eb);
+        ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, Math.PI * 2);
+        ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * (1 - eb);
+        ctx.fillStyle = lightFill(p[0], p[1], rr); ctx.fill(); ctx.shadowBlur = 0;
         return;
       }
       if (p && ipC > 0) {
@@ -3553,12 +3559,14 @@ function drawEvents(lw, pr) {
   for (const f of circleDraws) f();
   if (events.length) routeBornSeeded = true; // from here on, newly seen routes draw out
 }
+let lightClusters = new Map(); // icon id → the cluster row it sits in (taps on a row zoom in)
 let lightIconOffsets = new Map(); // crowded icons' on-screen nudges (px, before the map's spin), for taps
 // a received square stays a sage square all the way down to a point (just solid, so it still reads small);
 // its lime edge thins to a hairline rather than vanishing, so it keeps its look
 const pointFill = (f) => `rgba(182,197,155,${0.95 + 0.05 * f})`;
 const BAR_JOIN_PX = 13;     // lights closer than this on screen join a cluster bar
-const BAR_W = 3.4, BAR_H = 10, BAR_GAP = 1.3; // each bar (px) and the gap between neighbours
+const BAR_W = 3.4, BAR_H = 10, BAR_GAP = 1.3; // each received square's bar (px) and the gap between neighbours
+const BAR_DOT = 5;          // a sent light in a row: a small round dot, sandwiched between the bars
 const BAR_ROW_MAX = 12;     // a longer cluster stacks into more rows
 const BAR_EASE_MS = 240;    // how quickly an icon eases into / out of its bar
 const CROWD_FULL_PX = 16;   // nearest neighbour at least this far away on screen: full icon
@@ -3746,8 +3754,15 @@ canvas.addEventListener('click', (e) => {
   // card open, a tap on empty map just closes it instead of zooming
   // (docked view is look-only: a tap there just pops the map out, as before)
   if (!docked) {
+    // thumbnails up: a tap elsewhere on the map only puts them away (the lift that ends the hold isn't that tap)
+    if (peekEl && !peekEl.classList.contains('fading')) { if (canvasDownAt > peekOpenedAt) peekFadeNow(); return; }
     const mx = e.clientX - rect.left, my = e.clientY - rect.top;
     const hit = hitTestEvents(mx, my);
+    // a tap on a cluster row: zoom in (about the row) until its lights stand apart, so the one wanted can be picked
+    if (hit && hit.part !== 'route' && !in3D) {
+      const id = hit.part === 'sent' ? 's|' + groupKeyOf(hit.ev) : 'r|' + evKey(hit.ev), mem = lightClusters.get(id);
+      if (mem && mem.length > 1 && zoomApartCluster(mem)) return;
+    }
     // a second tap on the light whose card is already open: into 3D, right there
     if (hit && hit.part !== 'route' && cardEl.classList.contains('open') && selectedKey && (evKey(hit.ev) === selectedKey || (selectedGroup && groupKeyOf(hit.ev) === selectedGroup))) {
       const ll = lightLonLat(hit.ev, hit.part); if (ll) { enter3D(ll[0], ll[1]); return; }
@@ -3784,6 +3799,27 @@ canvas.addEventListener('click', (e) => {
     enter3D(lonlat[0], lonlat[1]);
   }
 });
+
+let canvasDownAt = 0;
+canvas.addEventListener('pointerdown', () => { canvasDownAt = performance.now(); }, true);
+function zoomApartCluster(mem) {
+  const k = transform.k, [kMin, kMax] = zoomBehavior.scaleExtent();
+  // (lights at the very same spot never come apart however far in: they're left in their row, where each can be
+  // tapped on its own — only the ones that DO stand apart decide how far to zoom)
+  let dmin = Infinity; for (let i = 0; i < mem.length; i++) for (let j = i + 1; j < mem.length; j++) { const d = Math.hypot(mem[i].x - mem[j].x, mem[i].y - mem[j].y); if (d > 0.3) dmin = Math.min(dmin, d); }
+  if (!isFinite(dmin)) return false;
+  const cap = Math.min(kMax, handoffK() * 0.9); // (never so far it tips over into 3D)
+  if (k >= cap * 0.97) return false; // already as close as the flat map goes: the tap just picks the light
+  const k2 = Math.min(cap, Math.max(k * 1.5, k * (BAR_JOIN_PX * 1.9) / Math.max(0.05, dmin)));
+  // the row's middle stays put on screen while the map grows about it
+  const ux = mem.reduce((t, it) => t + it.x, 0) / mem.length / k, uy = mem.reduce((t, it) => t + it.y, 0) / mem.length / k;
+  const g = rotationGamma * Math.PI / 180, dx = ux - discCenter.x, dy = uy - discCenter.y;
+  const vx = discCenter.x + dx * Math.cos(g) - dy * Math.sin(g), vy = discCenter.y + dx * Math.sin(g) + dy * Math.cos(g);
+  const sx = transform.x + k * vx, sy = transform.y + k * vy;
+  const target = d3.zoomIdentity.translate(sx - k2 * vx, sy - k2 * vy).scale(Math.max(kMin, k2));
+  d3.select(canvas).interrupt().transition().duration(750).ease(d3.easeCubicInOut).call(zoomBehavior.transform, target);
+  wake(); return true;
+}
 
 // ============================================================
 // DOCK/UNDOCK TRANSITIONS: rather than animating the map's own transform
@@ -6955,6 +6991,7 @@ function screenPointFor3D(ev, part) {
 // ground with a card open just closes it
 function onTerrainMapClick(e) {
   if (transitioning || !lightLayersReady || cardTapJustNow()) return; // (a tap on the card's text: see CARD TAPS)
+  if (peekEl && !peekEl.classList.contains('fading')) { if (performance.now() - peekOpenedAt > 400) peekFadeNow(); return; } // (thumbnails up: the tap just puts them away)
   const map = terrainMapInstance, { x, y } = e.point;
   const byKey = (k) => events.find(ev => evKey(ev) === k);
   const MARK_R = 18, LINE_R = 10;
@@ -7637,7 +7674,7 @@ document.getElementById('ecRemix').addEventListener('click', (e) => {
 // that light's card; tap anywhere else, or move the map, and they go. ----
 const peekViewed = []; // most recent first: { key, at }
 function peekNoteViewed(ev) { if (!ev) return; const k = evKey(ev); const i = peekViewed.findIndex(x => x.key === k); if (i >= 0) peekViewed.splice(i, 1); peekViewed.unshift({ key: k, at: Date.now() }); if (peekViewed.length > 6) peekViewed.length = 6; }
-let peekEl = null;
+let peekEl = null, peekOpenedAt = 0;
 function peekClose() { clearTimeout(peekFadeT);
   // an open card that didn't grow back out of a thumbnail fades back in, like a card opening
   if (document.body.classList.contains('peeking') && cardEl.classList.contains('open')) { try { cardEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' }); } catch (e) {} }
@@ -7743,7 +7780,7 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
     pk.addEventListener('click', (e) => { e.stopPropagation(); cardTapAt = performance.now(); peekClose(); revealHoldOnce = 650; cardEl.style.willChange = 'transform'; openCardFramedAt(front, it.part); revealHoldOnce = 0; setTimeout(() => { if (!cardGrowing) cardEl.style.willChange = ''; }, 1400); wake(); });
     el.appendChild(pk); setTimeout(() => pk.classList.add('in'), 20 + Math.min(i, 12) * 28);
   });
-  document.body.appendChild(el); peekEl = el; if (!(opt && opt.keepCard)) document.body.classList.add('peeking');
+  document.body.appendChild(el); peekEl = el; peekOpenedAt = performance.now(); if (!(opt && opt.keepCard)) document.body.classList.add('peeking');
   // they stay with their lights, like the cards: as the map moves, each keeps its place beside its light
   const follow = () => {
     if (peekEl !== el || el.classList.contains('fading')) return; // (fading: they hold still, leaving the frames to the card coming back)
@@ -7761,6 +7798,7 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
 }
 // they fade away about 1.5 s after the finger lifts (a tap on one before then opens it)
 let peekFadeT = 0;
+function peekFadeNow() { clearTimeout(peekFadeT); const el = peekEl; if (!el) return; peekCardFromThumb(el); el.classList.add('fading'); setTimeout(() => { if (peekEl === el) peekClose(); }, 500); }
 function peekFadeSoon() { clearTimeout(peekFadeT); const el = peekEl; if (!el) return; peekFadeT = setTimeout(() => { if (peekEl !== el) return; peekCardFromThumb(el); el.classList.add('fading'); setTimeout(() => { if (peekEl === el) peekClose(); }, 500); }, 2200); } // (2.2 s after the finger lifts)
 // as the thumbnails go, an open card whose light has one on screen grows back out of it (rather than that thumbnail
 // fading with the rest and the card fading in separately)

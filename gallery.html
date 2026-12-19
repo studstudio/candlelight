@@ -1808,7 +1808,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   html.dark .tmark.recv { background: #ba461c; border-color: #a82a16; }
   html.dark #keyTicker { background: #241c15; color: #cc5a2c; } /* (the nearby list: a dark panel, amber words) */
   html.dark #keyTicker .ktRow .tmark { border-color: #a82a16; }
-  html.dark #keyTicker .ktRow.sel { box-shadow: inset 0 0 0 1.5px rgba(214, 164, 24, 0.95), 0 0 8px rgba(214, 164, 24, 0.4), inset 0 0 8px rgba(214, 164, 24, 0.15); }
+  html.dark #keyTicker .ktRow.sel { box-shadow: inset 0 0 0 1.5px rgba(250, 152, 32, 0.95), 0 0 8px rgba(250, 152, 32, 0.4), inset 0 0 8px rgba(250, 152, 32, 0.15); }
   html.dark #keyTicker .near { text-decoration-color: rgba(186, 70, 28, 0.5); }
   html.dark #tickerList { color: #cc5a2c; } /* (the rolling route ticker: amber words, like the nearby list) */
   #map { transition: opacity 0.6s ease; }
@@ -3140,7 +3140,7 @@ let SAGE_RGB = '182,197,155', LIGHT_FILL_STOPS = ['rgba(250,255,90,0.88)', 'rgba
 function applyLightPalette(dark) {
   // (dark: fills amber; outlines, rings and routes a reddish amber)
   LIGHT_GREEN = dark ? '#a82a16' : '#b5fb00'; LIGHT_GREEN_RGB = dark ? '168,42,22' : '181,251,0';
-  SEL_YEL = dark ? '214,164,24' : '255,221,0'; SELECTED_ROUTE_COLOR = `rgba(${SEL_YEL},0.95)`; SELECTED_GLOW_RGB = dark ? '226,180,70' : '255,236,170';
+  SEL_YEL = dark ? '250,152,32' : '255,221,0'; SELECTED_ROUTE_COLOR = `rgba(${SEL_YEL},0.95)`; SELECTED_GLOW_RGB = dark ? '250,165,70' : '255,236,170';
   SAGE_RGB = dark ? '186,70,28' : '182,197,155';
   LIGHT_FILL_STOPS = dark ? ['rgba(214,96,44,0.94)', 'rgba(190,72,30,0.9)', 'rgba(160,50,20,0.84)'] : ['rgba(250,255,90,0.88)', 'rgba(203,255,0,0.80)', 'rgba(150,249,0,0.72)'];
   // (the picked light's outline and route stay yellow in both)

@@ -4652,11 +4652,11 @@ function installPaintEarth() {
   //   · green land: forest greens, speckled;
   //   · ice and snow: white and pale grey, spattered.
   // A little grain and a slow wash (value noise) keep it from looking flat; never black, never mud.
-  const PAINT = {
-    sea: [[105, 206, 241], [92, 194, 234]],
-    sand: [236, 214, 166], dune: [224, 190, 138], clay: [200, 128, 86], redclay: [178, 98, 66],
-    forest: [[112, 146, 92], [92, 128, 78], [138, 164, 104], [78, 112, 70]],
-    ice: [[246, 245, 241], [226, 230, 233], [210, 216, 221]],
+  const PAINT = { // just these: ocean blue; beige to red clay; forest green; white and grey
+    sea: [105, 206, 241],
+    beige: [236, 214, 166], clay: [182, 88, 56], // (clay: Arizona red rock)
+    forest: [104, 140, 88], forest2: [84, 118, 74],
+    ice: [244, 243, 239], ice2: [214, 219, 223],
   };
   const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
   const vnoise = (x, y, cell) => { const fx = x / cell, fy = y / cell, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
@@ -4675,20 +4675,14 @@ function installPaintEarth() {
       const i = (py * S + px) * 4, r = d[i], g = d[i + 1], b = d[i + 2];
       const lum = 0.3 * r + 0.59 * g + 0.11 * b, mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0;
       const wx = (gx0 + px) * zs, wy = (gy0 + py) * zs, wash = vnoise(wx, wy, 90), grain = hash(wx | 0, wy | 0);
+      // (spatter: only a few scattered pixels, faintly — never an all-over pattern)
+      const spat = grain < 0.03 ? 0.35 : 0;
       let c;
-      if ((b >= g - 4 && b > r + 8 && lum < 140) || (lum < 26 && b >= r)) { // sea (and the darkest bluish pixels: at this size those are water)
-        c = mixc(PAINT.sea[0], PAINT.sea[1], wash);
-      } else if (lum > 178 && sat < 0.16) { // ice and snow: white and pale grey, spattered
-        const k = grain < 0.12 ? 2 : grain < 0.4 ? 1 : 0; c = mixc(PAINT.ice[k], PAINT.ice[0], wash * 0.5);
-      } else if (g > r - 2 && g >= b) { // green: forest greens, speckled
-        const k = Math.floor(grain * 4) % 4, base = mixc(PAINT.forest[0], PAINT.forest[1], wash);
-        c = mixc(base, PAINT.forest[k], 0.45);
-      } else { // dry land: sand → dune → clay → red clay, by how red and how dark it is
-        const red = Math.max(0, Math.min(1, (r - g) / 60 + (150 - lum) / 220)), t = Math.max(0, Math.min(1, red * 0.85 + (wash - 0.5) * 0.3));
-        c = t < 0.33 ? mixc(PAINT.sand, PAINT.dune, t / 0.33) : t < 0.66 ? mixc(PAINT.dune, PAINT.clay, (t - 0.33) / 0.33) : mixc(PAINT.clay, PAINT.redclay, (t - 0.66) / 0.34);
-      }
-      const n = (grain - 0.5) * 10; // (a fine airbrush grain)
-      d[i] = c[0] + n; d[i + 1] = c[1] + n; d[i + 2] = c[2] + n; d[i + 3] = 255;
+      if ((b >= g - 4 && b > r + 8 && lum < 140) || (lum < 26 && b >= r)) c = PAINT.sea; // sea (and the darkest bluish pixels)
+      else if (lum > 178 && sat < 0.16) c = mixc(PAINT.ice, PAINT.ice2, spat); // ice and snow: white, the odd grey fleck
+      else if (g > r - 2 && g >= b) c = mixc(mixc(PAINT.forest, PAINT.forest2, wash * 0.6), spat ? PAINT.forest2 : PAINT.forest, spat); // green: forest, softly washed
+      else { const t = Math.max(0, Math.min(1, (r - g - 15) / 35 + (140 - lum) / 200)); // (redder ground goes red rock sooner) c = mixc(PAINT.beige, PAINT.clay, t); } // dry: beige through to red clay
+      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
     return { data: await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer() };

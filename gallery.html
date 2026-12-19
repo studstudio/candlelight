@@ -3761,7 +3761,12 @@ canvas.addEventListener('click', (e) => {
     // a tap on a cluster row: zoom in (about the row) until its lights stand apart, so the one wanted can be picked
     if (hit && hit.part !== 'route' && !in3D) {
       const id = hit.part === 'sent' ? 's|' + groupKeyOf(hit.ev) : 'r|' + evKey(hit.ev), mem = lightClusters.get(id);
-      if (mem && mem.length > 1 && zoomApartCluster(mem)) return;
+      if (mem && mem.length > 1) {
+        if (zoomApartCluster(mem)) return;
+        // too close together for the flat map (same-city lights sit ~0.6 km apart): into 3D right there, where the
+        // map goes close enough for each to stand on its own
+        const ll = lightLonLat(hit.ev, hit.part); if (ll) { enter3D(ll[0], ll[1]); return; }
+      }
     }
     // a second tap on the light whose card is already open: into 3D, right there
     if (hit && hit.part !== 'route' && cardEl.classList.contains('open') && selectedKey && (evKey(hit.ev) === selectedKey || (selectedGroup && groupKeyOf(hit.ev) === selectedGroup))) {
@@ -3804,13 +3809,14 @@ let canvasDownAt = 0;
 canvas.addEventListener('pointerdown', () => { canvasDownAt = performance.now(); }, true);
 function zoomApartCluster(mem) {
   const k = transform.k, [kMin, kMax] = zoomBehavior.scaleExtent();
-  // (lights at the very same spot never come apart however far in: they're left in their row, where each can be
-  // tapped on its own — only the ones that DO stand apart decide how far to zoom)
+  // (lights at the very same spot never come apart however far in — only the ones that DO stand apart decide how
+  // far to zoom)
   let dmin = Infinity; for (let i = 0; i < mem.length; i++) for (let j = i + 1; j < mem.length; j++) { const d = Math.hypot(mem[i].x - mem[j].x, mem[i].y - mem[j].y); if (d > 0.3) dmin = Math.min(dmin, d); }
   if (!isFinite(dmin)) return false;
   const cap = Math.min(kMax, handoffK() * 0.9); // (never so far it tips over into 3D)
-  if (k >= cap * 0.97) return false; // already as close as the flat map goes: the tap just picks the light
-  const k2 = Math.min(cap, Math.max(k * 1.5, k * (BAR_JOIN_PX * 1.9) / Math.max(0.05, dmin)));
+  const need = k * (BAR_JOIN_PX * 1.9) / Math.max(0.05, dmin);
+  if (need > cap) return false; // the flat map can't zoom in far enough for them to come apart: the caller goes to 3D
+  const k2 = Math.min(cap, Math.max(k * 1.5, need));
   // the row's middle stays put on screen while the map grows about it
   const ux = mem.reduce((t, it) => t + it.x, 0) / mem.length / k, uy = mem.reduce((t, it) => t + it.y, 0) / mem.length / k;
   const g = rotationGamma * Math.PI / 180, dx = ux - discCenter.x, dy = uy - discCenter.y;
@@ -7687,7 +7693,7 @@ function peekScreenPoint(ev, part) {
 }
 function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their sent places), keepCard (the open card stays) }
   peekClose();
-  const vw = innerWidth, barsTop = barsCv.getBoundingClientRect().top, TW = 64, TH = 48, GAP = 10;
+  const vw = innerWidth, barsTop = barsCv.getBoundingClientRect().top, GAP = 10; let TW = 64, TH = 48;
   const seenRank = new Map(peekViewed.map((x, i) => [x.key, i]));
   const items = [], seenPic = new Set();
   if (opt && opt.only) for (const ev of opt.only) { const pt = peekScreenPoint(ev, 'sent'); if (pt && pt[0] >= 4 && pt[0] <= vw - 4 && pt[1] >= 4 && pt[1] <= barsTop - 4) items.push({ ev, part: 'sent', x: pt[0], y: pt[1], seen: null }); }
@@ -7735,6 +7741,7 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
   for (const it of items) { const q = peekDrawnPoint(it.ev, it.part); if (q && (q[0] !== it.x || q[1] !== it.y)) { it.x = q[0]; it.y = q[1]; it.clustered = true; } }
   // the rings of spots further out, nearest first — so a crowded row's thumbnails fan out around it rather than
   // the ones that can't find room right beside their light being left out
+  if (items.length > 12) { TW = 52; TH = 39; } // (lots to show: each a little smaller, so more fit)
   const far = []; for (let gy = -5; gy <= 5; gy++) for (let gx = -4; gx <= 4; gx++) if (Math.abs(gx) > 1 || Math.abs(gy) > 1) far.push([gx * (TW + 6), gy * (TH + 6) - TH / 2]);
   far.sort((a, b) => Math.hypot(a[0], a[1] * 1.2) - Math.hypot(b[0], b[1] * 1.2));
   const tries = [[0, -GAP - TH], [0, GAP], [TW * 0.75, -TH / 2], [-TW * 0.75, -TH / 2], [TW * 0.8, -GAP - TH], [-TW * 0.8, -GAP - TH], [TW * 0.8, GAP], [-TW * 0.8, GAP]].concat(far); // (beside its light if there's room, else the nearest free spot further out)
@@ -7756,7 +7763,7 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
     const ln = document.createElementNS(svgNS, 'line'); r.ln = ln; ln.setAttribute('x1', it.x); ln.setAttribute('y1', it.y); ln.setAttribute('x2', cx); ln.setAttribute('y2', cy);
     const isOpen = cardEl.classList.contains('open') && selectedKey && (it.keys || [evKey(it.ev)]).includes(selectedKey); // (the green outline: only the card that's open now)
     ln.setAttribute('stroke', isOpen ? '#b5fb00' : 'rgba(242,233,216,0.55)'); ln.setAttribute('stroke-width', '1'); svg.appendChild(ln);
-    const pk = document.createElement('div'); r.pk = pk; pk.className = 'pk' + (isOpen ? ' seen' : '') + (it.stack ? ' stack' : ''); pk.dataset.key = evKey(it.ev); pk.dataset.keys = (it.keys || [evKey(it.ev)]).join(' '); pk.style.left = r.x + 'px'; pk.style.top = r.y + 'px';
+    const pk = document.createElement('div'); r.pk = pk; pk.className = 'pk' + (isOpen ? ' seen' : '') + (it.stack ? ' stack' : ''); pk.dataset.key = evKey(it.ev); pk.dataset.keys = (it.keys || [evKey(it.ev)]).join(' '); pk.style.left = r.x + 'px'; pk.style.top = r.y + 'px'; if (TW !== 64) { pk.style.width = TW + 'px'; pk.style.height = TH + 'px'; }
     // the picture shrunk properly (averaged, in halves): a dither pattern then reads as the shades it stands for
     const thumbInto = (im, url) => { const src = new Image(); src.onload = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.round(64 * dpr), h = Math.round(48 * dpr);
         let c = src, cw = src.naturalWidth, ch = src.naturalHeight;
@@ -7834,7 +7841,7 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
     placed.forEach(r => setTimeout(() => turn(r), 1800 + Math.random() * (PEEK_TURN_MS + PEEK_TURN_JITTER_MS)));
   }
 }
-const PEEK_MAX = 12;              // thumbnails on screen at once
+const PEEK_MAX = 22;              // thumbnails on screen at once
 const PEEK_TURN_MS = 5000, PEEK_TURN_JITTER_MS = 5000; // each one's turn comes round every 5–10 s (so a full screen swaps one every ~0.6 s)
 // they fade away about 1.5 s after the finger lifts (a tap on one before then opens it)
 let peekFadeT = 0;

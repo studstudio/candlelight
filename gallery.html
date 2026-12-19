@@ -7731,10 +7731,17 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
   items.sort((a, b) => (a.seen ?? 99) - (b.seen ?? 99));
   const placed = [], keepOut = [], overlaps0 = (r) => placed.some(q => r.x < q.x + q.w + 4 && q.x < r.x + r.w + 4 && r.y < q.y + q.h + 4 && q.y < r.y + r.h + 4), overlaps = (r) => overlaps0(r) || keepOut.some(q => r.x < q.x + q.w + 4 && q.x < r.x + r.w + 4 && r.y < q.y + q.h + 4 && q.y < r.y + r.h + 4);
   if (opt && opt.keepCard && cardEl.classList.contains('open')) { const c = cardEl.getBoundingClientRect(); keepOut.push({ x: c.left, y: c.top, w: c.width, h: c.height }); } // (thumbnails find room around the open card)
+  // lights folded into a cluster row: their thumbnail's line goes to where the light is DRAWN (its bar or dot)
+  for (const it of items) { const q = peekDrawnPoint(it.ev, it.part); if (q && (q[0] !== it.x || q[1] !== it.y)) { it.x = q[0]; it.y = q[1]; it.clustered = true; } }
+  // the rings of spots further out, nearest first — so a crowded row's thumbnails fan out around it rather than
+  // the ones that can't find room right beside their light being left out
+  const far = []; for (let gy = -5; gy <= 5; gy++) for (let gx = -4; gx <= 4; gx++) if (Math.abs(gx) > 1 || Math.abs(gy) > 1) far.push([gx * (TW + 6), gy * (TH + 6) - TH / 2]);
+  far.sort((a, b) => Math.hypot(a[0], a[1] * 1.2) - Math.hypot(b[0], b[1] * 1.2));
   for (const it of items) {
-    if (placed.length >= 30) break;
+    if (placed.length >= 40) break;
     const tries = [[0, -GAP - TH], [0, GAP], [TW * 0.75, -TH / 2], [-TW * 0.75, -TH / 2], [TW * 0.8, -GAP - TH], [-TW * 0.8, -GAP - TH], [TW * 0.8, GAP], [-TW * 0.8, GAP]];
-    for (const [dx, dy] of tries) {
+    const all = tries.concat(far); // (beside its light if there's room, else the nearest free spot further out)
+    for (const [dx, dy] of all) {
       const r = { x: Math.max(4, Math.min(vw - TW - 4, it.x - TW / 2 + dx)), y: Math.max(4, Math.min(barsTop - TH - 4, it.y + dy)), w: TW, h: TH };
       if (!overlaps(r)) { placed.push({ ...r, it, ox: r.x - it.x, oy: r.y - it.y }); break; } // (ox, oy: where it sits from its light — kept as the map moves)
     }
@@ -7785,7 +7792,7 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
   const follow = () => {
     if (peekEl !== el || el.classList.contains('fading')) return; // (fading: they hold still, leaving the frames to the card coming back)
     for (const r of placed) {
-      const pt = peekScreenPoint(r.it.ev, r.it.part); if (!pt) { r.pk.style.visibility = r.ln.style.visibility = 'hidden'; continue; }
+      const pt = peekDrawnPoint(r.it.ev, r.it.part); if (!pt) { r.pk.style.visibility = r.ln.style.visibility = 'hidden'; continue; }
       const x = pt[0] + r.ox, y = pt[1] + r.oy;
       if (r.lx === x && r.ly === y) continue; r.lx = x; r.ly = y; // (unmoved: nothing to write)
       r.pk.style.visibility = r.ln.style.visibility = '';
@@ -7798,6 +7805,13 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
 }
 // they fade away about 1.5 s after the finger lifts (a tap on one before then opens it)
 let peekFadeT = 0;
+// where a light is drawn on screen: its spot, plus the nudge into its cluster row if it's in one
+function peekDrawnPoint(ev, part) {
+  const pt = peekScreenPoint(ev, part); if (!pt) return null;
+  const o = lightIconOffsets.get(part === 'sent' ? 's|' + groupKeyOf(ev) : 'r|' + evKey(ev)); if (!o) return pt;
+  const g = rotationGamma * Math.PI / 180;
+  return [pt[0] + o[0] * Math.cos(g) - o[1] * Math.sin(g), pt[1] + o[0] * Math.sin(g) + o[1] * Math.cos(g)];
+}
 function peekFadeNow() { clearTimeout(peekFadeT); const el = peekEl; if (!el) return; peekCardFromThumb(el); el.classList.add('fading'); setTimeout(() => { if (peekEl === el) peekClose(); }, 500); }
 function peekFadeSoon() { clearTimeout(peekFadeT); const el = peekEl; if (!el) return; peekFadeT = setTimeout(() => { if (peekEl !== el) return; peekCardFromThumb(el); el.classList.add('fading'); setTimeout(() => { if (peekEl === el) peekClose(); }, 500); }, 2200); } // (2.2 s after the finger lifts)
 // as the thumbnails go, an open card whose light has one on screen grows back out of it (rather than that thumbnail

@@ -1439,8 +1439,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   /* NEARBY TICKER (from the key): a little rounded drop-down, top left — sage-olive with lime text, closest lights first */
   #keyTicker { position: fixed; left: 6px; top: calc(env(safe-area-inset-top, 0px) + 6px); z-index: 40; width: var(--ktW, 230px); max-width: calc(100vw - 12px);
                background: #6c7a4a; color: var(--lightgreen); border-radius: 11px; padding: 0 0 4px; overflow: hidden; box-shadow: 0 6px 18px rgba(30, 24, 10, 0.28);
-               font: 10.5px 'SF Mono', Menlo, monospace; letter-spacing: 0.03em; transform-origin: top left; transform: translateY(-6px) scaleY(0.7);
-               opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.22s ease, width 0.6s cubic-bezier(.4,0,.2,1); }
+               font: 10.5px 'SF Mono', Menlo, monospace; letter-spacing: 0.03em; transform-origin: top left; /* (no slide or unfold: it simply fades in where it sits) */
+               opacity: 0; pointer-events: none; transition: opacity 0.35s ease, width 0.6s cubic-bezier(.4,0,.2,1); }
   #keyTicker.open { opacity: 1; transform: none; pointer-events: auto; }
   #keyTicker .ktRow { display: flex; align-items: center; gap: 7px; padding: 5px 11px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background 0.15s; }
   #keyTicker .ktRow:active { background: rgba(181, 251, 0, 0.12); }

@@ -202,6 +202,9 @@
   .play-tool.idle { opacity: 0.35; }
   .play-tool.active { color: var(--ember); } /* far right, balancing the + on the left */
   .tool-btn.active { color: var(--ember); }
+  /* SHADERS RETIRED: the shader button, its picker tray and its settings panel are gone from the editor (the code
+     behind them stays, unused — openShaderSheet returns at once) */
+  #shaderBtn, #shaderBackdrop, #shaderPanel, .empty-shader-link { display: none !important; }
   #shaderBtn { overflow: hidden; transition: width .38s cubic-bezier(.3,.9,.3,1), opacity .3s ease .08s; }
   #shaderBtn.rolled-in { width: 0; opacity: 0; pointer-events: none; }
   #shaderBtn:not(.rolled-in) { width: 48px; height: 44px; margin: -5px 0; }   /* a roomier tap target */
@@ -4475,7 +4478,8 @@ function buildShaderStrip() {
   });
   shaderStripKey = SHADERS.map(p => p.id).join(',');
 }
-function openShaderSheet() {
+function openShaderSheet() { return; } // (shaders retired from the editor)
+function openShaderSheet__retired() {
   if (!ensureGL()) { flashStatus("shaders need WebGL, which isn't available here", 'fail'); return; }
   if (shaderStripKey !== SHADERS.map(p => p.id).join(',')) buildShaderStrip(); // thumbnails are drawn once, then reused
   refreshPhotoThumbs();

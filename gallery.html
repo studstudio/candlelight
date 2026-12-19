@@ -1382,9 +1382,9 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   }
   /* TRANSPORT readout + arriving thumbnail */
   #transitHud { position: absolute; left: 0; right: 0; top: 24%; z-index: 30; pointer-events: none; text-align: center; opacity: 0; transition: opacity 0.5s ease;
-    font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; font-weight: 300; color: #f6efe0; text-shadow: 0 1px 8px rgba(10, 16, 14, 0.55), 0 0 2px rgba(10, 16, 14, 0.4); }
+    font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; font-weight: 300; color: var(--lightgreen); text-shadow: 0 1px 8px rgba(10, 16, 14, 0.6), 0 0 2px rgba(10, 16, 14, 0.5); }
   #transitHud.on { opacity: 1; } #transitHud.out { opacity: 0; transition-duration: 0.8s; }
-  #transitHud .th1 { font-size: 15px; letter-spacing: 0.14em; min-height: 1.3em; }
+  #transitHud .th1 { font-size: 11.5px; letter-spacing: 0.12em; min-height: 1.3em; }
   #transitHud .th2 { font-size: 11px; letter-spacing: 0.1em; opacity: 0.85; margin-top: 4px; }
   #transitHud .th3 { font-size: 10px; letter-spacing: 0.08em; opacity: 0.75; margin-top: 3px; }
   #eventCard.inTransit { opacity: 0 !important; pointer-events: none !important; }
@@ -7917,7 +7917,7 @@ function peekFadeNow() { clearTimeout(peekFadeT); const el = peekEl; if (!el) re
 function peekFadeSoon() { clearTimeout(peekFadeT); const el = peekEl; if (!el) return; peekFadeT = setTimeout(() => { if (peekEl !== el) return; peekCardFromThumb(el); el.classList.add('fading'); setTimeout(() => { if (peekEl === el) peekClose(); }, 500); }, 2200); } // (2.2 s after the finger lifts)
 // as the thumbnails go, an open card whose light has one on screen grows back out of it (rather than that thumbnail
 // fading with the rest and the card fading in separately)
-function peekCardFromThumb(el) {
+function peekCardFromThumb(el, opt) { // opt: { dur, fade } — a slower, softer grow (after a flight)
   if (!cardEl.classList.contains('open') || !selectedKey) return;
   const pk = el.querySelector('.pk[data-key="' + CSS.escape(selectedKey) + '"]') || el.querySelector('.pk[data-keys~="' + CSS.escape(selectedKey) + '"]'), pic = document.getElementById('ecImgWrap');
   if (!pk || !pic) return;
@@ -7929,7 +7929,10 @@ function peekCardFromThumb(el) {
   cardEl.style.transformOrigin = ox + 'px ' + oy + 'px'; cardEl.style.willChange = 'transform';
   cardGrowing = true;
   let an = null;
-  try { an = cardEl.animate([{ transform: 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px) scale(' + sc + ')' }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch (e) {}
+  const T0 = 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px) scale(' + sc + ')';
+  try { an = opt && opt.fade
+    ? cardEl.animate([{ transform: T0, opacity: 0.35 }, { opacity: 1, offset: 0.45 }, { transform: 'none', opacity: 1 }], { duration: opt.dur || 900, easing: 'cubic-bezier(.33,.0,.2,1)' })
+    : cardEl.animate([{ transform: T0 }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch (e) {}
   const done = () => { cardGrowing = false; cardEl.style.transformOrigin = ''; cardEl.style.willChange = ''; cardEl.dataset.far = ''; positionCard(); }; // (far: re-applies its own origin on the next frame)
   if (an) an.onfinish = an.oncancel = done; else done();
 }
@@ -10471,7 +10474,7 @@ function transport3D(ll, z, off, km, sx, sy) {
     setTimeout(() => { if (run === transportRun) pk.classList.add('in'); }, dur * 0.72);
     setTimeout(() => {
       cardEl.classList.remove('inTransit');
-      if (run === transportRun && cardEl.classList.contains('open')) { positionCard(); peekCardFromThumb(holder); }
+      if (run === transportRun && cardEl.classList.contains('open')) { positionCard(); peekCardFromThumb(holder, { dur: 1050, fade: true }); }
       setTimeout(() => holder.remove(), 500);
     }, dur + 60);
   }

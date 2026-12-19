@@ -1336,8 +1336,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     --water: #2b4c5c;
     --river: #3f6b7e;
     --land-line: #6e5b44;
-    --lightgreen: #c4521f;  /* outlines: a reddish amber */
-    --lightgreen2: #cc7c24; /* fills: a deep amber */
+    --lightgreen: #b8381a;  /* outlines: a reddish amber */
+    --lightgreen2: #c45a22; /* fills: a deep amber */
     --graticule: rgba(240, 224, 190, 0.07);
     --sphere-edge: #3a2f24;
     --text: rgba(242, 233, 216, 0.78);
@@ -1801,16 +1801,16 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   .tmark.flight { border-radius: 50%; } /* hollow circle */
   .tmark.recv { border-radius: 1px; background: var(--lightgreen2); }
   .tmark.recv.self { border-radius: 50%; } /* sent to themselves: round */
-  html.dark .tmark.flight { border-color: #c4521f; }
+  html.dark .tmark.flight { border-color: #b8381a; }
   /* the key, as the map draws them: sent a deep amber dot, received a deep amber square with a reddish-amber edge */
-  html.dark #legend .lgSent { background: #d68a2c !important; box-shadow: 0 0 4px rgba(196, 82, 31, 0.6); }
-  html.dark #legend .lgRecv { background: #cc7c24 !important; box-shadow: inset 0 0 0 1.3px #c4521f; }
-  html.dark .tmark.recv { background: #cc7c24; border-color: #c4521f; }
-  html.dark #keyTicker { background: #241c15; color: #e0a050; } /* (the nearby list: a dark panel, amber words) */
-  html.dark #keyTicker .ktRow .tmark { border-color: #c4521f; }
+  html.dark #legend .lgSent { background: #cc6428 !important; box-shadow: 0 0 4px rgba(184, 56, 26, 0.6); }
+  html.dark #legend .lgRecv { background: #c45a22 !important; box-shadow: inset 0 0 0 1.3px #b8381a; }
+  html.dark .tmark.recv { background: #c45a22; border-color: #b8381a; }
+  html.dark #keyTicker { background: #241c15; color: #d26a32; } /* (the nearby list: a dark panel, amber words) */
+  html.dark #keyTicker .ktRow .tmark { border-color: #b8381a; }
   html.dark #keyTicker .ktRow.sel { box-shadow: inset 0 0 0 1.5px rgba(255, 221, 0, 0.95), 0 0 8px rgba(255, 221, 0, 0.4), inset 0 0 8px rgba(255, 221, 0, 0.15); }
-  html.dark #keyTicker .near { text-decoration-color: rgba(204, 124, 36, 0.5); }
-  html.dark #tickerList { color: #e0a050; } /* (the rolling route ticker: amber words, like the nearby list) */
+  html.dark #keyTicker .near { text-decoration-color: rgba(196, 90, 34, 0.5); }
+  html.dark #tickerList { color: #d26a32; } /* (the rolling route ticker: amber words, like the nearby list) */
   #map { transition: opacity 0.6s ease; }
   #map.faded { opacity: 0; pointer-events: none; }
   #backBtn {
@@ -3139,9 +3139,9 @@ let LIGHT_GREEN = '#b5fb00', LIGHT_GREEN_RGB = '181,251,0';
 let SAGE_RGB = '182,197,155', LIGHT_FILL_STOPS = ['rgba(250,255,90,0.88)', 'rgba(203,255,0,0.80)', 'rgba(150,249,0,0.72)'];
 function applyLightPalette(dark) {
   // (dark: fills amber; outlines, rings and routes a reddish amber)
-  LIGHT_GREEN = dark ? '#c4521f' : '#b5fb00'; LIGHT_GREEN_RGB = dark ? '196,82,31' : '181,251,0';
-  SAGE_RGB = dark ? '204,124,36' : '182,197,155';
-  LIGHT_FILL_STOPS = dark ? ['rgba(236,160,64,0.94)', 'rgba(214,124,30,0.9)', 'rgba(184,92,18,0.84)'] : ['rgba(250,255,90,0.88)', 'rgba(203,255,0,0.80)', 'rgba(150,249,0,0.72)'];
+  LIGHT_GREEN = dark ? '#b8381a' : '#b5fb00'; LIGHT_GREEN_RGB = dark ? '184,56,26' : '181,251,0';
+  SAGE_RGB = dark ? '196,90,34' : '182,197,155';
+  LIGHT_FILL_STOPS = dark ? ['rgba(222,120,52,0.94)', 'rgba(200,92,34,0.9)', 'rgba(172,66,22,0.84)'] : ['rgba(250,255,90,0.88)', 'rgba(203,255,0,0.80)', 'rgba(150,249,0,0.72)'];
   // (the picked light's outline and route stay yellow in both)
   setBarsPalette(dark);
 }
@@ -3313,7 +3313,7 @@ const SPIN_GLOW_RGB = '235,255,40'; // neon lemon yellow the routes shift toward
 // route line colour: green, blending toward neon yellow with the spin glow
 function spinLineColour(glow, alpha) {
   // (read fresh each time: dark mode swaps the route colour)
-  const SPIN_G = LIGHT_GREEN_RGB.split(',').map(Number), SPIN_Y = (document.documentElement.classList.contains('dark') ? '255,140,50' : SPIN_GLOW_RGB).split(',').map(Number);
+  const SPIN_G = LIGHT_GREEN_RGB.split(',').map(Number), SPIN_Y = (document.documentElement.classList.contains('dark') ? '255,110,50' : SPIN_GLOW_RGB).split(',').map(Number);
   const m = Math.min(1, glow * 1.2);
   return `rgba(${SPIN_G.map((v, i) => Math.round(v + (SPIN_Y[i] - v) * m)).join(',')},${alpha})`;
 }
@@ -10307,7 +10307,7 @@ const REACH_FILL_MS = 1000;                // reach: a new segment's colour open
 const REACH_NOTCH_MS = 450; // a burst's notches drawing down, after the middle line
 const REACH_LINE_MS = 2600;                // reach: how long the lime line takes to draw across a segment once it's in
 let SAGE = [182, 197, 155], LIME = [181, 251, 0], FAINT = [239, 199, 136];
-function setBarsPalette(dark) { SAGE = dark ? [176, 104, 30] : [182, 197, 155]; LIME = dark ? [176, 70, 26] : [181, 251, 0]; FAINT = dark ? [44, 36, 28] : [239, 199, 136]; } // FAINT: the bars' track, a step deeper than the beige
+function setBarsPalette(dark) { SAGE = dark ? [170, 74, 28] : [182, 197, 155]; LIME = dark ? [166, 48, 22] : [181, 251, 0]; FAINT = dark ? [44, 36, 28] : [239, 199, 136]; } // FAINT: the bars' track, a step deeper than the beige
 const rgbC = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 const barsCv = document.createElement('canvas'); barsCv.id = 'dataBars';
 document.querySelector('main').appendChild(barsCv);

@@ -1802,6 +1802,10 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   .tmark.recv { border-radius: 1px; background: var(--lightgreen2); }
   .tmark.recv.self { border-radius: 50%; } /* sent to themselves: round */
   html.dark .tmark.flight { border-color: #c4521f; }
+  /* the key, as the map draws them: sent a deep amber dot, received a deep amber square with a reddish-amber edge */
+  html.dark #legend .lgSent { background: #d68a2c !important; box-shadow: 0 0 4px rgba(196, 82, 31, 0.6); }
+  html.dark #legend .lgRecv { background: #cc7c24 !important; box-shadow: inset 0 0 0 1.3px #c4521f; }
+  html.dark .tmark.recv { background: #cc7c24; border-color: #c4521f; }
   html.dark #keyTicker { background: #241c15; color: #e0a050; } /* (the nearby list: a dark panel, amber words) */
   html.dark #keyTicker .ktRow .tmark { border-color: #c4521f; }
   html.dark #keyTicker .ktRow.sel { box-shadow: inset 0 0 0 1.5px rgba(255, 221, 0, 0.95), 0 0 8px rgba(255, 221, 0, 0.4), inset 0 0 8px rgba(255, 221, 0, 0.15); }
@@ -1917,9 +1921,9 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   <div id="dashboard">
     <!-- tapping the key drops down the nearby ticker (top left): every light, closest to where the map is looking first -->
     <a id="legend" href="#" role="button" title="lights near here">
-      <div class="row"><span class="dot" style="background:var(--lightgreen)"></span> sent</div>
+      <div class="row"><span class="dot lgSent" style="background:var(--lightgreen)"></span> sent</div>
       <div class="row"><span class="dot" style="background:transparent;border:1.5px solid var(--lightgreen);opacity:0.7"></span> in flight</div>
-      <div class="row"><span class="dot" style="background:var(--lightgreen2);border-radius:2px"></span> received</div>
+      <div class="row"><span class="dot lgRecv" style="background:var(--lightgreen2);border-radius:2px"></span> received</div>
     </a>
     <div id="location">
       <div id="locationCity"></div>
@@ -2896,7 +2900,7 @@ function setDarkMode(on, quiet) {
   try { localStorage.setItem(DARK_KEY, on ? '1' : ''); } catch (e) {}
   const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', on ? '#17130f' : '#fdd48d');
   if (quiet) queueMicrotask(() => applyLightPalette(on)); // (on load: once the whole script has run and the palette is defined)
-  else { applyLightPalette(on); dockBaseKey = ''; draw(); wake(); }
+  else { applyLightPalette(on); dockBaseKey = ''; draw(); wake(); try { if (terrainMapInstance && terrainMapInstance.hasImage && terrainMapInstance.hasImage('light-sent')) addLightImages(terrainMapInstance); } catch (e) {} }
 }
 try { if (localStorage.getItem(DARK_KEY) === '1') setDarkMode(true, true); } catch (e) {}
 // where the moon is drawn on screen (canvas px), and how far round it a tap still counts
@@ -6765,7 +6769,7 @@ function lightImage(w, h, paint) {
 }
 function addLightImages(map) {
   const S = 2; // drawn at 2x, registered with pixelRatio 2
-  const add = (name, img) => { if (!map.hasImage(name)) map.addImage(name, img, { pixelRatio: S }); };
+  const add = (name, img) => { if (map.hasImage(name)) map.updateImage(name, img); else map.addImage(name, img, { pixelRatio: S }); }; // (updated in place when dark mode switches)
   add('light-sent', lightImage(40, 40, (c, cx, cy) => {
     const r = 3.9 * S, g = c.createRadialGradient(cx, cy, 0, cx, cy, r);
     g.addColorStop(0, LIGHT_FILL_STOPS[0]); g.addColorStop(0.45, LIGHT_FILL_STOPS[1]); g.addColorStop(1, LIGHT_FILL_STOPS[2]);
@@ -6774,14 +6778,14 @@ function addLightImages(map) {
   }));
   add('light-received', lightImage(40, 40, (c, cx, cy) => {
     const side = 7.8 * S, ow = 1.3 * S; // same size across as the sent dot
-    c.fillStyle = 'rgba(182,197,155,0.95)'; c.fillRect(cx - side / 2, cy - side / 2, side, side);
+    c.fillStyle = `rgba(${SAGE_RGB},0.95)`; c.fillRect(cx - side / 2, cy - side / 2, side, side);
     c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; c.shadowBlur = 6 * S * 0.7;
     c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; c.lineWidth = ow;
     c.strokeRect(cx - side / 2 + ow / 2, cy - side / 2 + ow / 2, side - ow, side - ow);
   }));
   add('light-self', lightImage(40, 40, (c, cx, cy) => { // self-send: the received marker as a filled circle
     const rr = 7.8 * S / 2, ow = 1.3 * S;
-    c.beginPath(); c.arc(cx, cy, rr, 0, Math.PI * 2); c.fillStyle = 'rgba(182,197,155,0.95)'; c.fill();
+    c.beginPath(); c.arc(cx, cy, rr, 0, Math.PI * 2); c.fillStyle = `rgba(${SAGE_RGB},0.95)`; c.fill();
     c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; c.shadowBlur = 6 * S * 0.7;
     c.beginPath(); c.arc(cx, cy, rr - ow / 2, 0, Math.PI * 2); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; c.lineWidth = ow; c.stroke();
   }));

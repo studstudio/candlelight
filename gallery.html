@@ -2703,7 +2703,7 @@ const SUN_VARIANTS = [
   [[0, [255, 242, 192, .95]], [.24, [255, 229, 150, .87]], [.5, [255, 214, 132, .54]], [.78, [255, 198, 122, .18]], [1, [255, 190, 118, 0]]], // E soft gold
   [[0, [255, 240, 184, .95]], [.22, [255, 226, 142, .88]], [.48, [255, 211, 126, .56]], [.76, [255, 196, 118, .19]], [1, [255, 188, 114, 0]]], // F warmer, a bit richer
 ];
-const SUN_SAT = 1.55; // how much richer the sun's colours are drawn than its listed stops
+const SUN_SAT = 1.7; // how much richer the sun's colours are drawn than its listed stops
 function sunStopsNow() {
   const u = (1 - Math.cos(2 * Math.PI * (performance.now() % SUN_CYCLE_MS) / SUN_CYCLE_MS)) / 2; // 0 → 1 → 0, easing at both ends
   const x = u * (SUN_VARIANTS.length - 1), i = Math.min(SUN_VARIANTS.length - 2, Math.floor(x)), f = x - i;
@@ -2713,14 +2713,15 @@ function sunStopsNow() {
 }
 function drawSun(c, p, r) {
   // faint wide glow (blooms out on load)
-  const sg = d3.easeCubicOut(glowIntro(SUN_GLOW_DELAY_MS, SUN_GLOW_MS));
+  const sg = 1; // (no fade-in: the sun is simply there from the first frame — its slow bloom on load looked off)
   const sp = halfSpinPulse('sun'); // spinning: the halo swells and brightens in pulses, like the routes
   const gR = r * (1.1 + 2.3 * sg) * (1 + 0.5 * sp); // grows from snug to its full 3.4 r
   c.save(); c.globalAlpha = sg;
   const glow = c.createRadialGradient(p[0], p[1], r * 0.5, p[0], p[1], gR);
-  glow.addColorStop(0,    'rgba(255, 210, 110, 0.38)'); // (warmer and richer than it was: a more vibrant sun)
-  glow.addColorStop(0.4,  'rgba(255, 192, 90, 0.13)');
-  glow.addColorStop(1,    'rgba(255, 180, 80, 0)');
+  // (a creamy, near-white warmth: a yellow wash laid thinly over the blue ocean reads as green)
+  glow.addColorStop(0,    'rgba(255, 236, 205, 0.34)');
+  glow.addColorStop(0.4,  'rgba(255, 228, 195, 0.11)');
+  glow.addColorStop(1,    'rgba(255, 222, 190, 0)');
   c.beginPath(); c.arc(p[0], p[1], gR, 0, Math.PI * 2);
   c.fillStyle = glow; c.fill();
   if (sp > 0.02) { c.globalAlpha = sg * 1.3 * sp; c.fill(); c.globalAlpha = sg * 0.6 * sp; c.fill(); } // the halo laid on again while spinning: clearly brighter
@@ -2728,12 +2729,16 @@ function drawSun(c, p, r) {
   // body: fading to fully transparent (no edge). On load it starts as before (a creamy white core → calm
   // yellow → pale orange) and slowly deepens to a richer yellow with much less white in the middle.
   const R2 = r * 1.7;
+  // UNDERLAY: a soft warm-cream disc first, so the sun's yellows sit on cream, not on blue — thin yellow over the
+  // ocean mixes to a sickly green and washes out; on cream it stays a clean, rich gold
+  { const u = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R2 * 0.95);
+    u.addColorStop(0, 'rgba(255, 246, 228, 1)'); u.addColorStop(0.45, 'rgba(255, 240, 215, 0.92)'); u.addColorStop(0.75, 'rgba(255, 232, 205, 0.45)'); u.addColorStop(1, 'rgba(255, 228, 200, 0)');
+    c.beginPath(); c.arc(p[0], p[1], R2, 0, Math.PI * 2); c.fillStyle = u; c.fill(); }
   const body = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R2);
   // (each colour pushed further from grey — SUN_SAT — and a touch more opaque: more vibrant and saturated)
   for (const [at, v] of sunStopsNow()) { const L = 0.3 * v[0] + 0.59 * v[1] + 0.11 * v[2], sat = (x) => Math.round(Math.max(0, Math.min(255, L + (x - L) * SUN_SAT)));
     body.addColorStop(at, `rgba(${sat(v[0])},${sat(v[1])},${sat(v[2])},${Math.min(1, v[3] * 1.15).toFixed(3)})`); }
   c.beginPath(); c.arc(p[0], p[1], R2, 0, Math.PI * 2);
-  c.globalAlpha = 0.55 + 0.45 * sg; // the body warms up with its halo
   c.fillStyle = body; c.fill(); c.globalAlpha = 1;
 }
 

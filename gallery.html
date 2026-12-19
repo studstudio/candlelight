@@ -1380,6 +1380,18 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     0%,100% { background-position: 0 0, 0 0, 0 0, 0 0, 0 0; }
     50% { background-position: 18px 10px, -14px 8px, 12px -9px, -16px -6px, 0 0; }
   }
+  /* TRANSPORT readout + arriving thumbnail */
+  #transitHud { position: absolute; left: 0; right: 0; top: 24%; z-index: 30; pointer-events: none; text-align: center; opacity: 0; transition: opacity 0.5s ease;
+    font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; font-weight: 300; color: #f6efe0; text-shadow: 0 1px 8px rgba(10, 16, 14, 0.55), 0 0 2px rgba(10, 16, 14, 0.4); }
+  #transitHud.on { opacity: 1; } #transitHud.out { opacity: 0; transition-duration: 0.8s; }
+  #transitHud .th1 { font-size: 15px; letter-spacing: 0.14em; min-height: 1.3em; }
+  #transitHud .th2 { font-size: 11px; letter-spacing: 0.1em; opacity: 0.85; margin-top: 4px; }
+  #transitHud .th3 { font-size: 10px; letter-spacing: 0.08em; opacity: 0.75; margin-top: 3px; }
+  #eventCard.inTransit { opacity: 0 !important; pointer-events: none !important; }
+  #transitThumb .pk { position: fixed; width: 52px; height: 39px; border-radius: 3px; overflow: hidden; z-index: 29; background: #000;
+    box-shadow: 0 0 0 1px rgba(242, 233, 216, 0.55), 0 4px 10px rgba(20, 14, 8, 0.35); transform: scale(0.6); opacity: 0; transition: transform 0.6s cubic-bezier(.22,1,.36,1), opacity 0.5s ease; }
+  #transitThumb .pk.in { transform: scale(1); opacity: 1; }
+  #transitThumb .pk img { width: 100%; height: 100%; object-fit: cover; display: block; }
   #transitionCoords {
     font-family: 'SF Mono', 'Menlo', 'Courier New', monospace;
     font-weight: 300; font-size: 13px; letter-spacing: 0.1em;
@@ -3778,7 +3790,7 @@ canvas.addEventListener('click', (e) => {
         if (zoomApartCluster(mem)) return;
         // too close together for the flat map (same-city lights sit ~0.6 km apart): into 3D right there, where the
         // map goes close enough for each to stand on its own
-        const ll = lightLonLat(hit.ev, hit.part); if (ll) { enter3D(ll[0], ll[1]); return; }
+        const ll = lightLonLat(hit.ev, hit.part); if (ll) { openCard(hit.ev, hit.part, mx, my); enter3D(ll[0], ll[1]); return; } // (its card open already, carried into 3D)
       }
     }
     // a second tap on the light whose card is already open: into 3D, right there
@@ -4318,6 +4330,7 @@ function updateSatAuto() {
     satVisShown = satVisible;
     map.setLayoutProperty('maptiler-satellite', 'visibility', satVisible ? 'visible' : 'none');
     if (map.getLayer('tile-underlay')) map.setLayoutProperty('tile-underlay', 'visibility', satVisible ? 'visible' : 'none'); // the dark underlay is for the satellite only
+    if (map.getLayer('sat-underlay')) map.setLayoutProperty('sat-underlay', 'visibility', satVisible ? 'visible' : 'none'); // (and the blurry earth under it)
   }
 }
 
@@ -5853,6 +5866,13 @@ function initTerrainMap() {
         // MapTiler high-resolution satellite imagery: this is now the actual
         // surface of the 3D map. No synthetic color-relief or environmental
         // raster is painted over it.
+        // (the same satellite pictures, never sharper than zoom 5: underneath the real ones, so wherever those haven't
+        // arrived yet — above all mid-flight — there's soft, blurry earth rather than a flat grey)
+        maptilerSatLow: {
+          type: 'raster',
+          tiles: [`https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=${MAPTILER_API_KEY}`],
+          tileSize: 256, minzoom: 0, maxzoom: 5,
+        },
         maptilerSatellite: {
           type: 'raster',
           tiles: [`https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=${MAPTILER_API_KEY}`],
@@ -5928,6 +5948,7 @@ function initTerrainMap() {
         // THE SURFACE: MapTiler satellite imagery, full opacity.
         // UNDER EVERYTHING: a dark ground colour, so a tile still loading shows as quiet dark land rather than a white hole
         { id: 'tile-underlay', type: 'background', paint: { 'background-color': '#2c3830' } },
+        { id: 'sat-underlay', type: 'raster', source: 'maptilerSatLow', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
         { id: 'maptiler-satellite', type: 'raster', source: 'maptilerSatellite', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
         // Satellite mode: real building footprints/heights from the
         // MapTiler/OpenMapTiles vector dataset. This is deliberately visible
@@ -6448,6 +6469,8 @@ async function enter3D(lon, lat) {
   backBtn.classList.add('visible'); if (typeof ktBackLayout === 'function') setTimeout(ktBackLayout, 0);
   document.getElementById('layerToggles').classList.add('visible');
   setTimeout(() => map3d.resize(), 50); // container was display:none-adjacent (opacity 0); MapLibre needs a resize once it's actually laid out
+  // a card open on the way in comes along: anchored to its light in 3D as soon as the 3D map is drawing
+  if (cardEl.classList.contains('open') && selectedKey) { const re = () => { if (in3D && cardEl.classList.contains('open')) { lastCardPos = ''; positionCard(); } }; map3d.once('idle', re); setTimeout(re, 400); setTimeout(re, 1200); }
 }
 
 function autoExitCheck() {
@@ -10362,6 +10385,8 @@ function panMapToLight(ll, sx, sy) {
     const off = sx != null ? [sx - r.width / 2, (sy ?? r.height * 0.42) - r.height / 2] : [0, 0];
     // (zoomed out far enough for where it's going: lands at no less than that latitude's zoom floor)
     const z = Math.max(terrainMapInstance.getZoom(), DEBUG_DISABLE_ZOOM_FLOOR ? 0 : computeZoomFloor(ll[1]));
+    const from = terrainMapInstance.getCenter(), km = d3.geoDistance([from.lng, from.lat], ll) * 6371;
+    if (km > TRANSPORT_KM) { transport3D(ll, z, off, km, sx, sy); return; } // (a long way: a proper flight)
     try { terrainMapInstance.easeTo({ center: ll, zoom: z, offset: off, duration: 1100 }); terrainMapInstance.once('moveend', () => updateZoomFloor(true)); } catch (e) {} return;
   }
   const base = projection(ll); if (!base) return;
@@ -10372,6 +10397,83 @@ function panMapToLight(ll, sx, sy) {
   const rect = canvas.getBoundingClientRect();
   const target = d3.zoomIdentity.translate((sx ?? rect.width / 2) - k * rx, (sy ?? rect.height * 0.42) - k * ry).scale(k); // default: a little above centre, clear of the bars
   d3.select(canvas).interrupt().transition().duration(1100).ease(d3.easeCubicInOut).call(zoomBehavior.transform, target);
+}
+// ============================================================
+// TRANSPORT (3D): a long hop between lights is a short flight, made into a moment —
+//   · the ground under unloaded tiles takes on the destination's own earth tone (sampled from a coarse satellite
+//     tile there), and the horizon haze leans toward it too;
+//   · a readout over the map, like the coordinates when the map opens: the place typing itself in, coordinates
+//     rolling toward it, the distance counting up, then its local time and weather;
+//   · the card hides for the flight, its photo arrives as a small thumbnail where the light lands, and the card
+//     grows out of it on touchdown.
+// ============================================================
+const TRANSPORT_KM = 350;
+let transportRun = 0;
+const toneCache = new Map();
+async function earthToneAt(lon, lat) { // [r, g, b] — the average colour of the ground around a spot, from a zoom-4 satellite tile
+  const z = 4, n = 1 << z, fx = (lon + 180) / 360 * n, sl = Math.sin(lat * Math.PI / 180), fy = (0.5 - Math.log((1 + sl) / (1 - sl)) / (4 * Math.PI)) * n;
+  const x = Math.max(0, Math.min(n - 1, Math.floor(fx))), y = Math.max(0, Math.min(n - 1, Math.floor(fy))), key = x + '/' + y;
+  let bmp = toneCache.get(key);
+  if (!bmp) { const res = await fetch(`https://api.maptiler.com/tiles/satellite-v2/${z}/${x}/${y}.jpg?key=${MAPTILER_API_KEY}`); bmp = await createImageBitmap(await res.blob()); toneCache.set(key, bmp); }
+  const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d');
+  const px = (fx - x) * 256, py = (fy - y) * 256, R = 56; // (a patch ~ 140 km round the spot)
+  g.drawImage(bmp, Math.max(0, px - R), Math.max(0, py - R), R * 2, R * 2, 0, 0, 1, 1); // (drawn down to one pixel: its average)
+  const d = g.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2]];
+}
+function applyEarthTone(rgb) {
+  const m = terrainMapInstance; if (!m || !rgb) return;
+  const [r, g, b] = rgb.map(v => Math.round(v * 0.82)); // (a little deeper than the land itself: it's the ground under everything)
+  try { if (m.getLayer('tile-underlay')) m.setPaintProperty('tile-underlay', 'background-color', `rgb(${r},${g},${b})`); } catch (e) {}
+  try { const sky = m.getSky && m.getSky(); if (sky) { const fc = d3.color(sky['fog-color'] || '#bcd4e6'); if (fc) { const mix = d3.interpolateRgb(fc.formatRgb(), `rgb(${rgb.join(',')})`)(0.35); m.setSky({ ...sky, 'fog-color': mix }); } } } catch (e) {}
+}
+async function destLine(lat, lon) { // "Sunny, 39°, 9:15AM" at the destination (open-meteo), or ''
+  try {
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current_weather=true&temperature_unit=fahrenheit&timezone=auto`);
+    const cw = (await res.json()).current_weather; if (!cw) return '';
+    return `${weatherCodeDescription(cw.weathercode, cw.is_day === 1)}, ${Math.round(cw.temperature)}°, ${formatOpenMeteoTime(cw.time)}`;
+  } catch (e) { return ''; }
+}
+function transport3D(ll, z, off, km, sx, sy) {
+  const m = terrainMapInstance, run = ++transportRun;
+  const dur = Math.max(1900, Math.min(3600, 1500 + km * 0.32));
+  const ev = selectedKey && events.find(e => evKey(e) === selectedKey);
+  const from = m.getCenter();
+  earthToneAt(ll[0], ll[1]).then(applyEarthTone).catch(() => {});
+  enteredAt = performance.now() + dur; // (flyTo arcs out mid-flight: the zoom-out exit check stays quiet until it lands)
+  try { m.flyTo({ center: ll, zoom: z, offset: off, duration: dur, curve: 1.5, essential: true }); m.once('moveend', () => updateZoomFloor(true)); } catch (e) { return; }
+  // the readout
+  let hud = document.getElementById('transitHud');
+  if (!hud) { hud = document.createElement('div'); hud.id = 'transitHud'; hud.innerHTML = '<div class="th1"></div><div class="th2"></div><div class="th3"></div>'; document.querySelector('main').appendChild(hud); }
+  const [h1, h2, h3] = hud.children, name = ev ? placeName(cardAnchor && cardAnchor.part === 'sent' ? ev.sentGeo : (ev.downloadGeo || ev.sentGeo)) || '' : '';
+  h1.textContent = ''; h2.textContent = ''; h3.textContent = '';
+  hud.classList.remove('out'); void hud.offsetWidth; hud.classList.add('on');
+  let line3 = ''; destLine(ll[1], ll[0]).then(t => { if (run === transportRun) line3 = t; });
+  const t0 = performance.now(), mi = km * 0.621371;
+  const tick = () => {
+    if (run !== transportRun) return;
+    const u = Math.min(1, (performance.now() - t0) / dur), e = d3.easeCubicInOut(u);
+    h1.textContent = name.slice(0, Math.ceil(name.length * Math.min(1, u * 1.8)));
+    h2.textContent = formatLatLon(from.lng + (ll[0] - from.lng) * e, from.lat + (ll[1] - from.lat) * e);
+    h3.textContent = Math.round(mi * e).toLocaleString() + ' mi' + (u > 0.6 && line3 ? '  ·  ' + line3 : '');
+    if (u < 1) requestAnimationFrame(tick);
+    else setTimeout(() => { if (run === transportRun) { hud.classList.add('out'); hud.classList.remove('on'); } }, 900);
+  };
+  requestAnimationFrame(tick);
+  // the card: hidden for the flight; its photo arrives where the light lands, and the card grows out of it
+  if (ev && cardEl.classList.contains('open') && ev.imageUrl) {
+    cardEl.classList.add('inTransit');
+    const rect = canvas.getBoundingClientRect();
+    const holder = document.createElement('div'); holder.id = 'transitThumb';
+    const pk = document.createElement('div'); pk.className = 'pk'; pk.dataset.key = selectedKey; const im = document.createElement('img'); im.src = ev.imageUrl || ev.frames[0]; pk.appendChild(im); holder.appendChild(pk);
+    pk.style.left = (rect.left + sx - 26) + 'px'; pk.style.top = (rect.top + sy - 30 - 12) + 'px';
+    document.body.appendChild(holder);
+    setTimeout(() => { if (run === transportRun) pk.classList.add('in'); }, dur * 0.72);
+    setTimeout(() => {
+      cardEl.classList.remove('inTransit');
+      if (run === transportRun && cardEl.classList.contains('open')) { positionCard(); peekCardFromThumb(holder); }
+      setTimeout(() => holder.remove(), 500);
+    }, dur + 60);
+  }
 }
 // open a light's card and glide the map to it, setting the light a little off centre — alternately
 // left and right of middle — so its card (which picks its own side as usual) fits fully on screen

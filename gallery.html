@@ -4640,6 +4640,61 @@ const ENVIRONMENT_EVAPORATION_LAYER = 'MERRA2_Evaporation_Land_Monthly';
 const ENVIRONMENT_SOIL_LAYER = 'MERRA2_Soil_Water_Root_Zone_Monthly';
 const ENVIRONMENT_VAPOR_LAYER = 'MERRA2_Total_Precipitable_Water_Vapor_Monthly';
 
+let paintEarthReady = false;
+function installPaintEarth() {
+  if (paintEarthReady) return; paintEarthReady = true;
+  // PAINTED EARTH: what's under the satellite pictures while they load (above all mid-flight) — not blurry
+  // satellite (dark, muddy browns and near-black seas at that size) but the world painted in the page's own
+  // palette: each pixel of a coarse (zoom ≤ 5) satellite tile is only READ to tell what kind of ground it is, then
+  // laid on in flat, airbrushed colour —
+  //   · sea: the docked globe's ocean blue, with a soft wash;
+  //   · dry land: beige sand through to Arizona red clay;
+  //   · green land: forest greens, speckled;
+  //   · ice and snow: white and pale grey, spattered.
+  // A little grain and a slow wash (value noise) keep it from looking flat; never black, never mud.
+  const PAINT = {
+    sea: [[105, 206, 241], [92, 194, 234]],
+    sand: [236, 214, 166], dune: [224, 190, 138], clay: [200, 128, 86], redclay: [178, 98, 66],
+    forest: [[112, 146, 92], [92, 128, 78], [138, 164, 104], [78, 112, 70]],
+    ice: [[246, 245, 241], [226, 230, 233], [210, 216, 221]],
+  };
+  const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+  const vnoise = (x, y, cell) => { const fx = x / cell, fy = y / cell, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+    const a = hash(x0, y0), b = hash(x0 + 1, y0), c = hash(x0, y0 + 1), d = hash(x0 + 1, y0 + 1); return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy; };
+  const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  maplibregl.addProtocol('paint-earth', async (params, abortController) => {
+    const [z, x, y] = params.url.replace('paint-earth://', '').split('/').map(Number);
+    const res = await fetch(`https://api.maptiler.com/tiles/satellite-v2/${z}/${x}/${y}.jpg?key=${MAPTILER_API_KEY}`, { signal: abortController && abortController.signal });
+    if (!res.ok) throw new Error('paint-earth tile ' + res.status);
+    const bitmap = await createImageBitmap(await res.blob());
+    const S = 256, canvas = new OffscreenCanvas(S, S), ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bitmap, 0, 0, S, S); if (bitmap.close) bitmap.close();
+    const img = ctx.getImageData(0, 0, S, S), d = img.data;
+    const gx0 = x * S, gy0 = y * S, zs = Math.pow(2, 5 - z); // (world pixel coords at zoom 5, so the wash lines up across tiles and zooms)
+    for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+      const i = (py * S + px) * 4, r = d[i], g = d[i + 1], b = d[i + 2];
+      const lum = 0.3 * r + 0.59 * g + 0.11 * b, mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0;
+      const wx = (gx0 + px) * zs, wy = (gy0 + py) * zs, wash = vnoise(wx, wy, 90), grain = hash(wx | 0, wy | 0);
+      let c;
+      if ((b >= g - 4 && b > r + 8 && lum < 140) || (lum < 26 && b >= r)) { // sea (and the darkest bluish pixels: at this size those are water)
+        c = mixc(PAINT.sea[0], PAINT.sea[1], wash);
+      } else if (lum > 178 && sat < 0.16) { // ice and snow: white and pale grey, spattered
+        const k = grain < 0.12 ? 2 : grain < 0.4 ? 1 : 0; c = mixc(PAINT.ice[k], PAINT.ice[0], wash * 0.5);
+      } else if (g > r - 2 && g >= b) { // green: forest greens, speckled
+        const k = Math.floor(grain * 4) % 4, base = mixc(PAINT.forest[0], PAINT.forest[1], wash);
+        c = mixc(base, PAINT.forest[k], 0.45);
+      } else { // dry land: sand → dune → clay → red clay, by how red and how dark it is
+        const red = Math.max(0, Math.min(1, (r - g) / 60 + (150 - lum) / 220)), t = Math.max(0, Math.min(1, red * 0.85 + (wash - 0.5) * 0.3));
+        c = t < 0.33 ? mixc(PAINT.sand, PAINT.dune, t / 0.33) : t < 0.66 ? mixc(PAINT.dune, PAINT.clay, (t - 0.33) / 0.33) : mixc(PAINT.clay, PAINT.redclay, (t - 0.66) / 0.34);
+      }
+      const n = (grain - 0.5) * 10; // (a fine airbrush grain)
+      d[i] = c[0] + n; d[i + 1] = c[1] + n; d[i + 2] = c[2] + n; d[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return { data: await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer() };
+  });
+
+}
 function installEnvironmentalProtocols() {
   if (environmentalProtocolInstalled && snowTerrainProtocolInstalled && climateProtocolInstalled) return;
   environmentalProtocolInstalled = true;
@@ -5612,7 +5667,7 @@ function setNightPalette(on) {
     if(terrainMapInstance.getLayer('bathymetry-hillshade')) { terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-shadow-color',on?'#04304a':'#1e7cb5'); terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-highlight-color',on?'#63cfe3':'#cdeeff'); terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-accent-color',on?'#159fc0':'#18bfff'); terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-exaggeration',on?0.60:0.6); }
     if(terrainMapInstance.getLayer('bathymetry-color-relief')) terrainMapInstance.setPaintProperty('bathymetry-color-relief','color-relief-color',on?['interpolate',['linear'],['elevation'],-6000,'#020a12',-4500,'#03121d',-3000,'#041b29',-2000,'#052536',-1400,'#063143',-1000,'#073c50',-800,'#08465b',-650,'#0a5268',-500,'#0c6076',-400,'#0e6e84',-320,'#117d92',-260,'#168da1',-220,'#209eb0',-180,'#2aaebe',-150,'#35bac9',-120,'#42c4d2',-95,'#4fcbd8',-70,'#5bd0dc',-50,'#55cdd9',-35,'#4ac6d4',-22,'#3dbdce',-12,'#31b3c7',-5,'#25a7bd',-2,'#1b9bb2',0,'rgba(5,18,29,0)']:['interpolate',['linear'],['elevation'],-6000,'#2378b2',-4000,'#1e7cb5',-2000,'#1981b9',-1200,'#1683bc',-900,'#1386bf',-700,'#1189c2',-500,'#118cc5',-350,'#128fc9',-250,'#1394ce',-180,'#1499d3',-130,'#159ed8',-100,'#15a3df',-75,'#16a8e4',-55,'#16ade9',-40,'#17b2ee',-28,'#17b6f3',-20,'#18b9f7',-14,'#18bcfa',-9,'#18bdfc',-5,'#18befe',-2,'#18bfff',0,'rgba(24,190,254,0)']);
     terrainMapInstance.setSky(c.sky);
-    if(terrainMapInstance.getLayer('tile-underlay')) terrainMapInstance.setPaintProperty('tile-underlay','background-color',on?'#07131d':'#2c3830');
+    if(terrainMapInstance.getLayer('tile-underlay')) terrainMapInstance.setPaintProperty('tile-underlay','background-color',on?'#07131d':'#69cef1');
     terrainMapInstance.setLight(c.light);
     if(terrainMapInstance.getLayer('night-lights')) terrainMapInstance.setLayoutProperty('night-lights','visibility','none');
     const material=window.__terrainMaterialLayer;
@@ -5871,6 +5926,7 @@ function installAntarcticTerrainProtocol() {
 
 function initTerrainMap() {
   if (terrainMapInstance) return terrainMapInstance;
+  installPaintEarth();
   terrainMapInstance = new maplibregl.Map({
     container: 'terrainMap',
     maxTileCacheSize: 60, // (memory: far fewer old tiles held while flying about — the phone tab has a hard limit)
@@ -5884,9 +5940,9 @@ function initTerrainMap() {
         // raster is painted over it.
         // (the same satellite pictures, never sharper than zoom 5: underneath the real ones, so wherever those haven't
         // arrived yet — above all mid-flight — there's soft, blurry earth rather than a flat grey)
-        maptilerSatLow: {
+        maptilerSatLow: { // (painted from coarse satellite tiles in the page's palette: see 'paint-earth')
           type: 'raster',
-          tiles: [`https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=${MAPTILER_API_KEY}`],
+          tiles: ['paint-earth://{z}/{x}/{y}'],
           tileSize: 256, minzoom: 0, maxzoom: 5,
         },
         maptilerSatellite: {
@@ -5963,7 +6019,7 @@ function initTerrainMap() {
       layers: [
         // THE SURFACE: MapTiler satellite imagery, full opacity.
         // UNDER EVERYTHING: a dark ground colour, so a tile still loading shows as quiet dark land rather than a white hole
-        { id: 'tile-underlay', type: 'background', paint: { 'background-color': '#2c3830' } },
+        { id: 'tile-underlay', type: 'background', paint: { 'background-color': '#69cef1' } },
         { id: 'sat-underlay', type: 'raster', source: 'maptilerSatLow', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
         { id: 'maptiler-satellite', type: 'raster', source: 'maptilerSatellite', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
         // Satellite mode: real building footprints/heights from the
@@ -10473,7 +10529,7 @@ function transport3D(ll, z, off, km, sx, sy) {
   const dur = Math.max(1900, Math.min(3600, 1500 + km * 0.32));
   const ev = selectedKey && events.find(e => evKey(e) === selectedKey);
   const from = m.getCenter();
-  earthToneAt(ll[0], ll[1]).then(applyEarthTone).catch(() => {});
+  // (the ground under unloaded tiles is the painted earth now — see 'paint-earth' — so no tone is needed here)
   enteredAt = performance.now() + dur; // (flyTo arcs out mid-flight: the zoom-out exit check stays quiet until it lands)
   try { m.flyTo({ center: ll, zoom: z, offset: off, duration: dur, curve: 1.5, essential: true }); m.once('moveend', () => updateZoomFloor(true)); } catch (e) { return; }
   // the readout

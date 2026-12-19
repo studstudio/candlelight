@@ -3628,6 +3628,9 @@ const iconOffSmooth = new Map(); let iconOffT = 0; // per icon: how pointed it i
 // callback sidesteps that entirely, since that event always fires. ----
 let twist = null; // { prevAngle, lastTime } while a 2-touch zoom gesture is active
 let pinchUndockSwallow = false; // (true from a pinch-open until its fingers lift)
+// (set while the code itself moves the map mid-gesture: d3 reuses the live touch gesture for it, so its zoom event
+// still carries the fingers' touch event — this tells the two apart)
+let zoomFromCode = false;
 let dockPinch = null; // { d0 } — the fingers' spacing when a two-finger touch began on the docked globe
 // the docked globe (and the sun and moon around it) drawn bigger, about its own middle, while a pinch spreads
 function dockGrow(sc, transition) {
@@ -3685,7 +3688,8 @@ const zoomBehavior = d3.zoom()
     wake();
     // (the pinch that opened the map from the dock: the rest of it is ignored until the fingers lift — it was still
     // reckoned from the docked globe, and dragged the freshly opened map off the spot)
-    if (pinchUndockSwallow) { if (!docked) { canvas.__zoom = d3.zoomIdentity.translate(transform.x, transform.y).scale(transform.k); } return; }
+    // (only the fingers' own moves are ignored — the map's opening move itself, made in code, must go through)
+    if (pinchUndockSwallow && se && se.touches && !zoomFromCode) { if (!docked) { canvas.__zoom = d3.zoomIdentity.translate(transform.x, transform.y).scale(transform.k); } return; }
 
     if (docked) {
       // spin still works while docked; pan/zoom stay fully locked below.
@@ -3778,7 +3782,7 @@ const zoomBehavior = d3.zoom()
     // main thread, which is what caused the jumpiness/freeze-ups.
   })
   .on('end', (event) => {
-    if (pinchUndockSwallow) { const se = event && event.sourceEvent; if (!se || !se.touches || !se.touches.length) { pinchUndockSwallow = false; canvas.__zoom = d3.zoomIdentity.translate(transform.x, transform.y).scale(transform.k); } return; }
+    if (pinchUndockSwallow) { const se = event && event.sourceEvent; if (!se || !se.touches) return; if (!se.touches.length) { pinchUndockSwallow = false; canvas.__zoom = d3.zoomIdentity.translate(transform.x, transform.y).scale(transform.k); } return; }
     // all fingers lifted: one-finger swipe hands over to momentum in tick().
     // If the finger paused before lifting, don't fling with a stale velocity.
     if (swipe && performance.now() - swipe.lastTime > 100) spinVelocity = 0;
@@ -3955,7 +3959,8 @@ function undockWithFade(lon, lat, after, fadeInMs = 260, onSwap = null, at = nul
       const targetK = 1.7; // a comfortable "now exploring fullscreen" starting zoom, well below the 3D handoff threshold
       const ax = at ? at[0] : rect.width / 2, ay = at ? at[1] : rect.height / 2;
       const tx = ax - targetK * rx, ty = ay - targetK * ry;
-      d3.select(canvas).interrupt().call(zoomBehavior.transform, d3.zoomIdentity.translate(tx, ty).scale(targetK));
+      zoomFromCode = true;
+      try { d3.select(canvas).interrupt().call(zoomBehavior.transform, d3.zoomIdentity.translate(tx, ty).scale(targetK)); } finally { zoomFromCode = false; }
     }
     draw();
   }, fadeInMs, 300); // quick in, quick out — entering doesn't need to linger

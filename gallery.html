@@ -3457,8 +3457,8 @@ function drawEvents(lw, pr) {
     const items = []; const seenG = new Set();
     for (const { ev, from, to, key } of pts) {
       const g = groupKeyOf(ev);
-      if (from && !seenG.has(g)) { seenG.add(g); const p = projection(from); if (p) items.push({ id: 's|' + g, g, s: 1, x: p[0] * k, y: p[1] * k, pick: g === selG }); }
-      if (to && !(drawn.get(key) < 1)) { const p = projection(to); if (p) items.push({ id: 'r|' + key, g, s: 0, x: p[0] * k, y: p[1] * k, pick: isSelectedLight(ev), self: isSelfSend(ev) }); }
+      if (from && !seenG.has(g)) { seenG.add(g); const p = projection(from); if (p) items.push({ id: 's|' + g, g, s: 1, x: p[0] * k, y: p[1] * k, pick: g === selG, ll: from }); }
+      if (to && !(drawn.get(key) < 1)) { const p = projection(to); if (p) items.push({ id: 'r|' + key, g, s: 0, x: p[0] * k, y: p[1] * k, pick: isSelectedLight(ev), self: isSelfSend(ev), ll: to }); }
     }
     // join any two within bJoin of each other into one cluster (one light's own two ends alone don't make a row)
     const grid = new Map(), par = items.map((_, i) => i), find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
@@ -3887,7 +3887,7 @@ canvas.addEventListener('click', (e) => {
         if (zoomApartCluster(mem)) return;
         // too close together for the flat map (same-city lights sit ~0.6 km apart): into 3D right there, where the
         // map goes close enough for each to stand on its own
-        const ll = lightLonLat(hit.ev, hit.part); if (ll) { openCard(hit.ev, hit.part, mx, my); enter3D(ll[0], ll[1]); return; } // (its card open already, carried into 3D)
+        if (enter3DCluster(mem)) return; // (no card: 3D just closes in until each light stands on its own)
       }
     }
     // a second tap on the light whose card is already open: into 3D, right there
@@ -3933,6 +3933,32 @@ canvas.addEventListener('click', (e) => {
 
 let canvasDownAt = 0;
 canvas.addEventListener('pointerdown', () => { canvasDownAt = performance.now(); }, true);
+// a cluster row too tight for the flat map: into 3D over the row's middle, then close in (and look down more
+// steeply) until its lights stand apart on screen, all of them still in view
+function enter3DCluster(mem) {
+  const lls = mem.map(it => it.ll).filter(Boolean); if (!lls.length) return false;
+  const merc = ([lo, la]) => { const s = Math.sin(Math.max(-85, Math.min(85, la)) * Math.PI / 180); return [(lo + 180) / 360, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; };
+  const ms = lls.map(merc);
+  let dmin = Infinity, span = 0;
+  for (let i = 0; i < ms.length; i++) for (let j = i + 1; j < ms.length; j++) {
+    const d = Math.hypot(ms[i][0] - ms[j][0], ms[i][1] - ms[j][1]); span = Math.max(span, d); if (d > 1e-9) dmin = Math.min(dmin, d);
+  }
+  const cx = ms.reduce((t, m) => t + m[0], 0) / ms.length, cy = ms.reduce((t, m) => t + m[1], 0) / ms.length;
+  const lon = cx * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * cy))) * 180 / Math.PI;
+  const W = Math.min(window.innerWidth, window.innerHeight);
+  // ~70 px between the closest two, but never so close the whole row no longer fits (or past street level)
+  let z = isFinite(dmin) ? Math.log2(70 / (512 * dmin)) : 15;
+  if (span > 0) z = Math.min(z, Math.log2(0.55 * W / (512 * span)));
+  z = Math.max(4, Math.min(17, z));
+  if (cardEl.classList.contains('open')) closeCard();
+  enter3D(lon, lat).then(() => {
+    const m = terrainMapInstance; if (!in3D || !m) return;
+    enteredAt = performance.now() + 1800; // (the close-in isn't a zoom-out to exit on)
+    m.easeTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), z), pitch: 40, duration: 1600, easing: (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2 });
+  });
+  return true;
+}
+
 function zoomApartCluster(mem) {
   const k = transform.k, [kMin, kMax] = zoomBehavior.scaleExtent();
   // (lights at the very same spot never come apart however far in — only the ones that DO stand apart decide how

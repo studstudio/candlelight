@@ -2900,7 +2900,7 @@ function setDarkMode(on, quiet) {
   try { localStorage.setItem(DARK_KEY, on ? '1' : ''); } catch (e) {}
   const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', on ? '#17130f' : '#fdd48d');
   if (quiet) queueMicrotask(() => applyLightPalette(on)); // (on load: once the whole script has run and the palette is defined)
-  else { applyLightPalette(on); dockBaseKey = ''; draw(); wake(); try { if (terrainMapInstance && terrainMapInstance.hasImage && terrainMapInstance.hasImage('light-sent')) addLightImages(terrainMapInstance); } catch (e) {} }
+  else { applyLightPalette(on); dockBaseKey = ''; draw(); wake(); try { if (terrainMapInstance && terrainMapInstance.hasImage && terrainMapInstance.hasImage('light-sent')) addLightImages(terrainMapInstance); lights3DSelected = undefined; if (in3D) syncLights3D(); } catch (e) {} }
 }
 try { if (localStorage.getItem(DARK_KEY) === '1') setDarkMode(true, true); } catch (e) {}
 // where the moon is drawn on screen (canvas px), and how far round it a tap still counts
@@ -4150,6 +4150,8 @@ toggleNightBtn.onclick = () => {
   if (now - nightToggleLastActivation < 350) return;
   nightToggleLastActivation = now;
   nightModeOn = !nightModeOn;
+  // 3D colours: night on/off leaves them be, except back to day from amber (3D entered from dark mode) → the usual lime
+  if (in3D && !nightModeOn && document.documentElement.classList.contains('dark')) setDarkMode(false);
   toggleNightBtn.classList.toggle('active', nightModeOn);
   toggleNightBtn.setAttribute('aria-pressed', String(nightModeOn));
   const request = ++nightPaletteRequest;

@@ -1679,6 +1679,11 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #ecThumbs .th { display: block; padding: 4px; margin: -4px; pointer-events: auto; cursor: pointer; }
   #ecThumbs .more { font-size: 8px; color: var(--cream-dim); align-self: center; padding: 0 2px; background: var(--panel); border-radius: 2px; }
   #ecDestList { display: none; flex-direction: column; gap: 1px; }
+  #ecDestList .dItem { display: flex; flex-direction: column; margin-bottom: 1px; }
+  #ecDestList .dWin { overflow: hidden; position: relative;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 5px, #000 calc(100% - 5px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 5px, #000 calc(100% - 5px), transparent 100%); }
+  #ecDestList .dTrack { will-change: transform; }
+  #ecDestList .dMore { font-size: 8.5px; padding-left: 11px; }
   #eventCard.grouped #ecDestList { display: flex; }
   #eventCard.grouped #ecRecvGroup > .ecRoute, #eventCard.grouped #ecMeta { display: none; }
   #ecDestList .dt { color: var(--cream-dim); }
@@ -7256,19 +7261,43 @@ function renderGroupCard(rep) {
   const repSent = evSentMs(rep); // time & day sent, for the photo the card is showing
   document.getElementById('ecMid').textContent = (repSent ? fmtClockDay(repSent) + '\n' : '') + list.length + ' destinations' + (photos > 1 ? ' • ' + photos + ' photos' : '');
   const box = document.getElementById('ecDestList');
-  box.textContent = '';
-  const MAX = 8;
-  list.slice(0, MAX).forEach(e => {
+  // DESTINATIONS, AT MOST DEST_SHOW AT ONCE: a send to many places listed every one and pushed the card's photo off
+  // the screen. Past DEST_SHOW, a short window shows them in turn — one row at a time drifts up out of view and the
+  // next rises in, unhurried, round and round — with "+n more" under it
+  const sig = list.map(e => evKey(e) + ':' + (e.downloadedAt || '')).join('|');
+  if (box.dataset.sig === sig) return; // (unchanged: leave the ticker running where it is)
+  box.dataset.sig = sig; clearInterval(destTickT); box.textContent = '';
+  const item = (e) => {
+    const it = document.createElement('div'); it.className = 'dItem';
     const row = document.createElement('div'); row.className = 'ecRoute'; row.dataset.key = evKey(e);
     const mark = document.createElement('span'); mark.className = 'ecMark square' + (e.downloadGeo ? '' : ' pending');
     const txt = document.createElement('span'); txt.className = 'txt';
     txt.textContent = e.downloadGeo ? placeName(e.downloadGeo) : 'in flight…';
-    row.append(mark, txt); box.appendChild(row);
+    row.append(mark, txt); it.appendChild(row);
     const gotMs = toMs(e.downloadedAt);
-    if (gotMs) { const t = document.createElement('div'); t.className = 'dtime'; t.textContent = fmtClockDay(gotMs); box.appendChild(t); } // time & day received
+    const t = document.createElement('div'); t.className = 'dtime'; t.textContent = gotMs ? fmtClockDay(gotMs) : '\u00a0'; it.appendChild(t); // time & day received (a blank line keeps every row the same height)
+    return it;
+  };
+  if (list.length <= DEST_SHOW) { list.forEach(e => box.appendChild(item(e))); return; }
+  const win = document.createElement('div'), track = document.createElement('div'); win.className = 'dWin'; track.className = 'dTrack';
+  // (the first DEST_SHOW again at the end, so the loop round is seamless)
+  for (const e of list.concat(list.slice(0, DEST_SHOW))) track.appendChild(item(e));
+  win.appendChild(track); box.appendChild(win);
+  const more = document.createElement('div'); more.className = 'dt dMore'; more.textContent = '+' + (list.length - DEST_SHOW) + ' more'; box.appendChild(more);
+  requestAnimationFrame(() => {
+    const h = track.firstChild ? track.firstChild.offsetHeight + 1 : 0; if (!h) return;
+    win.style.height = (h * DEST_SHOW - 1) + 'px';
+    let i = 0;
+    destTickT = setInterval(() => {
+      if (!box.isConnected || box.dataset.sig !== sig) return clearInterval(destTickT);
+      if (win.matches(':hover') && !matchMedia('(hover: none)').matches) return; // (a mouse resting on it holds it still)
+      i++; track.style.transition = 'transform 0.9s cubic-bezier(.45,.05,.35,1)'; track.style.transform = 'translateY(' + (-h * i) + 'px)';
+      if (i === list.length) setTimeout(() => { if (box.dataset.sig !== sig) return; i = 0; track.style.transition = 'none'; track.style.transform = 'translateY(0)'; }, 950); // (round again, unseen)
+    }, DEST_TICK_MS);
   });
-  if (list.length > MAX) { const more = document.createElement('div'); more.className = 'dt'; more.style.fontSize = '8.5px'; more.textContent = '+' + (list.length - MAX) + ' more'; box.appendChild(more); }
 }
+const DEST_SHOW = 3, DEST_TICK_MS = 2800;
+let destTickT = 0;
 function renderCard() {
   const ev = events.find(e => evKey(e) === selectedKey);
   if (!ev) { closeCard(); return; }

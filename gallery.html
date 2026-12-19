@@ -1808,7 +1808,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   html.dark .tmark.recv { background: #c45a22; border-color: #b8381a; }
   html.dark #keyTicker { background: #241c15; color: #d26a32; } /* (the nearby list: a dark panel, amber words) */
   html.dark #keyTicker .ktRow .tmark { border-color: #b8381a; }
-  html.dark #keyTicker .ktRow.sel { box-shadow: inset 0 0 0 1.5px rgba(255, 221, 0, 0.95), 0 0 8px rgba(255, 221, 0, 0.4), inset 0 0 8px rgba(255, 221, 0, 0.15); }
+  html.dark #keyTicker .ktRow.sel { box-shadow: inset 0 0 0 1.5px rgba(214, 164, 24, 0.95), 0 0 8px rgba(214, 164, 24, 0.4), inset 0 0 8px rgba(214, 164, 24, 0.15); }
   html.dark #keyTicker .near { text-decoration-color: rgba(196, 90, 34, 0.5); }
   html.dark #tickerList { color: #d26a32; } /* (the rolling route ticker: amber words, like the nearby list) */
   #map { transition: opacity 0.6s ease; }
@@ -3140,12 +3140,14 @@ let SAGE_RGB = '182,197,155', LIGHT_FILL_STOPS = ['rgba(250,255,90,0.88)', 'rgba
 function applyLightPalette(dark) {
   // (dark: fills amber; outlines, rings and routes a reddish amber)
   LIGHT_GREEN = dark ? '#b8381a' : '#b5fb00'; LIGHT_GREEN_RGB = dark ? '184,56,26' : '181,251,0';
+  SEL_YEL = dark ? '214,164,24' : '255,221,0'; SELECTED_ROUTE_COLOR = `rgba(${SEL_YEL},0.95)`; SELECTED_GLOW_RGB = dark ? '226,180,70' : '255,236,170';
   SAGE_RGB = dark ? '196,90,34' : '182,197,155';
   LIGHT_FILL_STOPS = dark ? ['rgba(222,120,52,0.94)', 'rgba(200,92,34,0.9)', 'rgba(172,66,22,0.84)'] : ['rgba(250,255,90,0.88)', 'rgba(203,255,0,0.80)', 'rgba(150,249,0,0.72)'];
   // (the picked light's outline and route stay yellow in both)
   setBarsPalette(dark);
 }
-const SELECTED_GLOW_RGB = '255,236,170'; // halo around the selected route: warm cream (low-alpha yellow over blue turns green)
+let SELECTED_GLOW_RGB = '255,236,170'; // halo around the selected route: warm cream (low-alpha yellow over blue turns green)
+let SEL_YEL = '255,221,0'; // the selection yellow (dark mode: a deeper gold)
 let SELECTED_ROUTE_COLOR = 'rgba(255,221,0,0.95)'; // the tapped light's route (2D + 3D): warm yellow
 const toMs = (v) => (v == null ? null : (typeof v === 'number' ? v : (Date.parse(v) || null)));
 const evKey = (ev) => ev.id != null ? String(ev.id) : `${ev.sentAt || ev.createdAt || ''}|${ev.sentGeo && ev.sentGeo.lat}|${ev.sentGeo && ev.sentGeo.lon}`;
@@ -3551,12 +3553,12 @@ function drawEvents(lw, pr) {
     const crowd = sel ? 0 : (ptOf('s|' + groupKeyOf(ev)) + ptOf('r|' + key)) / 2; // ends in a crowded patch: quieter line
     const baseA = Math.min(1, (routeStyle === 'plain' ? (dk ? 0.5 : 0.6) : (dk ? 0.20 : 0.26)) + SPIN_GLOW_STRENGTH * 0.3 * pg) * (1 - 0.5 * crowd);
     // the selected line is drawn fully opaque: see-through yellow over the blue ocean mixes into green
-    ctx.strokeStyle = sel ? 'rgb(255,221,0)' : spinLineColour(pg, baseA);
+    ctx.strokeStyle = sel ? `rgb(${SEL_YEL})` : spinLineColour(pg, baseA);
     ctx.lineWidth = lw(routeStyle === 'plain' ? (dk ? 0.6 : 0.9) : (dk ? 0.5 : 0.7)) * (1 - 0.3 * crowd); ctx.stroke();
     if (prog < 1) continue; // just the line while it draws; the animated route style starts once it's complete
     const fn = ROUTE_STYLES[routeStyle];
     if (!fn) continue;
-    const rgbaSel = (a) => `rgba(255,221,0,${Math.min(1, a * 1.6)})`; // the selected route's animated style, in yellow (strong enough not to go green over blue)
+    const rgbaSel = (a) => `rgba(${SEL_YEL},${Math.min(1, a * 1.6)})`; // the selected route's animated style, in yellow (strong enough not to go green over blue)
     rgbaSel.glow = `rgba(${SELECTED_GLOW_RGB},0.55)`; // and a warm cream glow (a faint yellow glow over blue reads as green)
     {
       const secs = deliverySecs(ev), x = deliveryX(secs);
@@ -3612,7 +3614,7 @@ function drawEvents(lw, pr) {
         }
         if (sel) {
           ctx.beginPath(); ctx.arc(p[0], p[1], pr((dk ? 4.6 : 8.5) * ks * (1 + 0.1 * br)), 0, Math.PI * 2);
-          ctx.strokeStyle = flying ? `rgba(255,221,0,${0.5 + 0.45 * br})` : SELECTED_ROUTE_COLOR; ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.stroke();
+          ctx.strokeStyle = flying ? `rgba(${SEL_YEL},${0.5 + 0.45 * br})` : SELECTED_ROUTE_COLOR; ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.stroke();
         }
         ctx.beginPath(); ctx.arc(p[0], p[1], pr(R_DOT), 0, Math.PI * 2);
         ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * (1 - fp); // points have no glow
@@ -7072,7 +7074,7 @@ function syncLights3D() {
     map.setFilter('lights-routes-selected', routeCond);
     // like the flat map: the selected route itself turns yellow (same line, same width), drawn above the others
     try {
-      map.setPaintProperty('lights-routes', 'line-color', ['case', routeCond, 'rgb(255,221,0)', `rgb(${LIGHT_GREEN_RGB})`]);
+      map.setPaintProperty('lights-routes', 'line-color', ['case', routeCond, `rgb(${SEL_YEL})`, `rgb(${LIGHT_GREEN_RGB})`]);
       map.setPaintProperty('lights-routes', 'line-opacity', ['case', routeCond, 1, 0.75]); // opaque, so it stays yellow over blue
       map.setPaintProperty('lights-routes-glow', 'line-color', ['case', routeCond, `rgb(${SELECTED_GLOW_RGB})`, `rgb(${LIGHT_GREEN_RGB})`]);
       map.setPaintProperty('lights-routes-glow', 'line-opacity', ['case', routeCond, 0.35, 0.22]);
@@ -10497,7 +10499,7 @@ function drawScrub() {
     }
     const picked = j === sb.idx;
     c.fillStyle = rgbC(m.col, 1); c.fillRect(Math.round(x - tickW / 2), picked ? y - 2 : y, tickW, picked ? barH + 4 : barH);
-    if (picked) { c.fillStyle = 'rgba(255,221,0,1)'; c.beginPath(); c.arc(x, y + barH / 2, 2.6, 0, Math.PI * 2); c.fill(); } // the selected one: a yellow dot in the middle of its tick
+    if (picked) { c.fillStyle = `rgba(${SEL_YEL},1)`; c.beginPath(); c.arc(x, y + barH / 2, 2.6, 0, Math.PI * 2); c.fill(); } // the selected one: a yellow dot in the middle of its tick
   }
   c.restore();
   { // the picked stop's exact time, just above its tick, in the hour labels' type (kept inside the strip at the ends)
@@ -10841,7 +10843,7 @@ function drawBars(now) {
     const cutL = x < L - 0.25, cutR = x + w > R + 0.25;
     const a0 = cutL ? L : x0, a1 = cutR ? R : x1;
     if (a1 <= a0) return;
-    c.strokeStyle = `rgba(255,221,0,${0.95 * a})`; c.lineWidth = 1;
+    c.strokeStyle = `rgba(${SEL_YEL},${0.95 * a})`; c.lineWidth = 1;
     c.beginPath();
     c.moveTo(a0, y0 + 0.5); c.lineTo(a1, y0 + 0.5); // top
     c.moveTo(a0, y1 - 0.5); c.lineTo(a1, y1 - 0.5); // bottom
@@ -11040,7 +11042,7 @@ function drawBars(now) {
  // its light's key (mark key minus '|s' / '|r')
     c.fillStyle = rgbC(st.col, aa); c.fillRect(tx, y3 + BARS_H * (1 - aa) / 2, BARS_TICK_PX, BARS_H * aa); // ticks grow from their middle
     if (selSet.has(mk.slice(0, -2))) { // highlighted light: a teeny yellow dot just under its tick
-      c.fillStyle = `rgba(255,221,0,${0.95 * aa})`;
+      c.fillStyle = `rgba(${SEL_YEL},${0.95 * aa})`;
       c.beginPath(); c.arc(tx + BARS_TICK_PX / 2, y3 + BARS_H + 2.2, 1, 0, Math.PI * 2); c.fill();
     }
   }

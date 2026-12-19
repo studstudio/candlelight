@@ -3951,11 +3951,27 @@ function enter3DCluster(mem) {
   if (span > 0) z = Math.min(z, Math.log2(0.55 * W / (512 * span)));
   z = Math.max(4, Math.min(17, z));
   if (cardEl.classList.contains('open')) closeCard();
-  enter3D(lon, lat).then(() => {
-    const m = terrainMapInstance; if (!in3D || !m) return;
-    enteredAt = performance.now() + 1800; // (the close-in isn't a zoom-out to exit on)
-    m.easeTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), z), pitch: 55, duration: 1600, easing: (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2 });
-  });
+  // a soft fade over the map while 3D gets ready behind it: the close-up's tiles are fetched first, then the view
+  // steps back a little and the fade lifts, and the camera drifts gently in onto tiles that are already there
+  const fadeEl = document.getElementById('transitionFade'), ink = document.getElementById('transitionCoords');
+  if (ink) ink.textContent = '';
+  transitioning = true; fadeEl.style.transitionDuration = '380ms'; fadeEl.classList.add('active');
+  const settle = (m, ms) => new Promise((res) => { let done = false; const f = () => { if (!done) { done = true; res(); } }; m.once('idle', f); setTimeout(f, ms); });
+  const lift = () => { fadeEl.style.transitionDuration = '700ms'; fadeEl.classList.remove('active'); setTimeout(() => { transitioning = false; }, 700); };
+  setTimeout(async () => {
+    try {
+      await enter3D(lon, lat);
+      const m = terrainMapInstance; if (!in3D || !m) { lift(); return; }
+      enteredAt = performance.now() + 6000; // (none of this is a zoom-out to leave 3D on)
+      const zEnd = Math.max(m.getZoom(), z), zStart = Math.max(m.getZoom(), zEnd - 1.1);
+      m.jumpTo({ center: [lon, lat], zoom: zEnd, pitch: 55 }); await settle(m, 3500);   // the close-up's tiles, cached
+      m.jumpTo({ center: [lon, lat], zoom: zStart, pitch: 42 }); await settle(m, 1800); // where the drift starts from
+      if (!in3D) { lift(); return; }
+      lift();
+      enteredAt = performance.now() + 3000;
+      m.easeTo({ center: [lon, lat], zoom: zEnd, pitch: 55, duration: 2800, easing: (t) => -(Math.cos(Math.PI * t) - 1) / 2 }); // (a slow, even sine: no lurch at either end)
+    } catch (e) { lift(); }
+  }, 400);
   return true;
 }
 

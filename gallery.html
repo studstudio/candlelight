@@ -6144,12 +6144,14 @@ function initTerrainMap() {
   {
     let g = null;
     const m = terrainMapInstance;
-    const pair = (e) => { const a = e.touches[0], b = e.touches[1]; return { ang: Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX), dist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) || 1 }; };
+    const pair = (e) => { const a = e.touches[0], b = e.touches[1]; return { ang: Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX), dist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) || 1, ay: a.clientY, by: b.clientY }; };
+    // (WITH A CARD OPEN, EVERY two-finger gesture comes here, on the card or not: the map's own twist fought the
+    // nudges that kept the card's light in place — each nudge cut its gesture short, so a twist on the bare map
+    // barely turned. Here one reading of both fingers turns, zooms and tilts about the light)
     document.addEventListener('touchstart', (e) => {
       if (!in3D || g || e.touches.length < 2 || !cardEl.classList.contains('open')) return;
-      if (![...e.touches].some(t => cardEl.contains(t.target))) return; // (both on the map: the map's own gestures handle it)
       const ev = selectedKey && events.find(x => evKey(x) === selectedKey), ll = ev && cardAnchor && cardAnchor.part !== 'route' ? lightLonLat(ev, cardAnchor.part) : null;
-      const p = pair(e); g = { ...p, b0: m.getBearing(), z0: m.getZoom(), around: ll ? { lng: ll[0], lat: ll[1] } : m.getCenter() };
+      const p = pair(e); g = { ...p, b0: m.getBearing(), z0: m.getZoom(), p0: m.getPitch(), around: ll ? { lng: ll[0], lat: ll[1] } : m.getCenter() };
       cardEl.__pinch = true; // (the photo's own one-finger pan stays out of it until every finger lifts)
       try { m.dragPan.disable(); m.touchZoomRotate.disable(); } catch (er) {}
     }, { capture: true, passive: true });
@@ -6157,7 +6159,10 @@ function initTerrainMap() {
       if (!g || e.touches.length < 2) return;
       e.preventDefault();
       const p = pair(e); let da = (p.ang - g.ang) * 180 / Math.PI; da = ((da + 540) % 360) - 180;
-      try { m.easeTo({ bearing: g.b0 - da, zoom: Math.max(m.getMinZoom(), g.z0 + Math.log2(p.dist / g.dist)), around: g.around, duration: 0 }); } catch (er) {}
+      // tilt: both fingers sliding up or down together (as the map's own two-finger tilt)
+      const dya = p.ay - g.ay, dyb = p.by - g.by, tilt = Math.sign(dya) === Math.sign(dyb) && Math.min(Math.abs(dya), Math.abs(dyb)) > 8 ? (dya + dyb) / 2 : 0;
+      const pitch = Math.max(0, Math.min(m.getMaxPitch(), g.p0 - tilt * 0.45));
+      try { m.easeTo({ bearing: g.b0 - da, pitch, zoom: Math.max(m.getMinZoom(), g.z0 + Math.log2(p.dist / g.dist)), around: g.around, duration: 0 }); } catch (er) {}
     }, { capture: true, passive: false });
     const end = (e) => { if (!e.touches.length) cardEl.__pinch = false; if (!g || e.touches.length >= 2) return; g = null; try { m.dragPan.enable(); m.touchZoomRotate.enable(); } catch (er) {} };
     document.addEventListener('touchend', end, { capture: true, passive: true });

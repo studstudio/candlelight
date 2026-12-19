@@ -1331,18 +1331,18 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
      map reads these same variables, so it follows on its own */
   html.dark {
     --page: #17130f;
-    --land: #4b3e2f;
+    --land: #17130f;        /* land, page and dashboard: one charcoal */
     --ocean: #23414f;
     --water: #2b4c5c;
     --river: #3f6b7e;
     --land-line: #6e5b44;
     --lightgreen: #ffb347;  /* the lights go candle amber */
-    --lightgreen2: #c4b08c; /* received: a warm tan */
+    --lightgreen2: #f0aa50; /* received: amber too */
     --graticule: rgba(240, 224, 190, 0.07);
     --sphere-edge: #3a2f24;
     --text: rgba(242, 233, 216, 0.78);
     --text-dim: rgba(242, 233, 216, 0.42);
-    --dash-border: #4b3e2f;
+    --dash-border: #17130f;
   }
   html.dark, html.dark body { background: var(--page); }
   html, body, main, #dashboard, #loadVeil { transition: background-color 0.6s ease, color 0.6s ease; }
@@ -3128,8 +3128,9 @@ let LIGHT_GREEN = '#b5fb00', LIGHT_GREEN_RGB = '181,251,0';
 // the lights' colours, swapped for dark mode's candle amber (applyLightPalette)
 let SAGE_RGB = '182,197,155', LIGHT_FILL_STOPS = ['rgba(250,255,90,0.88)', 'rgba(203,255,0,0.80)', 'rgba(150,249,0,0.72)'];
 function applyLightPalette(dark) {
-  LIGHT_GREEN = dark ? '#ffb347' : '#b5fb00'; LIGHT_GREEN_RGB = dark ? '255,179,71' : '181,251,0';
-  SAGE_RGB = dark ? '196,176,140' : '182,197,155';
+  // (dark: fills amber; outlines, rings and routes a reddish amber)
+  LIGHT_GREEN = dark ? '#e0642c' : '#b5fb00'; LIGHT_GREEN_RGB = dark ? '224,100,44' : '181,251,0';
+  SAGE_RGB = dark ? '240,170,80' : '182,197,155';
   LIGHT_FILL_STOPS = dark ? ['rgba(255,228,160,0.92)', 'rgba(255,186,80,0.86)', 'rgba(238,138,40,0.78)'] : ['rgba(250,255,90,0.88)', 'rgba(203,255,0,0.80)', 'rgba(150,249,0,0.72)'];
   SELECTED_ROUTE_COLOR = dark ? 'rgba(255,242,214,0.95)' : 'rgba(255,221,0,0.95)';
   setBarsPalette(dark);
@@ -10290,7 +10291,7 @@ const REACH_FILL_MS = 1000;                // reach: a new segment's colour open
 const REACH_NOTCH_MS = 450; // a burst's notches drawing down, after the middle line
 const REACH_LINE_MS = 2600;                // reach: how long the lime line takes to draw across a segment once it's in
 let SAGE = [182, 197, 155], LIME = [181, 251, 0], FAINT = [239, 199, 136];
-function setBarsPalette(dark) { SAGE = dark ? [196, 176, 140] : [182, 197, 155]; LIME = dark ? [255, 179, 71] : [181, 251, 0]; FAINT = dark ? [70, 58, 44] : [239, 199, 136]; } // FAINT: the bars' track, a step deeper than the beige
+function setBarsPalette(dark) { SAGE = dark ? [240, 170, 80] : [182, 197, 155]; LIME = dark ? [224, 100, 44] : [181, 251, 0]; FAINT = dark ? [52, 42, 33] : [239, 199, 136]; } // FAINT: the bars' track, a step deeper than the beige
 const rgbC = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 const barsCv = document.createElement('canvas'); barsCv.id = 'dataBars';
 document.querySelector('main').appendChild(barsCv);

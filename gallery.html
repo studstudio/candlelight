@@ -4326,6 +4326,9 @@ function updateSatAuto() {
       satFadeKey = key;
       const curve = ['interpolate', ['linear'], ['zoom'], start, 1, end, 0];
       map.setPaintProperty('maptiler-satellite', 'raster-opacity', curve);
+      // the painted earth is only for gaps while the satellite loads: gone before the satellite starts fading into the
+      // terrain, so it never shows through onto the land
+      if (map.getLayer('sat-underlay')) map.setPaintProperty('sat-underlay', 'raster-opacity', ['interpolate', ['linear'], ['zoom'], start - 0.6, 1, start - 0.1, 0]);
     }
   }
   if (streetsVisible) ensureStreets();
@@ -4653,8 +4656,8 @@ function installPaintEarth() {
   //   · ice and snow: white and pale grey, spattered.
   // A little grain and a slow wash (value noise) keep it from looking flat; never black, never mud.
   const PAINT = { // just these: ocean blue; beige to red clay; forest green; white and grey
-    sea: [105, 206, 241],
-    beige: [236, 214, 166], clay: [186, 96, 60], redrock: [172, 58, 36], // (Arizona clay, then a deep red rock)
+    sea: [48, 104, 140], // (a deep sea blue: the bright page blue jarred against the real ocean imagery coming in)
+    beige: [236, 214, 166], clay: [200, 150, 112], redrock: [186, 128, 96], // (warm sandstone, not a red: the reds looked tacky)
     forest: [104, 140, 88], forest2: [84, 118, 74], meadow: [176, 204, 150], // (meadow: a light pastel green for the paler, grassier ground)
     ice: [244, 243, 239], ice2: [214, 219, 223],
     city: [176, 175, 171], city2: [150, 150, 148], // (city: the soft concrete grey a town shows from above)
@@ -5663,7 +5666,7 @@ function setNightPalette(on) {
     if(terrainMapInstance.getLayer('bathymetry-hillshade')) { terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-shadow-color',on?'#04304a':'#1e7cb5'); terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-highlight-color',on?'#63cfe3':'#cdeeff'); terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-accent-color',on?'#159fc0':'#18bfff'); terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-exaggeration',on?0.60:0.6); }
     if(terrainMapInstance.getLayer('bathymetry-color-relief')) terrainMapInstance.setPaintProperty('bathymetry-color-relief','color-relief-color',on?['interpolate',['linear'],['elevation'],-6000,'#020a12',-4500,'#03121d',-3000,'#041b29',-2000,'#052536',-1400,'#063143',-1000,'#073c50',-800,'#08465b',-650,'#0a5268',-500,'#0c6076',-400,'#0e6e84',-320,'#117d92',-260,'#168da1',-220,'#209eb0',-180,'#2aaebe',-150,'#35bac9',-120,'#42c4d2',-95,'#4fcbd8',-70,'#5bd0dc',-50,'#55cdd9',-35,'#4ac6d4',-22,'#3dbdce',-12,'#31b3c7',-5,'#25a7bd',-2,'#1b9bb2',0,'rgba(5,18,29,0)']:['interpolate',['linear'],['elevation'],-6000,'#2378b2',-4000,'#1e7cb5',-2000,'#1981b9',-1200,'#1683bc',-900,'#1386bf',-700,'#1189c2',-500,'#118cc5',-350,'#128fc9',-250,'#1394ce',-180,'#1499d3',-130,'#159ed8',-100,'#15a3df',-75,'#16a8e4',-55,'#16ade9',-40,'#17b2ee',-28,'#17b6f3',-20,'#18b9f7',-14,'#18bcfa',-9,'#18bdfc',-5,'#18befe',-2,'#18bfff',0,'rgba(24,190,254,0)']);
     terrainMapInstance.setSky(c.sky);
-    if(terrainMapInstance.getLayer('tile-underlay')) terrainMapInstance.setPaintProperty('tile-underlay','background-color',on?'#07131d':'#69cef1');
+    if(terrainMapInstance.getLayer('tile-underlay')) terrainMapInstance.setPaintProperty('tile-underlay','background-color',on?'#07131d':'#30688c');
     terrainMapInstance.setLight(c.light);
     if(terrainMapInstance.getLayer('night-lights')) terrainMapInstance.setLayoutProperty('night-lights','visibility','none');
     const material=window.__terrainMaterialLayer;
@@ -6015,7 +6018,7 @@ function initTerrainMap() {
       layers: [
         // THE SURFACE: MapTiler satellite imagery, full opacity.
         // UNDER EVERYTHING: a dark ground colour, so a tile still loading shows as quiet dark land rather than a white hole
-        { id: 'tile-underlay', type: 'background', paint: { 'background-color': '#69cef1' } },
+        { id: 'tile-underlay', type: 'background', paint: { 'background-color': '#30688c' } },
         { id: 'sat-underlay', type: 'raster', source: 'maptilerSatLow', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
         { id: 'maptiler-satellite', type: 'raster', source: 'maptilerSatellite', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
         // Satellite mode: real building footprints/heights from the

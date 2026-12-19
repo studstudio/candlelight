@@ -4655,7 +4655,7 @@ function installPaintEarth() {
   const PAINT = { // just these: ocean blue; beige to red clay; forest green; white and grey
     sea: [105, 206, 241],
     beige: [236, 214, 166], clay: [186, 96, 60], redrock: [172, 58, 36], // (Arizona clay, then a deep red rock)
-    forest: [104, 140, 88], forest2: [84, 118, 74],
+    forest: [104, 140, 88], forest2: [84, 118, 74], meadow: [176, 204, 150], // (meadow: a light pastel green for the paler, grassier ground)
     ice: [244, 243, 239], ice2: [214, 219, 223],
   };
   const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -4680,8 +4680,8 @@ function installPaintEarth() {
       let c;
       if ((b >= g - 4 && b > r + 8 && lum < 140) || (lum < 26 && b >= r)) c = PAINT.sea; // sea (and the darkest bluish pixels)
       else if (lum > 178 && sat < 0.16) c = mixc(PAINT.ice, PAINT.ice2, spat); // ice and snow: white, the odd grey fleck
-      else if (g > r - 2 && g >= b) c = mixc(mixc(PAINT.forest, PAINT.forest2, wash * 0.6), spat ? PAINT.forest2 : PAINT.forest, spat); // green: forest, softly washed
-      else { const t = Math.max(0, Math.min(1, (r - g - 15) / 30 + (140 - lum) / 200)); // (redder ground goes red rock sooner) c = t < 0.6 ? mixc(PAINT.beige, PAINT.clay, t / 0.6) : mixc(PAINT.clay, PAINT.redrock, (t - 0.6) / 0.4); } // dry: beige, red clay, red rock
+      else if (g > r - 2 && g >= b) { const tg = Math.max(0, Math.min(1, (lum - 70) / 60)); c = mixc(mixc(mixc(PAINT.forest, PAINT.forest2, wash * 0.6), PAINT.meadow, tg), PAINT.forest2, spat); } // green: forest, paler ground pastel meadow
+      else { const t = Math.max(0, Math.min(1, (r - g - 15) / 30 + (140 - lum) / 200)); /* (redder ground goes red rock sooner) */ c = t < 0.6 ? mixc(PAINT.beige, PAINT.clay, t / 0.6) : mixc(PAINT.clay, PAINT.redrock, (t - 0.6) / 0.4); } // dry: beige, red clay, red rock
       d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);

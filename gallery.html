@@ -6625,6 +6625,8 @@ async function enter3D(lon, lat) {
   zoomHistory = [{ t: performance.now(), z: zoom }];
   enteredAt = performance.now(); // stamped after loadMapLibre() resolves, so the grace period covers actual settling time, not library-fetch time
   map3d.jumpTo({ center: [lon, lat], zoom, pitch: 70, bearing: -rotationGamma }); // (opens tilted 70°)
+  // (coming in from dark mode: the 3D map opens in its night mode too — as if its night button were pressed)
+  if (document.documentElement.classList.contains('dark') && !nightModeOn) { nightToggleLastActivation = 0; toggleNightBtn.onclick(); }
   lastPoleLat = map3d.getCenter().lat;
   updateZoomFloor(true); // force=true: apply immediately, bypassing the throttle, in case entry itself is already near a pole
   updateZoomElevReadout();

@@ -1326,6 +1326,27 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     --graticule: rgba(90, 70, 30, 0.18);
     --sphere-edge: #6b5230;
   }
+  /* DARK MODE (tap the moon on the docked globe; tap it again to go back): the map and the pages around it in the
+     photo tab's colours — near-black page, warm dark land like its panels, a deep night sea, cream text. The canvas
+     map reads these same variables, so it follows on its own */
+  html.dark {
+    --page: #0b0907;
+    --land: #2a2219;
+    --ocean: #14232c;
+    --water: #1b2a32;
+    --river: #2e4652;
+    --land-line: #4a3c2c;
+    --graticule: rgba(240, 224, 190, 0.07);
+    --sphere-edge: #3a2f24;
+    --text: rgba(242, 233, 216, 0.78);
+    --text-dim: rgba(242, 233, 216, 0.42);
+    --dash-border: #2a2219;
+  }
+  html.dark, html.dark body { background: var(--page); }
+  html, body, main, #dashboard, #loadVeil { transition: background-color 0.6s ease, color 0.6s ease; }
+  /* (the dashboard's words: cream, like the photo tab's) */
+  html.dark #legend, html.dark #location, html.dark #zoomReadout, html.dark #zoomReadout b { color: rgba(242, 233, 216, 0.78); }
+  html.dark #transitionCoords { color: rgba(242, 233, 216, 0.85); }
   * { box-sizing: border-box; touch-action: none; }
   /* holding a finger down anywhere should never start a text selection, the magnifier loupe, a callout or
      a drag preview (they got in the way of hold-to-scrub); the card photo opts back in for Save / Share */
@@ -2859,6 +2880,23 @@ function drawMoon(c, p, r, towardAngle) {
   c.restore();
 }
 
+// ---- DARK MODE: the moon is its switch ----
+const DARK_KEY = 'gallery.dark.v1';
+function setDarkMode(on, quiet) {
+  document.documentElement.classList.toggle('dark', on);
+  try { localStorage.setItem(DARK_KEY, on ? '1' : ''); } catch (e) {}
+  const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', on ? '#0b0907' : '#fdd48d');
+  if (!quiet) { dockBaseKey = ''; draw(); wake(); }
+}
+try { if (localStorage.getItem(DARK_KEY) === '1') setDarkMode(true, true); } catch (e) {}
+// where the moon is drawn on screen (canvas px), and how far round it a tap still counts
+function moonScreenPoint() {
+  if (!solarCache || !solarCache.moon) return null;
+  const q = projection(solarCache.moon); if (!q) return null;
+  const g = rotationGamma * Math.PI / 180, dx = q[0] - discCenter.x, dy = q[1] - discCenter.y;
+  return [transform.x + transform.k * (discCenter.x + dx * Math.cos(g) - dy * Math.sin(g)), transform.y + transform.k * (discCenter.y + dx * Math.sin(g) + dy * Math.cos(g)), Math.max(22, transform.k * discRadius * 0.05 * 2.2)];
+}
+
 function drawSolar(c) {
   refreshSolar();
   const ps = projection(solarCache.sun);
@@ -3829,6 +3867,10 @@ canvas.addEventListener('click', (e) => {
     }
     if (hit) { openCard(hit.ev, hit.part, mx, my); return; }
     if (cardEl.classList.contains('open')) { closeCard(); return; }
+  }
+  if (docked) { // a tap on the moon: dark mode on / off
+    const mp = moonScreenPoint();
+    if (mp && Math.hypot(e.clientX - rect.left - mp[0], e.clientY - rect.top - mp[1]) <= mp[2]) { setDarkMode(!document.documentElement.classList.contains('dark')); return; }
   }
   if (docked) { // a tap on the blank page around the globe lets go of whatever is highlighted
     const bx = (e.clientX - rect.left - transform.x) / transform.k, by = (e.clientY - rect.top - transform.y) / transform.k;

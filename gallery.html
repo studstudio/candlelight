@@ -3622,6 +3622,7 @@ const iconOffSmooth = new Map(); let iconOffT = 0; // per icon: how pointed it i
 // Reading rotation from event.sourceEvent inside d3.zoom's own 'zoom'
 // callback sidesteps that entirely, since that event always fires. ----
 let twist = null; // { prevAngle, lastTime } while a 2-touch zoom gesture is active
+let pinchUndockSwallow = false; // (true from a pinch-open until its fingers lift)
 let dockPinch = null; // { d0 } — the fingers' spacing when a two-finger touch began on the docked globe
 // the docked globe (and the sun and moon around it) drawn bigger, about its own middle, while a pinch spreads
 function dockGrow(sc, transition) {
@@ -3677,6 +3678,9 @@ const zoomBehavior = d3.zoom()
   .on('zoom', (event) => {
     const se = event.sourceEvent;
     wake();
+    // (the pinch that opened the map from the dock: the rest of it is ignored until the fingers lift — it was still
+    // reckoned from the docked globe, and dragged the freshly opened map off the spot)
+    if (pinchUndockSwallow) { if (!docked) { canvas.__zoom = d3.zoomIdentity.translate(transform.x, transform.y).scale(transform.k); } return; }
 
     if (docked) {
       // spin still works while docked; pan/zoom stay fully locked below.
@@ -3706,16 +3710,16 @@ const zoomBehavior = d3.zoom()
       // spinning never opens it by accident.
       if (se && se.touches && se.touches.length === 2 && !transitioning) {
         const a = se.touches[0], b = se.touches[1], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-        if (!dockPinch) dockPinch = { d0: d };
+        // (the spot to open on is read ONCE, where the fingers first came down — later the globe is drawn swollen
+        // (dockGrow) and turned by the twist, so a point read then landed somewhere else)
+        if (!dockPinch) { const rect = canvas.getBoundingClientRect(), mx = (a.clientX + b.clientX) / 2 - rect.left, my = (a.clientY + b.clientY) / 2 - rect.top; dockPinch = { d0: d, at: [mx, my], ll: lonLatAtScreenPoint(mx, my) }; }
         else if (d > dockPinch.d0 * 1.35) {
-          const rect = canvas.getBoundingClientRect();
-          const ll = lonLatAtScreenPoint((a.clientX + b.clientX) / 2 - rect.left, (a.clientY + b.clientY) / 2 - rect.top)
-            || lonLatAtScreenPoint(transform.x + transform.k * discCenter.x, transform.y + transform.k * discCenter.y);
-          dockPinch = null; twist = null; spinVelocity = 0;
+          const ll = dockPinch.ll || lonLatAtScreenPoint(transform.x + transform.k * discCenter.x, transform.y + transform.k * discCenter.y);
+          const at = dockPinch.ll ? dockPinch.at : null; dockPinch = null; twist = null; spinVelocity = 0; pinchUndockSwallow = true;
           if (ll) {
             if (tickerOpenKey) clearTickerSelection();
             dockGrow(1.45, 'transform 0.5s cubic-bezier(.3,.6,.4,1)'); // (keeps swelling as the veil comes down)
-            undockWithFade(ll[0], ll[1], null, 480, () => dockGrow(1, 'none')); // (back to size under the veil)
+            undockWithFade(ll[0], ll[1], null, 480, () => dockGrow(1, 'none'), at); // (back to size under the veil; the spot opens right where the fingers were)
           } else dockGrow(1, 'transform 0.3s ease');
         } else dockGrow(1 + (d / dockPinch.d0 - 1) * 0.6, 'none'); // the globe swells with the fingers as they spread
       } else if (dockPinch) { dockPinch = null; dockGrow(1, 'transform 0.3s ease'); } // (let go short of opening: it settles back)
@@ -3768,7 +3772,8 @@ const zoomBehavior = d3.zoom()
     // frame, those extra synchronous draws piled up and backed up the
     // main thread, which is what caused the jumpiness/freeze-ups.
   })
-  .on('end', () => {
+  .on('end', (event) => {
+    if (pinchUndockSwallow) { const se = event && event.sourceEvent; if (!se || !se.touches || !se.touches.length) { pinchUndockSwallow = false; canvas.__zoom = d3.zoomIdentity.translate(transform.x, transform.y).scale(transform.k); } return; }
     // all fingers lifted: one-finger swipe hands over to momentum in tick().
     // If the finger paused before lifting, don't fling with a stale velocity.
     if (swipe && performance.now() - swipe.lastTime > 100) spinVelocity = 0;
@@ -3925,7 +3930,7 @@ function wikimapUrl(lon, lat) {
   return `https://wikimap.wiki/?${params.toString()}`;
 }
 
-function undockWithFade(lon, lat, after, fadeInMs = 260, onSwap = null) { // (after: run once the map is open and the fade has cleared)
+function undockWithFade(lon, lat, after, fadeInMs = 260, onSwap = null, at = null) { // (at: [x, y] on the canvas the spot should open under — e.g. between pinching fingers; else the middle) // (after: run once the map is open and the fade has cleared)
   if (after) setTimeout(after, fadeInMs + 300 + 40);
   document.getElementById('transitionCoords').textContent = formatLatLon(lon, lat);
   playFadeTransition(() => {
@@ -3943,7 +3948,8 @@ function undockWithFade(lon, lat, after, fadeInMs = 260, onSwap = null) { // (af
       const ry = dx * Math.sin(rad) + dy * Math.cos(rad) + discCenter.y;
       const rect = canvas.getBoundingClientRect();
       const targetK = 1.7; // a comfortable "now exploring fullscreen" starting zoom, well below the 3D handoff threshold
-      const tx = rect.width / 2 - targetK * rx, ty = rect.height / 2 - targetK * ry;
+      const ax = at ? at[0] : rect.width / 2, ay = at ? at[1] : rect.height / 2;
+      const tx = ax - targetK * rx, ty = ay - targetK * ry;
       d3.select(canvas).interrupt().call(zoomBehavior.transform, d3.zoomIdentity.translate(tx, ty).scale(targetK));
     }
     draw();
@@ -4416,7 +4422,7 @@ function glide2DZoomTo(k, ms) {
   const step = () => {
     const u = Math.min(1, (performance.now() - t0) / ms), kk = from * Math.pow(k / from, d3.easeCubicOut(u));
     transform = d3.zoomIdentity.translate(cx - kk * mx, cy - kk * my).scale(kk);
-    canvas.__zoom = transform; // keep d3-zoom's own idea of the transform in step
+    canvas.__zoom = d3.zoomIdentity.translate(transform.x, transform.y).scale(transform.k); // keep d3-zoom's own idea of the transform in step
     if (u < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);

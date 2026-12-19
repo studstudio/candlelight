@@ -1783,10 +1783,10 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   /* the 3D map's credits: tiny plain text, nothing to tap — taps pass straight through to the map (an accidental
      tap had opened MapTiler's site in place of the gallery) */
   .maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib * { pointer-events: none !important; }
+  .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button { pointer-events: auto !important; } /* only the little i itself takes a tap: it opens / closes the credits */
   .maplibregl-ctrl-attrib { background: rgba(29, 22, 16, 0.35) !important; color: rgba(242, 233, 216, 0.55) !important; font-size: 6.5px !important; line-height: 1.3 !important; padding: 0 4px !important; min-height: 0 !important; }
   .maplibregl-ctrl-attrib a, .maplibregl-ctrl-attrib span.unlinked { color: inherit !important; text-decoration: none !important; }
-  .maplibregl-ctrl-attrib.maplibregl-compact { background: transparent !important; padding: 0 !important; opacity: 0.6; }
-  .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-inner { display: none !important; } /* never opens out into the text */
+  .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { background: transparent !important; opacity: 0.6; }
   .maplibregl-ctrl-attrib-button { transform: scale(0.75); transform-origin: bottom right; }
   .maplibregl-ctrl-logo { display: none !important; }
   #empty {
@@ -6076,7 +6076,7 @@ function initTerrainMap() {
         'horizon-fog-blend': 0
       },
     },
-    attributionControl: { compact: true }, // (just the little "i" — kept closed and untappable: see the CSS and unlinkAttribution)
+    attributionControl: { compact: true }, // (the little "i": a tap on it opens the credits as tiny plain text — see the CSS and unlinkAttribution)
     maxPitch: 75,
     dragRotate: true,
     touchPitch: true,
@@ -6084,7 +6084,8 @@ function initTerrainMap() {
   });
   // credits as plain words: every link in them turned into a bare span (no href left to follow, whatever is tapped)
   { const box = terrainMapInstance.getContainer();
-    const unlinkAttribution = () => { for (const c of box.querySelectorAll('.maplibregl-compact-show')) c.classList.remove('maplibregl-compact-show'); for (const a of box.querySelectorAll('.maplibregl-ctrl-attrib a')) { const sp = document.createElement('span'); sp.className = 'unlinked'; sp.textContent = a.textContent; a.replaceWith(sp); } };
+    let closedOnce = false; // (it starts closed; after that, the i opens and closes it)
+    const unlinkAttribution = () => { if (!closedOnce) { const c = box.querySelector('.maplibregl-compact-show'); if (c) { c.classList.remove('maplibregl-compact-show'); closedOnce = true; } } for (const a of box.querySelectorAll('.maplibregl-ctrl-attrib a')) { const sp = document.createElement('span'); sp.className = 'unlinked'; sp.textContent = a.textContent; a.replaceWith(sp); } };
     new MutationObserver(unlinkAttribution).observe(box, { childList: true, subtree: true }); unlinkAttribution(); }
   terrainMapInstance.on('load', () => {
     addWeatherLayerIfReady();

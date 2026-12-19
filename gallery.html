@@ -7737,19 +7737,21 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
   // the ones that can't find room right beside their light being left out
   const far = []; for (let gy = -5; gy <= 5; gy++) for (let gx = -4; gx <= 4; gx++) if (Math.abs(gx) > 1 || Math.abs(gy) > 1) far.push([gx * (TW + 6), gy * (TH + 6) - TH / 2]);
   far.sort((a, b) => Math.hypot(a[0], a[1] * 1.2) - Math.hypot(b[0], b[1] * 1.2));
-  for (const it of items) {
-    if (placed.length >= 40) break;
-    const tries = [[0, -GAP - TH], [0, GAP], [TW * 0.75, -TH / 2], [-TW * 0.75, -TH / 2], [TW * 0.8, -GAP - TH], [-TW * 0.8, -GAP - TH], [TW * 0.8, GAP], [-TW * 0.8, GAP]];
-    const all = tries.concat(far); // (beside its light if there's room, else the nearest free spot further out)
-    for (const [dx, dy] of all) {
+  const tries = [[0, -GAP - TH], [0, GAP], [TW * 0.75, -TH / 2], [-TW * 0.75, -TH / 2], [TW * 0.8, -GAP - TH], [-TW * 0.8, -GAP - TH], [TW * 0.8, GAP], [-TW * 0.8, GAP]].concat(far); // (beside its light if there's room, else the nearest free spot further out)
+  const placeOne = (it) => {
+    for (const [dx, dy] of tries) {
       const r = { x: Math.max(4, Math.min(vw - TW - 4, it.x - TW / 2 + dx)), y: Math.max(4, Math.min(barsTop - TH - 4, it.y + dy)), w: TW, h: TH };
-      if (!overlaps(r)) { placed.push({ ...r, it, ox: r.x - it.x, oy: r.y - it.y }); break; } // (ox, oy: where it sits from its light — kept as the map moves)
+      if (!overlaps(r)) return { ...r, it, ox: r.x - it.x, oy: r.y - it.y }; // (ox, oy: where it sits from its light — kept as the map moves)
     }
-  }
+    return null;
+  };
+  // AT MOST PEEK_MAX at once: past that, the rest wait their turn and drift in as others drift out (see the turns below)
+  const waiting = [];
+  for (const it of items) { if (placed.length >= PEEK_MAX) { waiting.push(it); continue; } const r = placeOne(it); if (r) placed.push(r); else waiting.push(it); }
   const el = document.createElement('div'); el.id = 'peek';
   const svgNS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(svgNS, 'svg');
   el.appendChild(svg);
-  placed.forEach((r, i) => {
+  const build = (r, i) => {
     const { it } = r, cx = r.x + r.w / 2, cy = it.y < r.y ? r.y : r.y + r.h; // (the line leaves the near edge)
     const ln = document.createElementNS(svgNS, 'line'); r.ln = ln; ln.setAttribute('x1', it.x); ln.setAttribute('y1', it.y); ln.setAttribute('x2', cx); ln.setAttribute('y2', cy);
     const isOpen = cardEl.classList.contains('open') && selectedKey && (it.keys || [evKey(it.ev)]).includes(selectedKey); // (the green outline: only the card that's open now)
@@ -7772,7 +7774,7 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
       // GENTLE, UNEVEN TURNS: the front photo fades off the top of the pile (the next one easing forward under it),
       // then reappears at the back; each pile keeps its own unsteady rhythm, so several never turn together
       const step = () => {
-        if (peekEl !== el || !el.isConnected) return;
+        if (peekEl !== el || !el.isConnected || !pk.isConnected) return; // (its turn over: taken off screen)
         if (!el.classList.contains('fading')) {
           const old = layers[turn]; old.classList.add('leaving');
           turn = (turn + 1) % n; front = it.stack[turn]; pk.dataset.key = evKey(front); lay(old);
@@ -7786,7 +7788,8 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
     // (a tap: the map glides there first and the card's picture comes in after — doing both at once on a phone stuttered)
     pk.addEventListener('click', (e) => { e.stopPropagation(); cardTapAt = performance.now(); peekClose(); revealHoldOnce = 650; cardEl.style.willChange = 'transform'; openCardFramedAt(front, it.part); revealHoldOnce = 0; setTimeout(() => { if (!cardGrowing) cardEl.style.willChange = ''; }, 1400); wake(); });
     el.appendChild(pk); setTimeout(() => pk.classList.add('in'), 20 + Math.min(i, 12) * 28);
-  });
+  };
+  placed.forEach(build);
   document.body.appendChild(el); peekEl = el; peekOpenedAt = performance.now(); if (!(opt && opt.keepCard)) document.body.classList.add('peeking');
   // they stay with their lights, like the cards: as the map moves, each keeps its place beside its light
   const follow = () => {
@@ -7802,7 +7805,37 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
     requestAnimationFrame(follow);
   };
   requestAnimationFrame(follow);
+  // TURNS: with more lights than room, each thumbnail on its own unsteady clock fades out and one waiting takes a
+  // turn, finding a free spot by its own light (against where the others are right now) — a gentle flutter of
+  // swaps, never all at once
+  if (waiting.length) {
+    const turn = (r) => {
+      if (peekEl !== el || el.classList.contains('fading')) return;
+      if (!placed.includes(r)) return;
+      if (r.pk.matches(':active')) { setTimeout(() => turn(r), 1200); return; }
+      r.pk.classList.remove('in'); // (fades and sinks back)
+      setTimeout(() => {
+        if (peekEl !== el || el.classList.contains('fading')) return;
+        const at = placed.indexOf(r); if (at < 0) return;
+        placed.splice(at, 1); r.pk.remove(); r.ln.remove(); waiting.push(r.it);
+        for (const q of placed) { q.x = q.lx ?? q.x; q.y = q.ly ?? q.y; } // (the others as they stand now)
+        for (let n = 0; n < waiting.length; n++) {
+          const it = waiting[0]; waiting.push(waiting.shift());
+          if (it === r.it && waiting.length > 1) continue;
+          const pt = peekDrawnPoint(it.ev, it.part); if (!pt || pt[0] < 4 || pt[0] > vw - 4 || pt[1] < 4 || pt[1] > barsTop - 4) continue;
+          it.x = pt[0]; it.y = pt[1];
+          const r2 = placeOne(it); if (!r2) continue;
+          waiting.splice(waiting.indexOf(it), 1); placed.push(r2); build(r2, 0);
+          setTimeout(() => turn(r2), PEEK_TURN_MS + Math.random() * PEEK_TURN_JITTER_MS);
+          return;
+        }
+      }, 550);
+    };
+    placed.forEach(r => setTimeout(() => turn(r), 1800 + Math.random() * (PEEK_TURN_MS + PEEK_TURN_JITTER_MS)));
+  }
 }
+const PEEK_MAX = 12;              // thumbnails on screen at once
+const PEEK_TURN_MS = 5000, PEEK_TURN_JITTER_MS = 5000; // each one's turn comes round every 5–10 s (so a full screen swaps one every ~0.6 s)
 // they fade away about 1.5 s after the finger lifts (a tap on one before then opens it)
 let peekFadeT = 0;
 // where a light is drawn on screen: its spot, plus the nudge into its cluster row if it's in one

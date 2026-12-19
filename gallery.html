@@ -3954,7 +3954,7 @@ function enter3DCluster(mem) {
   enter3D(lon, lat).then(() => {
     const m = terrainMapInstance; if (!in3D || !m) return;
     enteredAt = performance.now() + 1800; // (the close-in isn't a zoom-out to exit on)
-    m.easeTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), z), pitch: 40, duration: 1600, easing: (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2 });
+    m.easeTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), z), pitch: 55, duration: 1600, easing: (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2 });
   });
   return true;
 }
@@ -6841,7 +6841,7 @@ const LIGHT_ICON_SIZE = ['interpolate', ['exponential', 1.6], ['zoom'], 3, 0.7, 
 // variants (glow width, blur, selected width) get their own stops
 // (no thinner than ~1.4px: on the 3D globe lines are painted into the terrain's texture, and hairlines broke up into jaggy dashes when the map was tilted)
 const lightLineW = (m) => ['interpolate', ['exponential', 1.6], ['zoom'], 3, 1.4 * m, 6, 1.6 * m, 10, 2.0 * m, 14, 2.8 * m, 18, 3.4 * m];
-const LIGHT_LINE_W = lightLineW(1);
+const LIGHT_LINE_W = lightLineW(0.82); // (a little finer than the floor above)
 const MARKER_LAYOUT = {
   'icon-size': LIGHT_ICON_SIZE,
   'icon-pitch-alignment': 'map', 'icon-rotation-alignment': 'map', // lie flat on the terrain
@@ -6950,7 +6950,7 @@ const arcLayer = {
         vec4 c = u_matrix * vec4(a_pos + sh, 1.0), p = u_matrix * vec4(a_prev + sh, 1.0), n = u_matrix * vec4(a_next + sh, 1.0);
         vec2 cs = c.xy / c.w * u_vp, ps = p.xy / max(p.w, 1e-6) * u_vp, ns = n.xy / max(n.w, 1e-6) * u_vp;
         vec2 d = ns - ps; d = length(d) > 1e-6 ? normalize(d) : vec2(1.0, 0.0);
-        float w = (a_sel > 0.5 ? u_w * 1.7 : u_w) + 1.5; // (+ a pixel and a half of soft edge)
+        float w = u_w + 1.5; // (selected: same width, only its colour changes) (+ a pixel and a half of soft edge)
         c.xy += vec2(-d.y, d.x) * a_side * (w * 0.5) / u_vp * c.w; // (u_vp is half the viewport: one pixel is 1 / u_vp — this was doubled, drawing them twice as thick)
         float dist = distance(a_pos.xy + sh.xy, u_center) / u_scale; // in screen-heights from where you're looking
         v_a = 1.0; // (no fading with distance)
@@ -6959,7 +6959,7 @@ const arcLayer = {
     const fs = `precision highp float; uniform float u_w; uniform vec3 u_col; uniform vec3 u_selCol;
       varying float v_side; varying float v_a; varying float v_sel;
       void main() {
-        float w = (v_sel > 0.5 ? u_w * 1.7 : u_w) + 1.5, core = (w - 1.5) / w;
+        float w = u_w + 1.5, core = (w - 1.5) / w;
         float edge = 1.0 - smoothstep(core, 1.0, abs(v_side));
         float a = (v_sel > 0.5 ? 1.0 : 0.62) * v_a * edge;
         if (a < 0.003) discard;
@@ -6988,10 +6988,10 @@ const arcLayer = {
     gl.useProgram(this.prog); const L = this.loc;
     gl.uniformMatrix4fv(L.u_matrix, false, matrix);
     gl.uniform2f(L.u_vp, gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2);
-    gl.uniform1f(L.u_w, 1.2 * dpr); // (about the ground routes' width)
+    gl.uniform1f(L.u_w, 0.9 * dpr); // (a fine line, about the ground routes' width)
     gl.uniform2f(L.u_center, c.x, c.y);
     gl.uniform1f(L.u_scale, Math.max(300, cv.clientHeight) / (512 * Math.pow(2, map.getZoom())));
-    gl.uniform3f(L.u_col, 181 / 255, 251 / 255, 0); gl.uniform3f(L.u_selCol, 1, 221 / 255, 0);
+    { const rgb = (t) => t.split(',').map(v => +v / 255); gl.uniform3f(L.u_col, ...rgb(LIGHT_GREEN_RGB)); gl.uniform3f(L.u_selCol, ...rgb(SEL_YEL)); } // (the page's palette: lime by day, reddish amber from dark mode)
     gl.bindBuffer(gl.ARRAY_BUFFER, arcState.buf);
     const F = 44;
     gl.enableVertexAttribArray(L.a_pos); gl.vertexAttribPointer(L.a_pos, 3, gl.FLOAT, false, F, 0);
@@ -7042,7 +7042,7 @@ function addLightLayers3D() {
   map.addSource('lights-markers', { type: 'geojson', data: empty });
   map.addLayer({ id: 'lights-routes-glow', type: 'line', source: 'lights-routes',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': `rgb(${LIGHT_GREEN_RGB})`, 'line-width': lightLineW(3), 'line-blur': lightLineW(2.2), 'line-opacity': 0.2 } });
+    paint: { 'line-color': `rgb(${LIGHT_GREEN_RGB})`, 'line-width': lightLineW(2.5), 'line-blur': lightLineW(1.9), 'line-opacity': 0.2 } });
   map.addLayer({ id: 'lights-routes', type: 'line', source: 'lights-routes',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': `rgb(${LIGHT_GREEN_RGB})`, 'line-width': LIGHT_LINE_W, 'line-blur': 0.6, 'line-opacity': 0.6 } });

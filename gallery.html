@@ -10440,8 +10440,7 @@ function panMapToLight(ll, sx, sy) {
 //     tile there), and the horizon haze leans toward it too;
 //   · a readout over the map, like the coordinates when the map opens: the place typing itself in, coordinates
 //     rolling toward it, the distance counting up, then its local time and weather;
-//   · the card hides for the flight, its photo arrives as a small thumbnail where the light lands, and the card
-//     grows out of it on touchdown.
+//   · the card stays as it always is.
 // ============================================================
 const TRANSPORT_KM = 350;
 let transportRun = 0;
@@ -10495,21 +10494,7 @@ function transport3D(ll, z, off, km, sx, sy) {
     else setTimeout(() => { if (run === transportRun) { hud.classList.add('out'); hud.classList.remove('on'); } }, 900);
   };
   requestAnimationFrame(tick);
-  // the card: hidden for the flight; its photo arrives where the light lands, and the card grows out of it
-  if (ev && cardEl.classList.contains('open') && ev.imageUrl) {
-    cardEl.classList.add('inTransit');
-    const rect = canvas.getBoundingClientRect();
-    const holder = document.createElement('div'); holder.id = 'transitThumb';
-    const pk = document.createElement('div'); pk.className = 'pk'; pk.dataset.key = selectedKey; const im = document.createElement('img'); im.src = ev.imageUrl || ev.frames[0]; pk.appendChild(im); holder.appendChild(pk);
-    pk.style.left = (rect.left + sx - 26) + 'px'; pk.style.top = (rect.top + sy - 30 - 12) + 'px';
-    document.body.appendChild(holder);
-    setTimeout(() => { if (run === transportRun) pk.classList.add('in'); }, dur * 0.72);
-    setTimeout(() => {
-      cardEl.classList.remove('inTransit');
-      if (run === transportRun && cardEl.classList.contains('open')) { positionCard(); peekCardFromThumb(holder, { dur: 1050, fade: true }); }
-      setTimeout(() => holder.remove(), 500);
-    }, dur + 60);
-  }
+  // (the card shows as usual throughout — the thumbnail-to-card grow on landing was dropped)
 }
 // open a light's card and glide the map to it, setting the light a little off centre — alternately
 // left and right of middle — so its card (which picks its own side as usual) fits fully on screen

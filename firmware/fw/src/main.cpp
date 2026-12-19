@@ -1482,6 +1482,15 @@ void showImageFrom(F& f, const char* from, const String& itemId, size_t num, siz
       timing.push_back({t0, spent, wait, lastBuildMs, lastPanelMs});
     }
   }
+  // HOLD (epHd, set in the editor / photo tab): the last frame stays up this much longer before the animation
+  // comes to rest on its first frame. A button press cuts it short, like the frames above.
+  if (!interrupted && img.holdMs) {
+    Serial.printf("  holding the last frame %u ms\n", (unsigned)img.holdMs);
+    for (uint32_t h0 = millis(); millis() - h0 < img.holdMs;) {
+      if (nextPressed || replayRequested || syncRequested) { interrupted = true; break; }
+      delay(20);
+    }
+  }
   printAnimTiming(timing, img.intervalMs, interrupted);
   if (interrupted) {
     f.close();

@@ -5,6 +5,8 @@
 //   still image:  one  epRb chunk = [W:u16be, H:u16be, bpp:u8] + packed pixels (bpp = 2)
 //   animation:    one  epRa chunk = [W:u16be, H:u16be, bpp:u8, frames:u8, intervalMs:u16be]
 //                 then `frames` epRb chunks, each just packed pixels (no header, bpp = 1)
+//                 optional epHd chunk = [holdMs:u16be]: how long the last frame stays up
+//                 before the animation comes to rest (0 / absent = no hold)
 //
 // packed pixels: row-major, MSB-first, each row padded to a whole byte,
 // code 0 = black .. (2^bpp - 1) = white.
@@ -24,6 +26,7 @@ struct EpdImage {
   uint8_t bpp = 0;
   uint8_t frames = 0;       // 1 for a still
   uint16_t intervalMs = 0;  // 0 for a still
+  uint16_t holdMs = 0;      // extra time on the last frame (epHd), 0 = none
   uint32_t off[EPD_MAX_FRAMES] = {0};  // file offset of each frame's packed pixels
   uint32_t len[EPD_MAX_FRAMES] = {0};
 };
@@ -50,6 +53,11 @@ bool epdParse(F& f, EpdImage& img) {
     const char* type = (const char*)hdr + 4;
 
     if (!memcmp(type, "IEND", 4)) break;
+
+    if (!memcmp(type, "epHd", 4)) {
+      uint8_t a[2];
+      if (len == 2 && f.read(a, 2) == 2) img.holdMs = (a[0] << 8) | a[1];  // (a malformed one is just ignored)
+    }
 
     if (!memcmp(type, "epRa", 4)) {
       uint8_t a[8];

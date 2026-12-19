@@ -443,7 +443,8 @@ function buildSeedRecord(body) {
 }
 
 // What the lamp actually reads from an image PNG is only the signature, the
-// e-ink payload chunks (epRa / epRb) and IEND. The embedded PNG preview
+// e-ink payload chunks (epRa / epRb, and epHd: how long an animation rests on its
+// last frame; epBm: boomerang) and IEND. The embedded PNG preview
 // (IHDR / IDAT ...) is most of the file and the lamp never decodes it, so the
 // sync response leaves it out. That is far fewer bytes to download and, more
 // importantly, to write to flash (erasing flash is the slow part). Returns the
@@ -460,7 +461,7 @@ function stripForLamp(bytes) {
     if (end > bytes.length) return bytes; // truncated: send it as is and let the lamp judge it
     const type = String.fromCharCode(bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]);
     if (type === 'IEND') break;
-    if (type === 'epRa' || type === 'epRb') keep.push(bytes.subarray(pos, end));
+    if (type === 'epRa' || type === 'epRb' || type === 'epHd' || type === 'epBm') keep.push(bytes.subarray(pos, end));
     pos = end;
   }
   if (!keep.length) return bytes;

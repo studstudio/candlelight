@@ -56,6 +56,10 @@ Still to verify on the board: partial refresh after deep sleep (panel initialise
 
 Still to build: skip the update step when the battery is low (waiting for the battery pack on the ADC; the lamp runs on laptop USB power for now). A brownout during a new firmware's first wake looks like a failure and rolls back a good build (the 5 s hold clears the blocklist).
 
+## Animation hold (`epHd`)
+
+- An animation can carry an `epHd` chunk (`[holdMs:u16be]`), set with the "hold" button in the editor or the photo tab (1, 2 or 4 s). The lamp plays the frames once as before, then keeps the **last frame** up that much longer before coming to rest on the first frame. A button press cuts the hold short, like the frames. Old firmware skips the chunk (unknown chunks are ignored), and the worker's `stripForLamp` now keeps `epHd` (and `epBm`) in what `/sync` sends. Boomerang (`epBm`) is still not played on the lamp.
+
 ## TEG voltage monitor (`teg_monitor.html`)
 
 - Wiring: TEG + to A0 (GPIO36), TEG - to the common GND rail (shared with the FireBeetle GND and the button).

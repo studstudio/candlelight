@@ -1463,11 +1463,20 @@ void showImageFrom(F& f, const char* from, const String& itemId, size_t num, siz
   // animation: only the first frame can be a full refresh, the rest are partial.
   // Timing is recorded per frame and printed afterwards (printing in between would skew it)
   std::vector<FrameTiming> timing;
-  timing.reserve(img.frames * ANIM_LOOPS);
+  timing.reserve(2 * img.frames * ANIM_LOOPS);
   bool first = full;
   bool interrupted = false;
+  // the order: 1..N; with boomerang (epBm) then back down N-1..2 (frame 1 is the resting frame drawn below).
+  // HOLD (epHd, set in the editor / photo tab): the last frame stays up that much longer — at the far end of a
+  // boomerang too. A button press cuts anything short.
+  uint8_t seq[2 * EPD_MAX_FRAMES];
+  uint8_t seqLen = 0;
+  for (uint8_t i = 0; i < img.frames; i++) seq[seqLen++] = i;
+  if (img.boomerang && img.frames >= 3)
+    for (int i = img.frames - 2; i >= 1; i--) seq[seqLen++] = (uint8_t)i;
   for (int loop = 0; loop < ANIM_LOOPS && !interrupted; loop++) {
-    for (uint8_t i = 0; i < img.frames; i++) {
+    for (uint8_t s = 0; s < seqLen; s++) {
+      uint8_t i = seq[s];
       if (nextPressed || replayRequested || syncRequested) {  // button skips the rest of the animation
         interrupted = true;
         break;
@@ -1477,18 +1486,15 @@ void showImageFrom(F& f, const char* from, const String& itemId, size_t num, siz
       drawFrame(img, !first);
       first = false;
       uint32_t spent = millis() - t0;
-      uint32_t wait = spent < img.intervalMs ? img.intervalMs - spent : 0;
-      if (wait) delay(wait);
+      uint32_t target = img.intervalMs + (i == img.frames - 1 ? img.holdMs : 0);
+      uint32_t wait = spent < target ? target - spent : 0;
+      for (uint32_t w0 = millis(); millis() - w0 < wait;) {  // (in short steps, so a press during a long hold is noticed)
+        if (nextPressed || replayRequested || syncRequested) break;
+        int32_t left = (int32_t)wait - (int32_t)(millis() - w0);
+        if (left <= 0) break;
+        delay(left < 20 ? left : 20);
+      }
       timing.push_back({t0, spent, wait, lastBuildMs, lastPanelMs});
-    }
-  }
-  // HOLD (epHd, set in the editor / photo tab): the last frame stays up this much longer before the animation
-  // comes to rest on its first frame. A button press cuts it short, like the frames above.
-  if (!interrupted && img.holdMs) {
-    Serial.printf("  holding the last frame %u ms\n", (unsigned)img.holdMs);
-    for (uint32_t h0 = millis(); millis() - h0 < img.holdMs;) {
-      if (nextPressed || replayRequested || syncRequested) { interrupted = true; break; }
-      delay(20);
     }
   }
   printAnimTiming(timing, img.intervalMs, interrupted);

@@ -7,6 +7,7 @@
 //                 then `frames` epRb chunks, each just packed pixels (no header, bpp = 1)
 //                 optional epHd chunk = [holdMs:u16be]: how long the last frame stays up
 //                 before the animation comes to rest (0 / absent = no hold)
+//                 optional epBm chunk = [1 = boomerang]: play 1..N, then back down to 2, then rest on 1
 //
 // packed pixels: row-major, MSB-first, each row padded to a whole byte,
 // code 0 = black .. (2^bpp - 1) = white.
@@ -27,6 +28,7 @@ struct EpdImage {
   uint8_t frames = 0;       // 1 for a still
   uint16_t intervalMs = 0;  // 0 for a still
   uint16_t holdMs = 0;      // extra time on the last frame (epHd), 0 = none
+  bool boomerang = false;   // play back down after the last frame (epBm)
   uint32_t off[EPD_MAX_FRAMES] = {0};  // file offset of each frame's packed pixels
   uint32_t len[EPD_MAX_FRAMES] = {0};
 };
@@ -57,6 +59,9 @@ bool epdParse(F& f, EpdImage& img) {
     if (!memcmp(type, "epHd", 4)) {
       uint8_t a[2];
       if (len == 2 && f.read(a, 2) == 2) img.holdMs = (a[0] << 8) | a[1];  // (a malformed one is just ignored)
+    } else if (!memcmp(type, "epBm", 4)) {
+      uint8_t b;
+      if (len == 1 && f.read(&b, 1) == 1) img.boomerang = b == 1;
     }
 
     if (!memcmp(type, "epRa", 4)) {

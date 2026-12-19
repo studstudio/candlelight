@@ -58,7 +58,7 @@ Still to build: skip the update step when the battery is low (waiting for the ba
 
 ## Animation hold (`epHd`)
 
-- An animation can carry an `epHd` chunk (`[holdMs:u16be]`), set with the "hold" button in the editor or the photo tab (1, 2 or 4 s). The lamp plays the frames once as before, then keeps the **last frame** up that much longer before coming to rest on the first frame. A button press cuts the hold short, like the frames. Old firmware skips the chunk (unknown chunks are ignored), and the worker's `stripForLamp` now keeps `epHd` (and `epBm`) in what `/sync` sends. Boomerang (`epBm`) is still not played on the lamp.
+- An animation can carry an `epHd` chunk (`[holdMs:u16be]`), set with the "hold" button in the editor or the photo tab (1, 2 or 4 s). The lamp plays the frames once as before, then keeps the **last frame** up that much longer before coming to rest on the first frame. A button press cuts the hold short, like the frames. Old firmware skips the chunk (unknown chunks are ignored), and the worker's `stripForLamp` now keeps `epHd` (and `epBm`) in what `/sync` sends. Boomerang (`epBm` = 1): the lamp plays 1..N, then back down N-1..2, once, and comes to rest on frame 1 (the hold, if any, is on frame N at the far end).
 
 ## TEG voltage monitor (`teg_monitor.html`)
 

@@ -3506,6 +3506,11 @@ function drawEvents(lw, pr) {
   // it pulses if ANY of the group's lights is still in flight
   const tickEv = dk && tickerOpenKey ? events.find(e => evKey(e) === tickerOpenKey) : null;
   const selCircle = dk ? (tickEv ? groupKeyOf(tickEv) : null) : selectedCircleGroup();
+  // (where the picked sender's circle is drawn: a picked square right on top of it doesn't get its own outline —
+  // two highlight outlines a few pixels apart looked misregistered; the circle's ring stands for both)
+  let selCircleP = null;
+  if (selCircle) for (const { ev, from } of pts) if (from && groupKeyOf(ev) === selCircle) { const q = projection(from); if (q) selCircleP = offP('s|' + selCircle, q); break; }
+  const nearSelCircle = (p) => selCircleP && Math.hypot(p[0] - selCircleP[0], p[1] - selCircleP[1]) < pr(dk ? 10 : 18);
   const groupInFlight = new Set(), drawnCircle = new Set();
   for (const { ev } of pts) if (!ev.downloadedAt) groupInFlight.add(groupKeyOf(ev));
   const groupIP = new Map(); for (const { ev, key } of pts) { const g = groupKeyOf(ev); groupIP.set(g, Math.max(groupIP.get(g) || 0, ipOf(key))); } // first load: a sender's circle pops up with its first light
@@ -3575,7 +3580,7 @@ function drawEvents(lw, pr) {
       if (p) {
         const side = pr(SQ * ks);
         if (isSelfSend(ev)) { // self-send: a filled sage circle with a lime edge
-          if (sel) { ctx.beginPath(); ctx.arc(p[0], p[1], pr(dk ? 4.6 : 8.5), 0, Math.PI * 2); ctx.strokeStyle = SELECTED_ROUTE_COLOR; ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.stroke(); }
+          if (sel && !nearSelCircle(p)) { ctx.beginPath(); ctx.arc(p[0], p[1], pr(dk ? 4.6 : 8.5), 0, Math.PI * 2); ctx.strokeStyle = SELECTED_ROUTE_COLOR; ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.stroke(); }
           const rr = side / 2, ow = lw((dk ? 0.9 : 1.3) + (0.6 - (dk ? 0.9 : 1.3)) * fp);
           ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, Math.PI * 2); ctx.fillStyle = pointFill(fp); ctx.fill();
           if (ow > lw(0.1)) {
@@ -3584,7 +3589,7 @@ function drawEvents(lw, pr) {
           }
           ctx.globalAlpha = 1; continue;
         }
-        if (sel) { const o = pr((dk ? 9 : 12.5) * ks); ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.strokeStyle = SELECTED_ROUTE_COLOR; ctx.strokeRect(p[0] - o / 2, p[1] - o / 2, o, o); }
+        if (sel && !nearSelCircle(p)) { const o = pr((dk ? 9 : 12.5) * ks); ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.strokeStyle = SELECTED_ROUTE_COLOR; ctx.strokeRect(p[0] - o / 2, p[1] - o / 2, o, o); }
         // matte sage-olive square (color sampled from the reference swatch) with a lime outline
         ctx.fillStyle = pointFill(fp); ctx.fillRect(p[0] - side / 2, p[1] - side / 2, side, side);
         const ow = lw((dk ? 0.9 : 1.3) + (0.6 - (dk ? 0.9 : 1.3)) * fp); // outline drawn inset so the square keeps its overall size; a hairline on a point

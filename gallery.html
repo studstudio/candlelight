@@ -2748,13 +2748,14 @@ function drawSun(c, p, r) {
   const R2 = r * 1.7;
   // UNDERLAY: a soft warm-cream disc first, so the sun's yellows sit on cream, not on blue — thin yellow over the
   // ocean mixes to a sickly green and washes out; on cream it stays a clean, rich gold
-  { const u = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R2 * 0.95);
-    u.addColorStop(0, 'rgba(255, 246, 228, 1)'); u.addColorStop(0.45, 'rgba(255, 240, 215, 0.92)'); u.addColorStop(0.75, 'rgba(255, 232, 205, 0.45)'); u.addColorStop(1, 'rgba(255, 228, 200, 0)');
+  // (kept inside the sun's own visible size — it made the sun look bigger when it reached further)
+  { const u = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R2 * 0.62);
+    u.addColorStop(0, 'rgba(255, 246, 228, 1)'); u.addColorStop(0.45, 'rgba(255, 240, 215, 0.9)'); u.addColorStop(0.8, 'rgba(255, 232, 205, 0.35)'); u.addColorStop(1, 'rgba(255, 228, 200, 0)');
     c.beginPath(); c.arc(p[0], p[1], R2, 0, Math.PI * 2); c.fillStyle = u; c.fill(); }
   const body = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R2);
   // (each colour pushed further from grey — SUN_SAT — and a touch more opaque: more vibrant and saturated)
   for (const [at, v] of sunStopsNow()) { const L = 0.3 * v[0] + 0.59 * v[1] + 0.11 * v[2], sat = (x) => Math.round(Math.max(0, Math.min(255, L + (x - L) * SUN_SAT)));
-    body.addColorStop(at, `rgba(${sat(v[0])},${sat(v[1])},${sat(v[2])},${Math.min(1, v[3] * 1.15).toFixed(3)})`); }
+    body.addColorStop(at, `rgba(${sat(v[0])},${sat(v[1])},${sat(v[2])},${v[3].toFixed(3)})`); }
   c.beginPath(); c.arc(p[0], p[1], R2, 0, Math.PI * 2);
   c.fillStyle = body; c.fill(); c.globalAlpha = 1;
 }

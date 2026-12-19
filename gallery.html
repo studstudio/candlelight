@@ -10494,7 +10494,14 @@ function transport3D(ll, z, off, km, sx, sy) {
     else setTimeout(() => { if (run === transportRun) { hud.classList.add('out'); hud.classList.remove('on'); } }, 900);
   };
   requestAnimationFrame(tick);
-  // (the card shows as usual throughout — the thumbnail-to-card grow on landing was dropped)
+  // the card isn't up during the flight: it opens, the usual way, once the light has arrived on screen
+  if (ev && cardEl.classList.contains('open')) {
+    cardEl.classList.add('inTransit'); const key = selectedKey;
+    setTimeout(() => {
+      cardEl.classList.remove('inTransit');
+      if (run === transportRun && selectedKey === key && cardEl.classList.contains('open')) { lastCardPos = ''; positionCard(); startReveal(); }
+    }, dur + 40);
+  }
 }
 // open a light's card and glide the map to it, setting the light a little off centre — alternately
 // left and right of middle — so its card (which picks its own side as usual) fits fully on screen

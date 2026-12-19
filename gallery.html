@@ -57,7 +57,8 @@ async function gifEncode(frames, w, h, delayCs) { // (yields between frames, so 
 // crop, at half size): every effect stays, just in the picture's own colours. chroma = the picture's colour
 // difference (Cb, Cr, as bytes around 128) at half resolution.
 let pvGraysOn = (() => { try { return localStorage.getItem('pvGrays') === '1'; } catch (e) { return false; } })(); // pretty mode's two grays (off: black and white)
-let pvColorOn = (() => { try { return localStorage.getItem('pvColor') === '1'; } catch (e) { return false; } })();
+let pvColorOn = false; // (colour mode starts off every time pretty mode is entered: never remembered)
+try { localStorage.removeItem('pvColor'); } catch (e) {}
 function pvChromaOf(cv) {
   if (!cv) return null;
   const w = cv.width, h = cv.height, d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, cb = new Uint8Array(w * h), cr = new Uint8Array(w * h);
@@ -1106,7 +1107,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
         if (window.__pvMotionPretty) window.__pvMotionPretty(prettyOn); // (the motion box switches to pretty's own setting: the whole thing, every frame — and back)
         // "pretty mode engaged" across the very top of the page; a tap shows / hides what it means
         let ban = document.getElementById('pvPrettyBanner');
-        if (prettyOn) pvGraysOn = true; // (the two grays come on each time pretty mode is entered)
+        if (prettyOn) { pvGraysOn = true; pvColorOn = false; } // (the two grays come on, and colour starts off, each time pretty mode is entered)
         if (prettyOn && !ban) {
           ban = document.createElement('div'); ban.id = 'pvPrettyBanner';
           // (greyed "pretty mode" while its first smooth cycle loads — the "i" circle glimmering — then "pretty mode engaged")
@@ -1121,7 +1122,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
             const soft = cols.map((c, i) => { const a0 = parseFloat(stops[i].split(' ')[1]), a1 = parseFloat(stops[i].split(' ')[2]); return c + ' ' + Math.min(a1, a0 + 4).toFixed(1) + 'deg ' + Math.max(a0, a1 - 4).toFixed(1) + 'deg'; });
             ban.querySelector('.pbColor').style.background = 'radial-gradient(circle at 35% 30%,rgba(255,255,255,.3),rgba(255,255,255,0) 45%),conic-gradient(from ' + start.toFixed(0) + 'deg,' + soft.join(',') + ',' + cols[0] + ' 360deg)'; }
           // THE COLOUR WHEEL: black and white ↔ the picture's own colours (instant: the frames already carry them)
-          ban.querySelector('.pbColor').addEventListener('click', (e) => { pvColorOn = !pvColorOn; try { localStorage.setItem('pvColor', pvColorOn ? '1' : ''); } catch (er) {} e.currentTarget.classList.toggle('on', pvColorOn); if (player && player.recolor) player.recolor(); else remake(); });
+          ban.querySelector('.pbColor').addEventListener('click', (e) => { pvColorOn = !pvColorOn; e.currentTarget.classList.toggle('on', pvColorOn); if (player && player.recolor) player.recolor(); else remake(); });
           // THE TWO GRAYS: off, pretty mode stays black and white (just smooth); on, it adds the two grays between
           ban.querySelector('.pbGrays').addEventListener('click', (e) => { pvGraysOn = !pvGraysOn; try { localStorage.setItem('pvGrays', pvGraysOn ? '1' : ''); } catch (er) {} e.currentTarget.classList.toggle('on', pvGraysOn); if (ed.curatorPrettyGrays) ed.curatorPrettyGrays(pvGraysOn); remake(); });
           const pv = document.getElementById('photoView'); pv.insertBefore(ban, pv.firstChild);

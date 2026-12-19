@@ -3446,8 +3446,9 @@ function drawEvents(lw, pr) {
   // back to its real spot and grows back into its circle or square. The picked light never joins a row. Routes and
   // taps follow each icon to wherever it's drawn (iconOff).
   const iconPt = new Map(), iconOff = new Map(), iconBar = new Map();
-  if (!dk) {
-    const k = transform.k, cell = BAR_JOIN_PX, ck = (cx, cy) => cx + ',' + cy;
+  const BS = dk ? 0.6 : 1, bJoin = dk ? 8 : BAR_JOIN_PX, bW = BAR_W * BS, bH = BAR_H * BS, bDot = BAR_DOT * BS, bGap = BAR_GAP * BS; // (cluster rows: smaller when docked)
+  if (true) { // (docked too: there the rows are drawn smaller, to match its smaller icons)
+    const k = transform.k, cell = bJoin, ck = (cx, cy) => cx + ',' + cy;
     const gr = rotationGamma * Math.PI / 180, cg = Math.cos(gr), sg = Math.sin(gr);
     const selG = selectedCircleGroup();
     const items = []; const seenG = new Set();
@@ -3456,13 +3457,13 @@ function drawEvents(lw, pr) {
       if (from && !seenG.has(g)) { seenG.add(g); const p = projection(from); if (p) items.push({ id: 's|' + g, g, s: 1, x: p[0] * k, y: p[1] * k, pick: g === selG }); }
       if (to && !(drawn.get(key) < 1)) { const p = projection(to); if (p) items.push({ id: 'r|' + key, g, s: 0, x: p[0] * k, y: p[1] * k, pick: isSelectedLight(ev), self: isSelfSend(ev) }); }
     }
-    // join any two within BAR_JOIN_PX of each other into one cluster (one light's own two ends alone don't make a row)
+    // join any two within bJoin of each other into one cluster (one light's own two ends alone don't make a row)
     const grid = new Map(), par = items.map((_, i) => i), find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
     items.forEach((it, i) => { if (it.pick) return; const c = ck(Math.floor(it.x / cell), Math.floor(it.y / cell)); (grid.get(c) || grid.set(c, []).get(c)).push(i); });
     items.forEach((it, i) => {
       if (it.pick) return; const cx = Math.floor(it.x / cell), cy = Math.floor(it.y / cell);
       for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of grid.get(ck(cx + dx, cy + dy)) || [])
-        if (j > i && Math.hypot(items[j].x - it.x, items[j].y - it.y) < BAR_JOIN_PX) par[find(j)] = find(i);
+        if (j > i && Math.hypot(items[j].x - it.x, items[j].y - it.y) < bJoin) par[find(j)] = find(i);
     });
     const groups = new Map(); items.forEach((it, i) => { if (it.pick) return; const r = find(i); (groups.get(r) || groups.set(r, []).get(r)).push(it); });
     const slotOf = new Map(), clusterOf = new Map(); lightClusters = clusterOf;
@@ -3471,13 +3472,13 @@ function drawEvents(lw, pr) {
       // laid out on screen (left to right in the order they sit), centred on the cluster, up to BAR_ROW_MAX a row
       const sx = (it) => it.x * cg - it.y * sg; mem.sort((a, b) => sx(a) - sx(b) || b.s - a.s);
       const cx0 = mem.reduce((t, it) => t + it.x, 0) / mem.length, cy0 = mem.reduce((t, it) => t + it.y, 0) / mem.length;
-      const rows = Math.ceil(mem.length / BAR_ROW_MAX), wOf = (it) => it.s ? BAR_DOT : BAR_W;
+      const rows = Math.ceil(mem.length / BAR_ROW_MAX), wOf = (it) => it.s ? bDot : bW;
       for (let row = 0; row < rows; row++) {
         const rm = mem.slice(row * BAR_ROW_MAX, row * BAR_ROW_MAX + BAR_ROW_MAX);
-        const tot = rm.reduce((t, it) => t + wOf(it), 0) + BAR_GAP * (rm.length - 1); let x = -tot / 2;
-        const oy = (row - (rows - 1) / 2) * (BAR_H + BAR_GAP + 1);
+        const tot = rm.reduce((t, it) => t + wOf(it), 0) + bGap * (rm.length - 1); let x = -tot / 2;
+        const oy = (row - (rows - 1) / 2) * (bH + bGap + 1);
         for (const it of rm) {
-          const ox = x + wOf(it) / 2; x += wOf(it) + BAR_GAP;
+          const ox = x + wOf(it) / 2; x += wOf(it) + bGap;
           // (screen-level offsets turned back by the map's spin, so rows lie flat on screen)
           slotOf.set(it.id, [cx0 + ox * cg + oy * sg - it.x, cy0 - ox * sg + oy * cg - it.y]);
         }
@@ -3593,7 +3594,7 @@ function drawEvents(lw, pr) {
       const ks = 1, fp = 0, eb = sel ? 0 : barOf('s|' + g); // eb: 0 = full icon … 1 = its cluster bar
       const ipC = groupIP.get(g) ?? 1, R_DOT = R_DOT0 * (ipC < 1 ? INTRO_EASE(ipC) : 1);
       if (p && ipC > 0 && eb > 0.01) { // in a row: still a round dot, a little smaller, its glow drawn in
-        const rr = pr(R_DOT + (BAR_DOT / 2 - R_DOT) * eb);
+        const rr = pr(R_DOT + (bDot / 2 - R_DOT) * eb);
         ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, Math.PI * 2);
         ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * (1 - eb);
         ctx.fillStyle = lightFill(p[0], p[1], rr); ctx.fill(); ctx.shadowBlur = 0;
@@ -3624,7 +3625,7 @@ function drawEvents(lw, pr) {
       const ipS = ipOf(key); if (ipS <= 0) continue; // first load: not popped up yet
       if (p && eb > 0.01) { // a square-cornered sage bar with its lime edge (a self-send's: rounded)
         const ia1 = ia < 1 ? RECEIVED_IN_EASE(ia) : 1, ip1 = ipS < 1 ? INTRO_EASE(ipS) : 1, d = SQ * ia1 * ip1;
-        const w = pr(d + (BAR_W - d) * eb), h = pr(d + (BAR_H - d) * eb), self = isSelfSend(ev), r = self ? pr(d / 2 + (1.3 - d / 2) * eb) : 0;
+        const w = pr(d + (bW - d) * eb), h = pr(d + (bH - d) * eb), self = isSelfSend(ev), r = self ? pr(d / 2 + (1.3 - d / 2) * eb) : 0;
         ctx.globalAlpha = ia < 1 ? d3.easeCubicOut(Math.min(1, ia * 1.6)) : 1;
         barShape(p, w, h, r); ctx.fillStyle = pointFill(eb); ctx.fill();
         const ow = lw((dk ? 0.9 : 1.3) + (0.7 - (dk ? 0.9 : 1.3)) * eb);

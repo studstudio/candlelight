@@ -6545,7 +6545,7 @@ async function enter3D(lon, lat) {
   if (zoom > eqZ + 0.05) glide2DZoomTo(equivalentD3Zoom(zoom, lat), 600);
   zoomHistory = [{ t: performance.now(), z: zoom }];
   enteredAt = performance.now(); // stamped after loadMapLibre() resolves, so the grace period covers actual settling time, not library-fetch time
-  map3d.jumpTo({ center: [lon, lat], zoom, pitch: 60, bearing: -rotationGamma });
+  map3d.jumpTo({ center: [lon, lat], zoom, pitch: 70, bearing: -rotationGamma }); // (opens tilted 70°)
   lastPoleLat = map3d.getCenter().lat;
   updateZoomFloor(true); // force=true: apply immediately, bypassing the throttle, in case entry itself is already near a pole
   updateZoomElevReadout();

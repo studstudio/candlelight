@@ -2906,11 +2906,11 @@ function setDarkMode(on, quiet) {
 }
 try { if (localStorage.getItem(DARK_KEY) === '1') setDarkMode(true, true); } catch (e) {}
 // where the moon is drawn on screen (canvas px), and how far round it a tap still counts
-function moonScreenPoint() {
-  if (!solarCache || !solarCache.moon) return null;
-  const q = projection(solarCache.moon); if (!q) return null;
+function moonScreenPoint(body) {
+  if (!solarCache || !solarCache[body || 'moon']) return null;
+  const q = projection(solarCache[body || 'moon']); if (!q) return null;
   const g = rotationGamma * Math.PI / 180, dx = q[0] - discCenter.x, dy = q[1] - discCenter.y;
-  return [transform.x + transform.k * (discCenter.x + dx * Math.cos(g) - dy * Math.sin(g)), transform.y + transform.k * (discCenter.y + dx * Math.sin(g) + dy * Math.cos(g)), Math.max(22, transform.k * discRadius * 0.05 * 2.2)];
+  return [transform.x + transform.k * (discCenter.x + dx * Math.cos(g) - dy * Math.sin(g)), transform.y + transform.k * (discCenter.y + dx * Math.sin(g) + dy * Math.cos(g)), Math.max(22, transform.k * discRadius * (body === 'sun' ? 0.078 : 0.05) * 2.2)];
 }
 
 function drawSolar(c) {
@@ -3901,6 +3901,9 @@ canvas.addEventListener('click', (e) => {
   if (docked) { // a tap on the moon: dark mode on / off
     const mp = moonScreenPoint();
     if (mp && Math.hypot(e.clientX - rect.left - mp[0], e.clientY - rect.top - mp[1]) <= mp[2]) { setDarkMode(!document.documentElement.classList.contains('dark')); return; }
+    // (dark mode: a tap on the sun brings the day back too)
+    const sp = document.documentElement.classList.contains('dark') && moonScreenPoint('sun');
+    if (sp && Math.hypot(e.clientX - rect.left - sp[0], e.clientY - rect.top - sp[1]) <= sp[2]) { setDarkMode(false); return; }
   }
   if (docked) { // a tap on the blank page around the globe lets go of whatever is highlighted
     const bx = (e.clientX - rect.left - transform.x) / transform.k, by = (e.clientY - rect.top - transform.y) / transform.k;

@@ -10998,7 +10998,7 @@ function scrubGeom() {
   const pxPerMs = (W - X0 - BARS_TICK_PX) / (TIMELINE_H * 3600e3);
   return { r, W, X0, pxPerMs, offL: Math.min(scL.s, scL.max) };
 }
-const scrubMarks = () => [...lineState.entries()].filter(([, st]) => st.alive).map(([mk, st]) => ({ mk, key: mk.slice(0, -2), t: st.t, col: st.col, recv: mk.endsWith('|r') }));
+const scrubMarks = () => [...lineState.entries()].filter(([mk, st]) => st.alive && mk.endsWith('|r')).map( /* (scrubbing steps through arrivals only) */([mk, st]) => ({ mk, key: mk.slice(0, -2), t: st.t, col: st.col, recv: mk.endsWith('|r') }));
 function scrubPick(t) {
   let best = null, bd = Infinity;
   for (const m of scrubMarks()) { const d = Math.abs(m.t - t); if (d < bd) { bd = d; best = m; } }
@@ -11681,6 +11681,7 @@ function drawBars(now) {
   scL.max = (TIMELINE_MAX_H / TIMELINE_H - 1) * (W - X0 - BARS_TICK_PX) + REACH_END_MARGIN;
   const offL = Math.min(scL.s, scL.max);
   track(y3, Math.min(W, X0 + TIMELINE_MAX_H * 3600e3 * pxPerMs + BARS_TICK_PX - offL), X0);
+  const tlPos = new Map(); // mark → [x, visibility] as drawn this frame (for the highlight's slant line)
   for (const [mk, st] of lineState) {
     const ta = st.alive ? 1 : 0;
     const m4 = spr(st, 'a', ta, dtS, 0.004);
@@ -11694,13 +11695,23 @@ function drawBars(now) {
     const aa = st.a * ig;
     if (st.alive) barsHitRects.push([tx - 1, tx + BARS_TICK_PX + 1, 2, mk.slice(0, -2)]);
  // its light's key (mark key minus '|s' / '|r')
-    c.fillStyle = rgbC(st.col, aa); c.fillRect(tx, y3 + BARS_H * (1 - aa) / 2, BARS_TICK_PX, BARS_H * aa); // ticks grow from their middle
-    if (selSet.has(mk.slice(0, -2))) { // highlighted light: a teeny yellow dot just under its tick
-      c.fillStyle = `rgba(${SEL_YEL},${0.95 * aa})`;
-      c.beginPath(); c.arc(tx + BARS_TICK_PX / 2, y3 + BARS_H + 2.2, 1, 0, Math.PI * 2); c.fill();
-    }
+    const isR = mk.endsWith('|r');
+    c.fillStyle = rgbC(st.col, aa);
+    if (isR) c.fillRect(tx, y3 + BARS_H * (1 - aa) / 2, BARS_TICK_PX, BARS_H * aa); // arrivals: ticks, growing from their middle
+    else { c.beginPath(); c.arc(tx + BARS_TICK_PX / 2, y3 + BARS_H / 2, 1.3 * aa, 0, Math.PI * 2); c.fill(); } // sends: dots on the track
+    tlPos.set(mk, [tx + BARS_TICK_PX / 2, aa]);
   }
 
+  // HIGHLIGHTED: a teeny dot under the arrival's tick, and from it a hair-thin line slanting back up to the dot where
+  // that light was sent from (a send with nothing arrived yet: just a dot under the send)
+  for (const key of selSet) {
+    const r = tlPos.get(key + '|r'), sd = tlPos.get(key + '|s'), col = `rgba(${SEL_YEL},`;
+    if (r) {
+      const ux = r[0], uy = y3 + BARS_H + 2.2;
+      c.fillStyle = col + (0.95 * r[1]) + ')'; c.beginPath(); c.arc(ux, uy, 1, 0, Math.PI * 2); c.fill();
+      if (sd) { c.strokeStyle = col + (0.75 * Math.min(r[1], sd[1])) + ')'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(ux, uy); c.lineTo(sd[0], y3 + BARS_H / 2); c.stroke(); }
+    } else if (sd) { c.fillStyle = col + (0.95 * sd[1]) + ')'; c.beginPath(); c.arc(sd[0], y3 + BARS_H + 2.2, 1, 0, Math.PI * 2); c.fill(); }
+  }
   barsLastSel = { reach: selReach, line: selLine }; // remembered for next frame's roll-back
   // a newly highlighted light that's scrolled out of view on a bar: glide that bar to show it
   const selSig = [...selSet].sort().join(',');

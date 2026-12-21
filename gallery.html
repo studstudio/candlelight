@@ -7270,7 +7270,8 @@ function updateZoomElevReadout() {
   const camAlt = estimateCameraAltitudeFt();
   camAltValEl.textContent = camAlt ? (camAlt.aboveTerrainFt / 5280).toFixed(2) : '–';
   try { const zr = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
-    zr('zrZoom', terrainMapInstance.getZoom().toFixed(2)); zr('zrCap', computeZoomFloor(c.lat).toFixed(2));
+    updateZoomElevReadout.n = ((updateZoomElevReadout.n || 0) + 1) % 4;
+    zr('zrZoom', terrainMapInstance.getZoom().toFixed(2)); zr('zrCap', computeZoomFloor(c.lat).toFixed(2) + ' ' + '◐◓◑◒'[updateZoomElevReadout.n]); // (TEMPORARY heartbeat: turns on every update — still while frozen tells whether the updates stopped or the screen did)
     zr('zrLat', Math.abs(c.lat).toFixed(2) + '°' + (c.lat >= 0 ? 'N' : 'S')); zr('zrLon', Math.abs(c.lng).toFixed(2) + '°' + (c.lng >= 0 ? 'E' : 'W')); } catch (e) {}
 }
 

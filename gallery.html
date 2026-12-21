@@ -1533,8 +1533,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
      MATERIALISES: a soft-edged opening grows out from the middle of the screen through the old view, the new place
      showing inside it, until the old view is gone */
   @property --rv { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
-  #flightSnap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; background: #17130f; --rv: 0%; transform: translateZ(0); will-change: transform; /* (its own layer: the mask repaints without dragging the page along) */
-    -webkit-mask-image: radial-gradient(circle at 50% 46%, transparent var(--rv), #000 calc(var(--rv) + 16%)); mask-image: radial-gradient(circle at 50% 46%, transparent var(--rv), #000 calc(var(--rv) + 16%)); }
+  #flightSnap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; background: none; transform: translateZ(0); will-change: transform; /* (its own layer: the mask repaints without dragging the page along) */ } /* (opened by cutting squares out of it: see transport3D) */
   #flightSnap.on { opacity: 1; }
   #flightSnap.melt { opacity: 0; } /* (the opening itself is driven frame by frame — see transport3D) */
   #transitHud.veiled { text-shadow: 0 0 6px rgba(0, 0, 0, 0.75), 0 1px 3px rgba(0, 0, 0, 0.6); } /* (readable over the map as it is) */
@@ -6984,9 +6983,14 @@ function initTerrainMap() {
     for (const k of ['rotate', 'zoom', 'pitch']) { terrainMapInstance.on(k + 'start', start); terrainMapInstance.on(k, hold); terrainMapInstance.on(k + 'end', end); }
     terrainMapInstance.getCanvasContainer().addEventListener('touchend', (e) => { if (e.touches.length < 2) pin = null; }, { passive: true });
   }
-  terrainMapInstance.on('move', updateLocationReadout);
-  terrainMapInstance.on('move', () => updateZoomFloor(false));
-  terrainMapInstance.on('move', updateZoomElevReadout);
+  // THE READOUTS IN 3D: each on its own guard, so one that throws can't stop the rest (MapLibre runs a move's
+  // listeners one after another, and an error in one left the dashboard frozen in 3D); and refreshed on a light
+  // timer too, while in 3D, in case a camera change comes without a move event
+  const safe = f => () => { try { f(); } catch (e) { console.warn('gallery: readout', e); } };
+  const readouts = [safe(updateLocationReadout), safe(updateZoomElevReadout)];
+  terrainMapInstance.on('move', () => { for (const f of readouts) f(); });
+  terrainMapInstance.on('move', safe(() => updateZoomFloor(false)));
+  setInterval(() => { if (in3D && !document.hidden) for (const f of readouts) f(); }, 400);
   return terrainMapInstance;
 }
 
@@ -11461,7 +11465,7 @@ function transport3D(ll, z, off, km, sx, sy) {
   // the card isn't up during the trip: it opens, the usual way, once the new place is showing
   const key = selectedKey, hadCard = ev && cardEl.classList.contains('open'); if (hadCard) cardEl.classList.add('inTransit');
   let line3 = ''; destLine(ll[1], ll[0]).then(t => { if (run === transportRun) line3 = t; });
-  const t0 = performance.now(), mi = km * 0.621371; let landedAt = 0, rvNow = 0, rvV = 0, rvLast = 0, rvLand = 0, openAt = 0; const OPEN_MS = 3800, OPEN_SETTLE_MS = 700;
+  const t0 = performance.now(), mi = km * 0.621371; let landedAt = 0, openAt = 0; const OPEN_SETTLE_MS = 350;
   const go = () => {
     if (run !== transportRun) return;
     enteredAt = performance.now() + 12000; // (the jump isn't a zoom-out to leave 3D on)
@@ -11480,7 +11484,7 @@ function transport3D(ll, z, off, km, sx, sy) {
   };
   if (holdNow) { // the view as it is now, caught right after the map draws it
     let done = false; const catchIt = () => { if (done) return; done = true;
-      try { const cv = m.getCanvas(); snap.width = cv.width; snap.height = cv.height; snap.getContext('2d').drawImage(cv, 0, 0); } catch (e) {}
+      try { const cv = m.getCanvas(); snap.width = cv.width; snap.height = cv.height; const sc = snap.getContext('2d'); sc.fillStyle = '#17130f'; sc.fillRect(0, 0, cv.width, cv.height); sc.drawImage(cv, 0, 0); } catch (e) {} // (on a plain dark ground, in case the still comes out empty)
       snap.classList.remove('melt'); snap.classList.add('on'); go(); };
     m.once('render', catchIt); m.triggerRepaint(); setTimeout(catchIt, 200);
   } else go();
@@ -11494,25 +11498,47 @@ function transport3D(ll, z, off, km, sx, sy) {
     const p = landedAt ? Math.min(1, 0.9 + (performance.now() - landedAt) / 300 * 0.1) : 0.9 * (1 - Math.exp(-el / 1600));
     bar.style.width = (220 * p).toFixed(1) + 'px';
     if (performance.now() - stripAt > 30) { stripAt = performance.now(); drawStrip(Math.min(1, el / 2600), p); } // (the journey plays in the strip, ~30 fps)
-    // THE OPENING: a small window onto the new place opens in the middle at once and grows slowly while its tiles
-    // come in; once they're in, it carries on opening — unhurried, easing in and out — until the old view is gone
-    // One smooth curve, forgiving of dropped frames: a target radius — creeping open only a little while the tiles
-    // load, then (once they're in and things have settled a moment) easing all the way open — and the window itself
-    // following that target on a soft spring, stepped with a capped time step, so a janky frame slows it down rather
-    // than making it jump, and there's never a kink where one phase hands over to the next
+    // THE OPENING: SQUARES UNFOLDING. The still of the old view is taken away a little square at a time, cut out of
+    // it directly (no mask to repaint each frame), each square growing from its own middle. The centre one first, once
+    // the jump is made; then, while the tiles come in, the ring around it one square at a time on a slow beat — so
+    // there's always something quietly happening, however long the loading takes; then, once loaded, the rest unfold
+    // ring by ring outward in a steady rhythm
     const now2 = performance.now();
     const ready = landedAt && u >= 1 && now2 - landedAt >= OPEN_SETTLE_MS;
-    let rvT;
-    if (!ready) { rvT = 2 + 12 * (1 - Math.exp(-el / 4500)); rvLand = rvNow; openAt = 0; }
-    else { if (!openAt) openAt = now2; const q = Math.min(1, (now2 - openAt) / OPEN_MS); rvT = rvLand + (140 - rvLand) * (-(Math.cos(Math.PI * q) - 1) / 2); }
-    { const dt = Math.min(0.034, rvLast ? (now2 - rvLast) / 1000 : 0.016), w = 5.5; rvLast = now2;
-      rvV += (w * w * (rvT - rvNow) - 2 * w * rvV) * dt; rvNow += rvV * dt; if (rvNow < 0) { rvNow = 0; rvV = 0; } }
-    snap.style.setProperty('--rv', rvNow.toFixed(2) + '%');
-    if (!(openAt && now2 - openAt >= OPEN_MS && rvNow > 125)) { if (openAt && !tick.hudGone && now2 - openAt > OPEN_MS * 0.35) { tick.hudGone = true; hud.classList.add('out'); hud.classList.remove('on'); } requestAnimationFrame(tick); return; }
+    if (!tick.g && !snap.classList.contains('on')) { requestAnimationFrame(tick); return; } // (the still isn't up yet)
+    if (!tick.g) { // the grid, centred on the view's focus (50%, 46%)
+      const W = snap.width, H = snap.height, cs = Math.ceil(Math.min(W, H) / 7), fx = W * 0.5, fy = H * 0.46;
+      const ox = fx - cs / 2 - Math.ceil((fx - cs / 2) / cs) * cs, oy = fy - cs / 2 - Math.ceil((fy - cs / 2) / cs) * cs;
+      const cells = [];
+      for (let y = oy; y < H; y += cs) for (let x = ox; x < W; x += cs) {
+        const dx = (x + cs / 2 - fx) / cs, dy = (y + cs / 2 - fy) / cs, ring = Math.round(Math.max(Math.abs(dx), Math.abs(dy)));
+        cells.push({ x, y, ring, ang: Math.atan2(dy, dx), at: 0, done: false });
+      }
+      cells.sort((a, b) => a.ring - b.ring || a.ang - b.ang);
+      tick.g = { cells, cs, ctx: snap.getContext('2d'), beat: 0, rings: Math.max(...cells.map(c => c.ring)) };
+      snap.style.webkitMaskImage = 'none'; snap.style.maskImage = 'none';
+    }
+    const G = tick.g, CELL_MS = 300, LOAD_BEAT_MS = 340, RING_MS = 130, IN_RING_MS = 16;
+    if (landedAt || el > 500) { // (the centre square once the jump has been made)
+      const c0 = G.cells[0]; if (!c0.at) c0.at = now2;
+      if (!ready) { // loading: the first ring, one square per beat
+        if (now2 - G.beat > LOAD_BEAT_MS) { const nx = G.cells.find(c => !c.at && c.ring === 1); if (nx) { nx.at = now2; G.beat = now2; } }
+      } else {
+        if (!openAt) openAt = now2;
+        for (const c of G.cells) if (!c.at) { const t = openAt + Math.max(0, c.ring - 1) * RING_MS + (G.cells.indexOf(c) % 24) * IN_RING_MS * (c.ring === 1 ? 0.5 : 1); if (now2 >= t) c.at = t; }
+      }
+    }
+    for (const c of G.cells) { if (!c.at || c.done) continue; // each square grows open from its middle
+      const q = Math.min(1, (now2 - c.at) / CELL_MS), e = 1 - Math.pow(1 - q, 3), hw = (G.cs / 2 + 1) * e;
+      G.ctx.clearRect(Math.floor(c.x + G.cs / 2 - hw), Math.floor(c.y + G.cs / 2 - hw), Math.ceil(hw * 2), Math.ceil(hw * 2));
+      if (q >= 1) c.done = true; }
+    const allDone = G.cells.every(c => c.done);
+    if (!allDone) { if (openAt && !tick.hudGone && now2 - openAt > (G.rings * RING_MS) * 0.35) { tick.hudGone = true; hud.classList.add('out'); hud.classList.remove('on'); } requestAnimationFrame(tick); return; }
+    tick.g = null;
     // fully open: the still goes, the readout with it
     setTimeout(() => {
       if (run !== transportRun) return;
-      snap.classList.remove('on'); snap.style.removeProperty('--rv'); hud.classList.add('out'); hud.classList.remove('on');
+      snap.classList.remove('on'); snap.style.removeProperty('--rv'); snap.style.webkitMaskImage = ''; snap.style.maskImage = ''; hud.classList.add('out'); hud.classList.remove('on');
       setTimeout(() => { if (run !== transportRun) return; mini.classList.remove('on'); backBtn.classList.remove('tripHide'); }, 500); // (the globe fades; the sun comes back)
       setTimeout(() => { if (run === transportRun) hud.classList.remove('veiled'); }, 900);
       if (hadCard) setTimeout(() => {

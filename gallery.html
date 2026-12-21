@@ -11015,7 +11015,7 @@ function updateTargets(now) {
       seen.add(mk);
       let st = lineState.get(mk);
       if (!st) { st = { a: barsIntroDone ? 0 : 1, col, i0: barsIntroDone ? -1 : Math.min(1, age / span) }; lineState.set(mk, st); }
-      st.t = t; st.alive = true;
+      st.t = t; st.alive = true; st.col = col; // (the colour kept current: a switch to or from dark mode recolours the ticks already there)
     }
   }
   for (const [mk, st] of lineState) if (!seen.has(mk)) st.alive = false;

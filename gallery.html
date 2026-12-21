@@ -3464,11 +3464,12 @@ let spinGlow = 0, spinGlowGamma = null, spinGlowAt = 0, spinGlowNow = 0;
 // the sun's and moon's halos swell and pulse while the map spins, the same way the routes do
 // (each with its own pulse rate): returns how much extra glow to give right now, 0..1
 const halfSpinPulse = () => 0; // (sun / moon halo pulsing while spinning: tried, turned off — too distracting)
+const SPIN_GLOW_DARK_RGB = '196,58,28'; // dark mode: the pulse stays the routes' own reddish amber, just brighter — not the sun's lighter orange
 const SPIN_GLOW_RGB = '235,255,40'; // neon lemon yellow the routes shift toward while spinning (the selected route stays warm yellow)
 // route line colour: green, blending toward neon yellow with the spin glow
 function spinLineColour(glow, alpha) {
   // (read fresh each time: dark mode swaps the route colour)
-  const SPIN_G = LIGHT_GREEN_RGB.split(',').map(Number), SPIN_Y = (document.documentElement.classList.contains('dark') ? '255,110,50' : SPIN_GLOW_RGB).split(',').map(Number);
+  const SPIN_G = LIGHT_GREEN_RGB.split(',').map(Number), SPIN_Y = (document.documentElement.classList.contains('dark') ? SPIN_GLOW_DARK_RGB : SPIN_GLOW_RGB).split(',').map(Number);
   const m = Math.min(1, glow * 1.2);
   return `rgba(${SPIN_G.map((v, i) => Math.round(v + (SPIN_Y[i] - v) * m)).join(',')},${alpha})`;
 }
@@ -3819,7 +3820,7 @@ function drawEvents(lw, pr) {
     const gRt = panGlowNow > 0.005 ? Math.max(spinG, panGlowLagged(key)) : spinG;
     const pg = gRt > 0.02 ? gRt * spinPulse(key, T) : 0;
     if (pg > 0.02) {
-      const gRGB = sel ? SELECTED_GLOW_RGB : SPIN_GLOW_RGB;
+      const gRGB = sel ? SELECTED_GLOW_RGB : document.documentElement.classList.contains('dark') ? SPIN_GLOW_DARK_RGB : SPIN_GLOW_RGB;
       const thin = document.documentElement.classList.contains('dark') ? 0.45 : 1; // (dark mode: the pulse swells the line far less — a fine glow)
       ctx.strokeStyle = `rgba(${gRGB},${SPIN_GLOW_STRENGTH * 0.12 * pg})`; ctx.lineWidth = lw((2 + 3.5 * pg) * thin); ctx.stroke(); // outer, wider and fainter
       ctx.strokeStyle = `rgba(${gRGB},${SPIN_GLOW_STRENGTH * 0.24 * pg})`; ctx.lineWidth = lw((1.2 + 1.8 * pg) * thin); ctx.stroke();

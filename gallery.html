@@ -11209,6 +11209,14 @@ function drawScrub() {
   c.save(); c.beginPath(); c.rect(6, 0, w - 12, h); c.clip();
   c.font = '300 7px "SF Mono", Menlo, "Courier New", monospace'; c.textAlign = 'center'; c.textBaseline = 'top';
   let lastLabelX = -1e9; // hour labels never crowd: one too close to the last is left as just its mark
+  // the picked stop's place, under its tick in the same small type: where that light came in. The hour labels on that
+  // row make way for it
+  const pickX = (sb.idx - sb.off) * SCRUB_STEP_PX + SCRUB_STEP_PX / 2;
+  let pickTxt = '', pickHalf = 0;
+  { const pm = sb.list[sb.idx], pev = pm && events.find(e => evKey(e) === pm.key), gg = pev && pev.downloadGeo;
+    if (gg) pickTxt = gg.city || gg.region || gg.country || '';
+    if (pickTxt.length > 22) pickTxt = pickTxt.slice(0, 21) + '…';
+    pickHalf = pickTxt ? c.measureText(pickTxt).width / 2 : 0; }
   const j0 = Math.max(0, Math.floor(sb.off) - 1), j1 = Math.min(sb.list.length - 1, Math.ceil(sb.off + width / SCRUB_STEP_PX) + 1);
   for (let j = j0; j <= j1; j++) {
     const m = sb.list[j], x = (j - sb.off) * SCRUB_STEP_PX + SCRUB_STEP_PX / 2;
@@ -11217,7 +11225,7 @@ function drawScrub() {
       const hNew = new Date(sb.list[j - 1].t), hThis = new Date(m.t);
       if (hNew.getHours() !== hThis.getHours() || hNew.toDateString() !== hThis.toDateString()) {
         const bx = x - SCRUB_STEP_PX / 2;
-        if (bx - lastLabelX >= 34) { c.fillStyle = 'rgba(168,137,79,1)'; c.fillText(String(hNew.getHours()).padStart(2, '0') + ':00', bx, y + barH + 8); lastLabelX = bx; }
+        if (bx - lastLabelX >= 34 && Math.abs(bx - pickX) > pickHalf + 16) { c.fillStyle = 'rgba(168,137,79,1)'; c.fillText(String(hNew.getHours()).padStart(2, '0') + ':00', bx, y + barH + 8); lastLabelX = bx; }
       }
     }
     const picked = j === sb.idx;
@@ -11232,6 +11240,7 @@ function drawScrub() {
       c.font = '300 7px "SF Mono", Menlo, "Courier New", monospace'; c.textBaseline = 'bottom'; c.textAlign = 'center';
       const tw = c.measureText(txt).width, x = (sb.idx - sb.off) * SCRUB_STEP_PX + SCRUB_STEP_PX / 2;
       c.fillStyle = 'rgba(168,137,79,1)'; c.fillText(txt, Math.max(6 + tw / 2, Math.min(w - 6 - tw / 2, x)), y - 4);
+      if (pickTxt) { c.textBaseline = 'top'; c.fillText(pickTxt, Math.max(6 + pickHalf, Math.min(w - 6 - pickHalf, x)), y + barH + 8); }
     }
   }
 }

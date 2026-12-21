@@ -284,7 +284,7 @@ async function makeCycleGif(sources, opts) {
     '#pvMotionBody .pvDial.dis .pvL,#pvMotionBody .pvDial.dis .pvV{opacity:.35}#pvPanel{touch-action:pan-y}#pvPanel .pvCell[data-id] input{pointer-events:none}#pvMotionBody{touch-action:pan-y}#pvMotionBody .pvDial input{pointer-events:none}' +
     '.pvCell[data-id].off .pvL,.pvCell.pvAnim.off .pvL{text-decoration:line-through;text-decoration-color:#e5483b;text-decoration-thickness:1px}' + /* switched off: a thin red line through it */
     '.pvVidInfo{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
-    '.pvCropWrap{position:relative;line-height:0}.pvCropOv{position:absolute;inset:0;overflow:hidden;border-radius:4px;touch-action:pan-y}.pvCropBox{position:absolute;box-shadow:0 0 0 2000px rgba(10,8,6,.55);outline:1px solid rgba(240,230,210,.55)}.pvCropBox.full{box-shadow:none;outline-color:rgba(240,230,210,.18)}.pvCropH{position:absolute;width:26px;height:26px;touch-action:none}.pvCropH::after{content:"";position:absolute;width:9px;height:9px;border:0 solid rgba(240,230,210,.9)}.pvCropH.tl{left:-6px;top:-6px}.pvCropH.tl::after{left:6px;top:6px;border-left-width:2px;border-top-width:2px}.pvCropH.tr{right:-6px;top:-6px}.pvCropH.tr::after{right:6px;top:6px;border-right-width:2px;border-top-width:2px}.pvCropH.bl{left:-6px;bottom:-6px}.pvCropH.bl::after{left:6px;bottom:6px;border-left-width:2px;border-bottom-width:2px}.pvCropH.br{right:-6px;bottom:-6px}.pvCropH.br::after{right:6px;bottom:6px;border-right-width:2px;border-bottom-width:2px}.pvClip{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;margin-top:10px}.pvClip video{width:100%;display:block;border-radius:4px;background:#000}.pvClip p{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
+    '.pvCropWrap{position:relative;line-height:0}.pvCropOv{position:absolute;inset:0;overflow:hidden;border-radius:4px;touch-action:pan-y}.pvCropBox{position:absolute;touch-action:none;box-shadow:0 0 0 2000px rgba(10,8,6,.55);outline:1px solid rgba(240,230,210,.55)}.pvCropBox.full{box-shadow:none;outline-color:rgba(240,230,210,.18)}.pvCropH{position:absolute;width:40px;height:40px;touch-action:none;z-index:1}.pvCropH::after{content:"";position:absolute;width:9px;height:9px;border:0 solid rgba(240,230,210,.9)}.pvCropH.tl{left:-12px;top:-12px}.pvCropH.tl::after{left:12px;top:12px;border-left-width:2px;border-top-width:2px}.pvCropH.tr{right:-12px;top:-12px}.pvCropH.tr::after{right:12px;top:12px;border-right-width:2px;border-top-width:2px}.pvCropH.bl{left:-12px;bottom:-12px}.pvCropH.bl::after{left:12px;bottom:12px;border-left-width:2px;border-bottom-width:2px}.pvCropH.br{right:-12px;bottom:-12px}.pvCropH.br::after{right:12px;bottom:12px;border-right-width:2px;border-bottom-width:2px}.pvClip{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;margin-top:10px}.pvClip video{width:100%;display:block;border-radius:4px;background:#000}.pvClip p{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
     '#pvMotion{width:100%;max-width:420px;margin-top:-6px}#pvMotionBtn{color:rgba(240,230,210,.6);font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;padding:4px 0 8px}#pvMotionBtn svg{transition:transform .2s}#pvMotion.open #pvMotionBtn svg{transform:rotate(180deg)}#pvMotionBody{display:none;flex-direction:column;gap:10px;padding:12px 14px;border-radius:10px;background:#1e1712}#pvMotion.open #pvMotionBody{display:flex}.pvDial input[disabled]{opacity:.3}' +
     '#pvMotionBody,#pvMotionBody *{font:300 11px "SF Mono",Menlo,monospace!important;letter-spacing:.04em}#pvMotionBody .pvCell{display:flex;align-items:center;gap:12px}#pvMotionBody .pvL{flex:none;width:44px;color:rgba(240,230,210,.6)}#pvMotionBody .pvV{flex:none;min-width:120px;text-align:right;color:#f5eedc}#pvMotionBody .pvNote{color:rgba(240,230,210,.45)}' +
 '.pvPrLine{display:flex;gap:16px;align-items:baseline;justify-content:center}#pvSlow i{font-style:normal;opacity:.75;margin-left:5px}#pvMotionBody{clear:both}#pvMotion .pvSpeedRow{float:right;display:flex;gap:18px;padding-top:4px;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em}#pvMotion .pvSpeedRow[hidden]{display:none}#pvMotion #pvSlow,#pvMotion #pvFast{display:flex;align-items:center;gap:6px;text-decoration:none;color:#cfc4ff}#pvMotion #pvSlow u,#pvMotion #pvFast u{text-decoration-color:#9ccfff;text-underline-offset:3px}#pvMotion #pvSlow i,#pvMotion #pvFast i{margin-left:0;opacity:1;font-style:normal;color:#f5eedc;text-decoration:none}#pvMotion #pvSlow[hidden],#pvMotion #pvFast[hidden]{display:none}body.pvPretty #pvSlow{color:#cfc4ff;text-decoration-color:#9ccfff}.pvPrettyRow{margin-top:14px!important;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center}.pvPrettyRow a{color:rgba(240,230,210,.6);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}#pvPrettyNote{font-size:10px;color:rgba(200,190,255,.6);line-height:1.6}#pvPrettyNote:empty{display:none}#pvPrettyNote a{color:#cfc4ff}' +
@@ -487,8 +487,8 @@ async function makeCycleGif(sources, opts) {
 
 // ---- photo tab helpers (only used in the photo view) ----
 // THE CROP ON THE ORIGINAL (photo tab): the source picture at the bottom shows what the light kept of it — the part
-// cropped away dimmed — and that box can be re-cropped right there: drag a corner, or pinch with two fingers to grow,
-// shrink and move it (one finger anywhere else still scrolls the page). Any shape: like the editor's crop, it's stretched or squashed to fill the panel.
+// cropped away dimmed — and that box can be re-cropped right there: drag a corner, drag inside it to move it, or pinch
+// with two fingers to grow / shrink it (one finger outside the box still scrolls the page). Any shape: like the editor's crop, it's stretched or squashed to fill the panel.
 // wrap: an element laid exactly over the picture. opt.get() → the crop now ({x,y,w,h}, fractions of the picture);
 // opt.change(crop, done) → a new crop (done: the fingers have lifted)
 function pvCropOverlay(wrap, opt) {
@@ -496,6 +496,9 @@ function pvCropOverlay(wrap, opt) {
   const bx = document.createElement('div'); bx.className = 'pvCropBox'; ov.appendChild(bx);
   for (const k of ['tl', 'tr', 'bl', 'br']) { const h = document.createElement('i'); h.className = 'pvCropH ' + k; h.dataset.h = k; bx.appendChild(h); }
   wrap.appendChild(ov);
+  // (the box and its corners keep the finger: on a phone the page would otherwise take the touch and scroll)
+  bx.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  bx.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   let c = null;
   const show = () => { if (!c) { bx.style.display = 'none'; return; } bx.style.display = 'block';
     bx.style.left = c.x * 100 + '%'; bx.style.top = c.y * 100 + '%'; bx.style.width = c.w * 100 + '%'; bx.style.height = c.h * 100 + '%';
@@ -513,7 +516,8 @@ function pvCropOverlay(wrap, opt) {
     if (pts.size === 2) { const [a, b] = [...pts.values()]; g = { kind: 'pinch', c0, d0: Math.hypot(a[0] - b[0], a[1] - b[1]) || 0.01, m0: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; }
     else if (pts.size === 1) {
       const h = e.target.dataset && e.target.dataset.h, p = rel(e);
-      g = h ? { kind: 'corner', h, c0, p0: p } : { kind: 'none', p0: p }; // (one finger elsewhere: the page scrolls as usual — pinch to move / resize)
+      const inside = p[0] >= c.x && p[0] <= c.x + c.w && p[1] >= c.y && p[1] <= c.y + c.h;
+      g = h ? { kind: 'corner', h, c0, p0: p } : inside ? { kind: 'move', c0, p0: p } : { kind: 'none', p0: p }; // (one finger inside: moves the box; outside it, the page scrolls as usual)
       moved = false;
     }
   });

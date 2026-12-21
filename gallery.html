@@ -3521,7 +3521,7 @@ function updateSpinGlow() {
 // STARS: dark mode only — a field of small stars on the page around the globe. They're not there when all is still:
 // as the routes pulse (spinning the docked globe, or dragging the open map) they sparkle in and out, each at its
 // own slow rate, brighter the stronger the pulse
-const STAR_N = 1500; // (mostly single pixels, some a little bigger, a few big ones)
+const STAR_N = 1800; // (mostly single pixels, some a little bigger, a few big ones)
 let starList = null, starCv = null, starCtx = null, starShown = false;
 const STAR_W_HIST = [], STAR_W_LAG = new Float32Array(8);
 let starOmega = 0, starGamma = null, starAt = 0, starVis = 0, starsFlowing = 0; // the spin (rad/s, eased); how visible the stars are; still drifting?
@@ -3544,9 +3544,10 @@ function drawStars(glow) {
     while (starList.length < STAR_N) {
       const x = r(), y = r();
       const dens = 0.55 * vn(x * 1000, y * 1000, 260) + 0.45 * vn(x * 1000 + 77, y * 1000 + 31, 90); // (soft patches at two sizes)
-      if (r() > 0.3 + 0.7 * dens) continue; // (never empty anywhere — just thinner)
+      if (r() > 0.42 + 0.58 * dens + 0.2 * y) continue; // (never empty anywhere — just thinner; a little fuller toward the bottom)
       const b = r(), sz = r();
-      starList.push({ x, y, lagB: (r() * 8) | 0, th: r() * 0.4, amt: 0.35 + r() * 0.95, b: 0.3 + 0.7 * Math.pow(b, 1.6), size: sz > 0.975 ? 3 : sz > 0.88 ? 2 : 1, w: 2 * Math.PI / (1.6 + r() * 4.4), /* (each brightens every ~1.6–6 s) */ ph: r() * 6.283, on: r() * 0.5, warm: r() < 0.22 });
+      starList.push({ x, y, lagB: (r() * 8) | 0, th: r() * 0.4, amt: 0.35 + r() * 0.95, b: 0.3 + 0.7 * Math.pow(b, 1.6), size: sz > 0.962 ? 3 : sz > 0.86 ? 2 : 1, ...(r() < 0.55 ? (() => { // about half of them twinkle with their neighbours: a patch of sky brightens together, now here, now there
+        const q = vn(x * 1000 + 401, y * 1000 + 913, 70); return { w: 2 * Math.PI / (2 + q * 3.5), ph: q * 40 + r() * 0.9 }; })() : { w: 2 * Math.PI / (1.6 + r() * 4.4), ph: r() * 6.283 }), /* (each brightens every ~1.6–6 s) */ on: r() * 0.5, warm: r() < 0.22 });
     }
   }
   const t = performance.now() / 1000;

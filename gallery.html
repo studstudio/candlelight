@@ -1779,6 +1779,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   body.in3d .ecGroup, body.in3d #ecCredit { background-color: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 1px var(--lightgreen); } /* (with the thin outline, as when tapped) */
   body.in3d .ecGroup, body.in3d #ecCredit, body.in3d .ecGroup * { text-shadow: 0 0 3px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.4); }
   body.in3d .ecGroup.tapped { background-color: rgba(255, 255, 255, 0.24); }
+  html:not(.dark) body.in3d .ecGroup, html:not(.dark) body.in3d #ecCredit { box-shadow: inset 0 0 0 1px rgba(242, 228, 200, 0.85); } /* (daytime: a beige edge, not lime) */
   .ecGroup.tapped, #ecDestList .ecRoute.tapped { box-shadow: inset 0 0 0 1px var(--lightgreen); background-color: rgba(255, 255, 255, 0.14); transition: none; }
   .ecGroup { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; } /* the place boxes take taps (the rest of the card lets them fall through) */
   .ecRoute span.txt { overflow-wrap: anywhere; }

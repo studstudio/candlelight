@@ -6377,6 +6377,16 @@ function initTerrainMap() {
   // the card in 3D stays a plain flat 2D card: it just slides along with its light on screen, in step with every
   // frame the map draws (it never tilts or turns itself)
   terrainMapInstance.on('render', () => { if (in3D) positionCard(); });
+  // TILES AFTER A FLIGHT: after a long programmatic move the map sometimes stops asking for the tiles where it
+  // landed until the camera is touched again. So once a move ends, if tiles are still missing, the camera is
+  // nudged by a hair (the same thing a touch does) a few times while they come in
+  terrainMapInstance.on('moveend', (e) => {
+    const m = terrainMapInstance; if (!in3D || (e && e.kickTiles)) return;
+    for (const ms of [80, 700, 1800]) setTimeout(() => {
+      if (!in3D || m.isMoving() || m.areTilesLoaded()) return;
+      m.jumpTo({ center: m.getCenter(), zoom: m.getZoom() + 1e-6 }, { kickTiles: true }); m.triggerRepaint();
+    }, ms);
+  });
   // TWO FINGERS ON (OR PARTLY ON) THE CARD: the card would swallow them, so the twist / pinch is done here instead —
   // the map turns and zooms about the card's light, just as it does with fingers on the map
   {
@@ -7661,14 +7671,14 @@ function routeScreenPoint(ev, t) {
   return [q.x, q.y];
 }
 // where along the route a tap at (x, y) landed: the t whose point is closest on screen
-function nearestRouteT(ev, x, y) {
+function nearestRouteT(ev, x, y, fine) {
   let best = 0.5, bestD = Infinity;
-  for (let i = 0; i <= 120; i++) {
-    const t = i / 120, pt = routeScreenPoint(ev, t);
-    if (!pt) continue;
-    const d = Math.hypot(pt[0] - x, pt[1] - y);
-    if (d < bestD) { bestD = d; best = t; }
-  }
+  const W = window.innerWidth, H = window.innerHeight;
+  const tryT = (t) => { const pt = routeScreenPoint(ev, t); if (!pt || !isFinite(pt[0]) || !isFinite(pt[1])) return;
+    const off = pt[0] < -W || pt[0] > 2 * W || pt[1] < -H || pt[1] > 2 * H; // (far off screen — e.g. behind the camera — counts for less)
+    const d = Math.hypot(pt[0] - x, pt[1] - y) + (off ? 1e6 : 0); if (d < bestD) { bestD = d; best = t; } };
+  const N = fine ? 80 : 120; for (let i = 0; i <= N; i++) tryT(i / N);
+  if (fine) { let step = 1 / N; for (let pass = 0; pass < 4; pass++) { const c = best; for (let j = -6; j <= 6; j++) tryT(Math.max(0, Math.min(1, c + j * step / 6))); step /= 6; } } // (narrowed in, to a hair)
   return best;
 }
 // hang the card off the tapped dot (re-run every frame so it follows pan / zoom / spin)
@@ -7684,8 +7694,10 @@ function positionCard() {
   // tapped (follow the route by panning and the card comes with you), checked a few times a second
   // (smooth: where it's headed is worked out a few times a second, and it eases there a little every frame)
   if (in3D && cardAnchor.part === 'route' && cardAnchor.x != null) {
-    if (!cardAnchor.tAt || performance.now() - cardAnchor.tAt > 120) { cardAnchor.tAt = performance.now(); cardAnchor.tTo = nearestRouteT(ev, cardAnchor.x, cardAnchor.y); }
-    if (cardAnchor.tTo != null && Math.abs(cardAnchor.tTo - cardAnchor.t) > 1e-4) { cardAnchor.t += (cardAnchor.tTo - cardAnchor.t) * 0.14; if (terrainMapInstance) terrainMapInstance.triggerRepaint(); }
+    // (worked out every frame, finely — a coarse search, then narrowed in — so it glides with the map instead of
+    // hopping between widely spaced points, which close in could throw it far ahead and off screen)
+    const tTo = nearestRouteT(ev, cardAnchor.x, cardAnchor.y, true);
+    if (tTo != null && Math.abs(tTo - cardAnchor.t) > 1e-7) cardAnchor.t += (tTo - cardAnchor.t) * 0.5;
   }
   let pt = cardAnchor.part === 'route'
     ? routeScreenPoint(ev, cardAnchor.t) // the spot on the route that was tapped, so the card travels with the map

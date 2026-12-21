@@ -3528,7 +3528,7 @@ let starOmega = 0, starGamma = null, starAt = 0, starVis = 0, starsFlowing = 0; 
 function drawStars(glow) {
   if (!starCv) { starCv = document.getElementById('stars'); if (!starCv) return; starCtx = starCv.getContext('2d'); }
   // (they come out with the pulse, and fade away slowly after it, rather than all going out at once)
-  { const dtV = starAt ? Math.min(100, performance.now() - starAt) : 16.7; starVis = glow > starVis ? starVis + (glow - starVis) * (1 - Math.exp(-dtV / 400)) : starVis + (glow - starVis) * (1 - Math.exp(-dtV / 1400)); if (starVis < 0.005) starVis = 0; glow = starVis; }
+  { const dtV = starAt ? Math.min(100, performance.now() - starAt) : 16.7; starVis = glow > starVis ? starVis + (glow - starVis) * (1 - Math.exp(-dtV / 400)) : starVis + (glow - starVis) * (1 - Math.exp(-dtV / 14000)) /* (they linger a long while after the spin: ~10x as long as before) */; if (starVis < 0.005) starVis = 0; glow = starVis; }
   const on = glow > 0.01 && document.documentElement.classList.contains('dark') && !in3D;
   if (!on && !starShown) return;
   const W = starCv.clientWidth, H = starCv.clientHeight, dpr = window.devicePixelRatio || 1, PW = Math.round(W * dpr), PH = Math.round(H * dpr);
@@ -10573,7 +10573,7 @@ function isIdle(now) {
     && !projAnim && !gammaAnim
     && !(moonIntroActive() || glowIntroActive()) // keep drawing smoothly while the moon and sun settle in
     && Math.abs(spinVelocity) <= 0.01
-    && starVis < 0.01 && !starsFlowing // (stars still fading / drifting: keep it smooth)
+    && starVis < 0.03 && !starsFlowing // (stars still fading / drifting: keep it smooth)
     && now >= introUntil // the first-load pop-ups run smoothly
     && now - lastActivity > IDLE_AFTER_MS;
 }

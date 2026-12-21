@@ -6311,15 +6311,6 @@ function applyBuildingPalette() {
   terrainMapInstance.setPaintProperty('maptiler-3d-buildings', 'fill-extrusion-vertical-gradient', true);
 }
 
-// THE WHITE BAND ACROSS THE GROUND: MapLibre's fog on the globe is laid out for a flat map — zoomed out high over the
-// curve of the Earth, the line where its ground fog starts lands in the middle of the terrain, as a pale stripe with
-// the land carrying on clear beyond it (and the sky's own fog makes a matching pale line at the true horizon). So the
-// fog only comes in once the camera is low enough for the flat-map layout to be right: high up, none on the ground
-// and none on the horizon
-function skyNoHighFog(sky) {
-  const z = (v, off) => ['interpolate', ['linear'], ['zoom'], 6, off, 8, v];
-  return { ...sky, 'fog-ground-blend': z(typeof sky['fog-ground-blend'] === 'number' ? sky['fog-ground-blend'] : 0.5, 1), 'horizon-fog-blend': z(typeof sky['horizon-fog-blend'] === 'number' ? sky['horizon-fog-blend'] : 0.5, 0) };
-}
 function setNightPalette(on) {
   window.__pendingNightPalette = on;
   if (!terrainMapInstance || !terrainMapInstance.isStyleLoaded()) return;
@@ -6329,7 +6320,7 @@ function setNightPalette(on) {
     for (const id of ['hillshade','maptiler-hillshade','classic-hillshade']) { if(terrainMapInstance.getLayer(id)) { terrainMapInstance.setPaintProperty(id,'hillshade-shadow-color',c.hillShadow); terrainMapInstance.setPaintProperty(id,'hillshade-highlight-color',c.hillHighlight); terrainMapInstance.setPaintProperty(id,'hillshade-accent-color',c.hillAccent); } }
     if(terrainMapInstance.getLayer('bathymetry-hillshade')) { terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-shadow-color',on?'#04304a':'#1e7cb5'); terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-highlight-color',on?'#63cfe3':'#cdeeff'); terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-accent-color',on?'#159fc0':'#18bfff'); terrainMapInstance.setPaintProperty('bathymetry-hillshade','hillshade-exaggeration',on?0.60:0.6); }
     if(terrainMapInstance.getLayer('bathymetry-color-relief')) terrainMapInstance.setPaintProperty('bathymetry-color-relief','color-relief-color',on?['interpolate',['linear'],['elevation'],-6000,'#020a12',-4500,'#03121d',-3000,'#041b29',-2000,'#052536',-1400,'#063143',-1000,'#073c50',-800,'#08465b',-650,'#0a5268',-500,'#0c6076',-400,'#0e6e84',-320,'#117d92',-260,'#168da1',-220,'#209eb0',-180,'#2aaebe',-150,'#35bac9',-120,'#42c4d2',-95,'#4fcbd8',-70,'#5bd0dc',-50,'#55cdd9',-35,'#4ac6d4',-22,'#3dbdce',-12,'#31b3c7',-5,'#25a7bd',-2,'#1b9bb2',0,'rgba(5,18,29,0)']:['interpolate',['linear'],['elevation'],-6000,'#2378b2',-4000,'#1e7cb5',-2000,'#1981b9',-1200,'#1683bc',-900,'#1386bf',-700,'#1189c2',-500,'#118cc5',-350,'#128fc9',-250,'#1394ce',-180,'#1499d3',-130,'#159ed8',-100,'#15a3df',-75,'#16a8e4',-55,'#16ade9',-40,'#17b2ee',-28,'#17b6f3',-20,'#18b9f7',-14,'#18bcfa',-9,'#18bdfc',-5,'#18befe',-2,'#18bfff',0,'rgba(24,190,254,0)']);
-    terrainMapInstance.setSky(skyNoHighFog(c.sky));
+    terrainMapInstance.setSky(c.sky);
     if(terrainMapInstance.getLayer('tile-underlay')) terrainMapInstance.setPaintProperty('tile-underlay','background-color',on?'#07131d':'#30688c');
     terrainMapInstance.setLight(c.light);
     if(terrainMapInstance.getLayer('night-lights')) terrainMapInstance.setLayoutProperty('night-lights','visibility','none');
@@ -6793,9 +6784,7 @@ function initTerrainMap() {
         'sky-color': '#18BFFF',
         'sky-horizon-blend': 0.28,
         'horizon-color': '#72D8FF',
-        'horizon-fog-blend': 0,
-        'fog-color': '#ebf2f7',
-        'fog-ground-blend': ['interpolate', ['linear'], ['zoom'], 6, 1, 8, 0.85] // (see skyNoHighFog)
+        'horizon-fog-blend': 0
       },
     },
     attributionControl: { compact: true }, // (the little "i": a tap on it opens the credits as tiny plain text — see the CSS and unlinkAttribution)
@@ -6820,7 +6809,14 @@ function initTerrainMap() {
       const list = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
       for (const pc of list) { const ring = pc[0]; if (!ring || ring.length < 4) continue;
         let sl = 0; for (const q of ring) sl += q[1]; const mLat = sl / ring.length;
-        if (mLat > 64 || mLat < -60) polys.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: pc.map(r => r.map(q => [q[0], Math.max(-85, Math.min(85, q[1]))])) } }); } } // (kept off the poles themselves, which the map can't draw)
+        if (!(mLat > 64 || mLat < -60)) continue;
+        // THE WHITE BAND: a landmass cut at the date line (Chukotka's tip, Wrangel Island) keeps an edge that jumps from
+        // 180° to −180° — read flat, that edge runs the whole way round the world, and the 'island' became a thin white
+        // strip girdling the Arctic. Each ring is unwrapped so it stays continuous (MapLibre takes longitudes past
+        // 180°); only Antarctica, which really does go all the way round, keeps its edge along the bottom
+        const unwrap = r => { let off = 0, prev = null; return r.map(q => { let x = q[0] + off; if (prev != null) { while (x - prev > 180) { off -= 360; x -= 360; } while (x - prev < -180) { off += 360; x += 360; } } prev = x; return [x, Math.max(-85, Math.min(85, q[1]))]; }); };
+        const coords = mLat < -60 ? pc.map(r => r.map(q => [q[0], Math.max(-85, Math.min(85, q[1]))])) : pc.map(unwrap);
+        polys.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: coords } }); } } // (kept off the poles themselves, which the map can't draw)
     try {
       m.addSource('polar-ice', { type: 'geojson', data: { type: 'FeatureCollection', features: polys } });
       // (under the relief's shading, over its colours: the ice reads as white relief — ridges and valleys still shaded)

@@ -11042,7 +11042,7 @@ function panMapToLight(ll, sx, sy) {
     const z = Math.max(terrainMapInstance.getZoom(), DEBUG_DISABLE_ZOOM_FLOOR ? 0 : computeZoomFloor(ll[1]));
     const from = terrainMapInstance.getCenter(), km = d3.geoDistance([from.lng, from.lat], ll) * 6371;
     if (km > TRANSPORT_KM) { transport3D(ll, z, off, km, sx, sy); return; } // (a long way: a proper flight)
-    try { terrainMapInstance.easeTo(Object.assign({ center: ll, zoom: z, offset: off, duration: 1100 }, isDarkCalm() ? { duration: 2200, easing: (t) => -(Math.cos(Math.PI * t) - 1) / 2 } : {})); terrainMapInstance.once('moveend', () => updateZoomFloor(true)); } catch (e) {} return;
+    try { terrainMapInstance.easeTo({ center: ll, zoom: z, offset: off, duration: 1100 }); terrainMapInstance.once('moveend', () => updateZoomFloor(true)); } catch (e) {} return;
   }
   const base = projection(ll); if (!base) return;
   const k = transform.k, rad = rotationGamma * Math.PI / 180;

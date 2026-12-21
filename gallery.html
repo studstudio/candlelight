@@ -1416,6 +1416,12 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #transitHud { position: absolute; left: 0; right: 0; top: 24%; z-index: 30; pointer-events: none; text-align: center; opacity: 0; transition: opacity 0.5s ease;
     font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; font-weight: 300; color: var(--lightgreen); }
   #transitHud.on { opacity: 1; } #transitHud.out { opacity: 0; transition-duration: 0.8s; }
+  /* IN FLIGHT: the 3D map goes under one plain dark sheet while it travels and the tiles where it lands come in,
+     and the flight's readout is the thing to look at */
+  #flightVeil { position: absolute; inset: 0; z-index: 3; background: #17130f; opacity: 0; pointer-events: none; transition: opacity 0.35s ease; }
+  #flightVeil.on { opacity: 1; } #flightVeil.lift { opacity: 0; transition-duration: 0.7s; }
+  #transitHud.veiled { top: 40%; color: #b5fb00; } html.dark #transitHud.veiled { color: #fa9820; }
+  #transitHud.veiled .th1 { font-size: 16px; } #transitHud.veiled .th2 { font-size: 12.5px; margin-top: 8px; } #transitHud.veiled .th3 { font-size: 11.5px; margin-top: 5px; }
   #transitHud .th1 { font-size: 11.5px; letter-spacing: 0.12em; min-height: 1.3em; }
   #transitHud .th2 { font-size: 11px; letter-spacing: 0.1em; opacity: 0.85; margin-top: 4px; }
   #transitHud .th3 { font-size: 10px; letter-spacing: 0.08em; opacity: 0.75; margin-top: 3px; }
@@ -6108,7 +6114,6 @@ function installAntarcticTerrainProtocol() {
 
 function initTerrainMap() {
   if (terrainMapInstance) return terrainMapInstance;
-  installPaintEarth();
   terrainMapInstance = new maplibregl.Map({
     container: 'terrainMap',
     maxTileCacheSize: 60, // (memory: far fewer old tiles held while flying about — the phone tab has a hard limit)
@@ -6120,13 +6125,6 @@ function initTerrainMap() {
         // MapTiler high-resolution satellite imagery: this is now the actual
         // surface of the 3D map. No synthetic color-relief or environmental
         // raster is painted over it.
-        // (the same satellite pictures, never sharper than zoom 5: underneath the real ones, so wherever those haven't
-        // arrived yet — above all mid-flight — there's soft, blurry earth rather than a flat grey)
-        maptilerSatLow: { // (painted from coarse satellite tiles in the page's palette: see 'paint-earth')
-          type: 'raster',
-          tiles: ['paint-earth://{z}/{x}/{y}'],
-          tileSize: 256, minzoom: 0, maxzoom: 5,
-        },
         maptilerSatellite: {
           type: 'raster',
           tiles: [`https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=${MAPTILER_API_KEY}`],
@@ -6201,8 +6199,7 @@ function initTerrainMap() {
       layers: [
         // THE SURFACE: MapTiler satellite imagery, full opacity.
         // UNDER EVERYTHING: a dark ground colour, so a tile still loading shows as quiet dark land rather than a white hole
-        { id: 'tile-underlay', type: 'background', paint: { 'background-color': '#30688c' } },
-        { id: 'sat-underlay', type: 'raster', source: 'maptilerSatLow', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
+        { id: 'tile-underlay', type: 'background', paint: { 'background-color': '#17130f' } }, // (one plain dark: tiles still on their way are just dark, never painted colours)
         { id: 'maptiler-satellite', type: 'raster', source: 'maptilerSatellite', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
         // Satellite mode: real building footprints/heights from the
         // MapTiler/OpenMapTiles vector dataset. This is deliberately visible
@@ -10800,7 +10797,7 @@ function transport3D(ll, z, off, km, sx, sy) {
   const dur = Math.max(1900, Math.min(3600, 1500 + km * 0.32));
   const ev = selectedKey && events.find(e => evKey(e) === selectedKey);
   const from = m.getCenter();
-  // (the ground under unloaded tiles is the painted earth now — see 'paint-earth' — so no tone is needed here)
+  // (the flight happens under a plain dark sheet with the readout on it — see #flightVeil)
   enteredAt = performance.now() + dur; // (flyTo arcs out mid-flight: the zoom-out exit check stays quiet until it lands)
   // (level: no climbing out and diving back in — the same height the whole way)
   try { m.easeTo({ center: ll, zoom: z, offset: off, duration: dur, easing: (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, essential: true }); m.once('moveend', () => updateZoomFloor(true)); } catch (e) { return; }
@@ -10809,6 +10806,9 @@ function transport3D(ll, z, off, km, sx, sy) {
   if (!hud) { hud = document.createElement('div'); hud.id = 'transitHud'; hud.innerHTML = '<div class="th1"></div><div class="th2"></div><div class="th3"></div>'; document.querySelector('main').appendChild(hud); }
   const [h1, h2, h3] = hud.children, name = ev ? placeName(cardAnchor && cardAnchor.part === 'sent' ? ev.sentGeo : (ev.downloadGeo || ev.sentGeo)) || '' : '';
   h1.textContent = ''; h2.textContent = ''; h3.textContent = '';
+  let veil = document.getElementById('flightVeil');
+  if (!veil) { veil = document.createElement('div'); veil.id = 'flightVeil'; document.querySelector('main').appendChild(veil); }
+  veil.classList.remove('lift'); veil.classList.add('on'); hud.classList.add('veiled');
   hud.classList.remove('out'); void hud.offsetWidth; hud.classList.add('on');
   let line3 = ''; destLine(ll[1], ll[0]).then(t => { if (run === transportRun) line3 = t; });
   const t0 = performance.now(), mi = km * 0.621371;
@@ -10819,7 +10819,14 @@ function transport3D(ll, z, off, km, sx, sy) {
     h2.textContent = formatLatLon(from.lng + (ll[0] - from.lng) * e, from.lat + (ll[1] - from.lat) * e);
     h3.textContent = Math.round(mi * e).toLocaleString() + ' mi' + (u > 0.6 && line3 ? '  ·  ' + line3 : '');
     if (u < 1) requestAnimationFrame(tick);
-    else setTimeout(() => { if (run === transportRun) { hud.classList.add('out'); hud.classList.remove('on'); } }, 900);
+    else { // landed: the sheet lifts once the tiles here are in (or after a few seconds regardless), the readout with it
+      const t1 = performance.now(), lift = () => {
+        if (run !== transportRun) return;
+        if (in3D && terrainMapInstance && !terrainMapInstance.areTilesLoaded() && performance.now() - t1 < 4000) { setTimeout(lift, 120); return; }
+        setTimeout(() => { if (run !== transportRun) return; veil.classList.add('lift'); veil.classList.remove('on'); hud.classList.add('out'); hud.classList.remove('on'); setTimeout(() => { if (run === transportRun) hud.classList.remove('veiled'); }, 800); }, 350);
+      };
+      setTimeout(lift, 150);
+    }
   };
   requestAnimationFrame(tick);
   // the card isn't up during the flight: it opens, the usual way, once the light has arrived on screen

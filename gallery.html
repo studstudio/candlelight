@@ -1472,6 +1472,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     contain: layout size;
   }
   /* STARS (dark mode): behind the globe, out on the page; they sparkle in and out as the routes pulse */
+  #meteors { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
   #stars { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: none; }
   html.dark #stars { display: block; }
   /* (dark mode: the stars cover the whole page, the dashboard included — so main and the dashboard let them through) */
@@ -2032,6 +2033,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     <div id="loadVeil"></div>
     <div id="poleFade"></div>
     <canvas id="map"></canvas>
+    <canvas id="meteors" aria-hidden="true"></canvas>
     <canvas id="solarOverlay"></canvas>
     <div id="galleryBelow" class="hidden"><div id="tickerList"></div></div>
     <div id="terrainMap"></div>
@@ -3581,7 +3583,7 @@ function drawStars(glow) {
   const W = starCv.clientWidth, H = starCv.clientHeight, dpr = window.devicePixelRatio || 1, PW = Math.round(W * dpr), PH = Math.round(H * dpr);
   if (starCv.width !== PW || starCv.height !== PH) { starCv.width = PW; starCv.height = PH; }
   const c = starCtx; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, PW, PH); // (drawn in device pixels: the smallest star is one real pixel)
-  starShown = on; if (!on) return;
+  starShown = on; if (!on) { drawMeteors(0, 0, 0, dpr, true); return; }
   if (!starList) { // uneven, like a real sky, with no shape to it: everywhere, just thicker in some patches and thinner in others
     let h = 7; const r = () => (h = (h * 16807) % 2147483647) / 2147483647;
     const vh = (x, y) => { let q = (x * 374761393 + y * 668265263) | 0; q = (q ^ (q >>> 13)) * 1274126177 | 0; return ((q ^ (q >>> 16)) >>> 0) / 4294967295; };
@@ -3637,6 +3639,89 @@ function drawStars(glow) {
     if (a > 0.6) { const L = (2 + 3 * a) * dpr; c.fillStyle = `rgba(${col},${(a * 0.35).toFixed(3)})`; c.fillRect(x - L, y, 2 * L + 1, 1); c.fillRect(x, y - L, 1, 2 * L + 1); }
   }
   starsFlowing = moving;
+  drawMeteors(cx0, cy0, R, dpr);
+}
+// SHOOTING STARS (an easter egg): spin the docked globe hard enough, in dark mode, and now and then a meteor streaks
+// across the starfield. Once in a while one comes down — it falls onto the globe and leaves a light of its own where it
+// lands: a gift from the sky, with its own picture (made right here, in the lamp's own dotted black and white). These
+// lights live on this page only — nothing is uploaded — and the route on the map is the meteor's own fall
+const eggLights = [];
+let meteors = [], meteorNextAt = 0, meteorLastEggAt = 0, meteorsShown = false, meteorCv = null, meteorCtx = null, eggSeq = 0, eggImgUrl = null;
+const METEOR_MIN_OMEGA = 5.5;   // rad/s of spin before any appear (about a turn a second)
+const METEOR_EGG_EVERY_MS = 25000, METEOR_EGG_CHANCE = 0.35; // at most one landing in this long; the chance a given meteor lands
+function eggImage() { // a falling star over a dark sky, dithered to the lamp's black and white (Atkinson)
+  if (eggImgUrl) return eggImgUrl;
+  const W = 400, H = 300, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#000'); g.addColorStop(1, '#1c1c1c'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  let h = 11; const r = () => (h = (h * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 260; i++) { const b = Math.pow(r(), 3); c.fillStyle = `rgba(255,255,255,${0.25 + 0.75 * b})`; c.beginPath(); c.arc(r() * W, r() * H * 0.8, 0.4 + b * 1.6, 0, 6.283); c.fill(); }
+  const x0 = 60, y0 = 40, x1 = 300, y1 = 190, tg = c.createLinearGradient(x0, y0, x1, y1); tg.addColorStop(0, 'rgba(255,255,255,0)'); tg.addColorStop(1, 'rgba(255,255,255,0.95)');
+  c.strokeStyle = tg; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+  const hg = c.createRadialGradient(x1, y1, 0, x1, y1, 46); hg.addColorStop(0, 'rgba(255,255,255,1)'); hg.addColorStop(0.25, 'rgba(255,255,255,0.7)'); hg.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = hg; c.beginPath(); c.arc(x1, y1, 46, 0, 6.283); c.fill();
+  c.fillStyle = '#2a2a2a'; c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W; x += 20) c.lineTo(x, H - 30 - 18 * Math.sin(x / 47) - 10 * Math.sin(x / 13)); c.lineTo(W, H); c.fill(); // (a dark hill line)
+  const d = c.getImageData(0, 0, W, H), px = d.data, L = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) L[i] = px[i * 4];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, o = L[i] < 128 ? 0 : 255, e = (L[i] - o) / 8; L[i] = o;
+    for (const [dx, dy] of [[1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [0, 2]]) { const xx = x + dx, yy = y + dy; if (xx >= 0 && xx < W && yy < H) L[yy * W + xx] += e; } }
+  for (let i = 0; i < W * H; i++) { px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = L[i]; px[i * 4 + 3] = 255; }
+  c.putImageData(d, 0, 0); return (eggImgUrl = cv.toDataURL('image/png'));
+}
+function nearestPlace(lon, lat) {
+  let best = null, bd = Infinity;
+  for (const g of (typeof mockPlaces !== 'undefined' && mockPlaces && mockPlaces.length ? mockPlaces : MOCK_CITIES || [])) { const gl = g.lon ?? g[2], ga = g.lat ?? g[1]; if (gl == null) continue; const d = d3.geoDistance([lon, lat], [gl, ga]); if (d < bd) { bd = d; best = g; } }
+  return best && bd < 0.12 ? best : null; // (within ~760 km, else just "somewhere")
+}
+function landEgg(lon, lat) {
+  const now = Date.now(), near = nearestPlace(lon, lat);
+  const from = { lon: lon + (Math.random() * 16 - 8), lat: Math.max(-80, Math.min(80, lat + 6 + Math.random() * 6)) };
+  const ev = { id: 'egg-' + (++eggSeq) + '-' + now, egg: true, imageUrl: eggImage(), credit: 'the night sky', sentAt: new Date(now - 1200).toISOString(), downloadedAt: new Date(now).toISOString(), deliveryMs: 1200,
+    senderId: 'sky', sentGeo: { city: 'a shooting star', region: '', country: '', lat: from.lat, lon: from.lon },
+    downloadGeo: near ? { city: near.city ?? near[0], region: near.region || '', country: near.country || '', lat, lon } : { city: 'somewhere', region: '', country: '', lat, lon } };
+  eggLights.push(ev); if (eggLights.length > 12) eggLights.shift();
+  events.push(ev); events = events.slice(); nudge();
+}
+function drawMeteors(cx0, cy0, R, dpr, off) {
+  if (!meteorCv) { meteorCv = document.getElementById('meteors'); if (!meteorCv) return; meteorCtx = meteorCv.getContext('2d'); }
+  const now = performance.now(), mr = meteorCv.getBoundingClientRect(), W = Math.round(mr.width * dpr), H = Math.round(mr.height * dpr);
+  if (meteorCv.width !== W || meteorCv.height !== H) { meteorCv.width = W; meteorCv.height = H; }
+  const c = meteorCtx;
+  if (off || !document.documentElement.classList.contains('dark')) { if (meteorsShown) { c.clearRect(0, 0, W, H); meteorsShown = false; } meteors = []; return; }
+  // (the globe's centre, from page pixels into this canvas's)
+  const gx = cx0 - mr.left * dpr, gy = cy0 - mr.top * dpr;
+  // spawn: only on a hard, kept-up spin
+  if (Math.abs(starOmega) > METEOR_MIN_OMEGA && starSustain > 0.5 && now > meteorNextAt) {
+    meteorNextAt = now + 900 + Math.random() * 2600;
+    const falls = now - meteorLastEggAt > METEOR_EGG_EVERY_MS && Math.random() < METEOR_EGG_CHANCE;
+    if (falls) meteorLastEggAt = now;
+    let x0, y0, x1, y1;
+    if (falls) { // from up off the globe, down onto a spot on it
+      const a = Math.random() * 6.283, rr = R * (0.15 + 0.6 * Math.random()); x1 = gx + Math.cos(a) * rr; y1 = gy + Math.sin(a) * rr;
+      const ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.4, L = R * (1.1 + 0.4 * Math.random()); x0 = x1 + Math.cos(ang) * L; y0 = y1 + Math.sin(ang) * L;
+    } else { const ang = Math.PI * (0.15 + 0.7 * Math.random()), L = (0.25 + 0.3 * Math.random()) * Math.max(W, H); x0 = Math.random() * W; y0 = Math.random() * H * 0.6; x1 = x0 + Math.cos(ang) * L * (Math.random() < 0.5 ? 1 : -1); y1 = y0 + Math.sin(ang) * L; }
+    meteors.push({ x0, y0, x1, y1, t0: now, dur: falls ? 1300 : 650 + Math.random() * 600, falls, landed: false });
+  }
+  if (!meteors.length && !meteorsShown) return;
+  c.clearRect(0, 0, W, H); meteorsShown = meteors.length > 0;
+  meteors = meteors.filter(m => now - m.t0 < m.dur + 900);
+  for (const m of meteors) {
+    const u = Math.min(1, (now - m.t0) / m.dur), e = m.falls ? u * u : u, hx = m.x0 + (m.x1 - m.x0) * e, hy = m.y0 + (m.y1 - m.y0) * e;
+    const tl = Math.min(e, 0.28), tx = m.x0 + (m.x1 - m.x0) * (e - tl), ty = m.y0 + (m.y1 - m.y0) * (e - tl);
+    const fade = u < 1 ? 1 : Math.max(0, 1 - (now - m.t0 - m.dur) / (m.falls ? 900 : 250));
+    c.save();
+    if (!m.falls) { c.beginPath(); c.rect(0, 0, W, H); c.arc(gx, gy, R, 0, 6.283, true); c.clip('evenodd'); } // (passing shooting stars go behind the globe)
+    if (u < 1 || m.falls) {
+      const g = c.createLinearGradient(tx, ty, hx, hy); g.addColorStop(0, 'rgba(255,240,220,0)'); g.addColorStop(1, `rgba(255,248,235,${0.9 * fade})`);
+      c.strokeStyle = g; c.lineWidth = 1.4 * dpr; c.lineCap = 'round'; c.beginPath(); c.moveTo(tx, ty); c.lineTo(hx, hy); c.stroke();
+      c.fillStyle = `rgba(255,255,255,${fade})`; c.shadowColor = 'rgba(255,200,140,0.9)'; c.shadowBlur = 6 * dpr; c.beginPath(); c.arc(hx, hy, 1.4 * dpr, 0, 6.283); c.fill(); c.shadowBlur = 0;
+    }
+    if (m.falls && u >= 1) { // the landing: a soft flash, and the light appears there
+      const k = (now - m.t0 - m.dur) / 900, fr = (4 + 26 * k) * dpr;
+      c.strokeStyle = `rgba(255,220,170,${0.8 * (1 - k)})`; c.lineWidth = 1.2 * dpr; c.beginPath(); c.arc(m.x1, m.y1, fr, 0, 6.283); c.stroke();
+      if (!m.landed) { m.landed = true; const ll = lonLatAtScreenPoint(m.x1 / dpr, m.y1 / dpr); if (ll) landEgg(ll[0], ll[1]); }
+    }
+    c.restore();
+  }
 }
 // PAN GLOW: on the open map in dark mode, dragging it about makes the routes pulse too, as spinning the docked
 // globe does, a little more quietly
@@ -10664,7 +10749,7 @@ async function poll() {
       return;
     }
     const data = await res.json();
-    events = data.events || [];
+    events = (data.events || []).concat(eggLights); // (shooting-star lights live on this page only)
     pruneLightMemory();
     nudge();
     if (cardEl.classList.contains('open')) renderCard();

@@ -3724,7 +3724,7 @@ function drawMeteors(cx0, cy0, R, dpr, off) {
       const [hx, hy] = pt(m.th, rad(m, e));
       // no tail as such: its wake is a scatter of little glittering stars, shed as it goes, that twinkle and go out
       if (now - m.sparkAt > 22) { m.sparkAt = now; const og = onGlobe(hx, hy);
-        for (let q = 0; q < 2; q++) m.sparks.push({ x: hx + (Math.random() - 0.5) * 9 * dpr, y: hy + (Math.random() - 0.5) * 9 * dpr, t: now, life: (og ? 450 : 800) + Math.random() * (og ? 350 : 700), big: Math.random() < 0.18, ph: Math.random() * 6.283, w: 35 + Math.random() * 50, amp: Math.min(1, (now - m.t0) / 900), green: Math.random() < 0.2 }); // (now and then a faint green glint) }
+        for (let q = 0; q < 2; q++) m.sparks.push({ x: hx + (Math.random() - 0.5) * 9 * dpr, y: hy + (Math.random() - 0.5) * 9 * dpr, t: now, life: (og ? 450 : 800) + Math.random() * (og ? 350 : 700), big: Math.random() < 0.18, ph: Math.random() * 6.283, w: 35 + Math.random() * 50, amp: Math.min(1, (now - m.t0) / 900), green: Math.random() < 0.2 }); } // (now and then a faint green glint)
       // the head: a small hot core in a little amber glow
       const fin = Math.min(1, (now - m.t0) / 900); c.globalAlpha = fin * fin; // (materialising out of the starfield: it fades in from nothing)
       const gl = c.createRadialGradient(hx, hy, 0, hx, hy, 2.6 * dpr); gl.addColorStop(0, `rgba(255,${160 + Math.round(20 * tw)},70,0.4)`); gl.addColorStop(1, 'rgba(255,120,30,0)');

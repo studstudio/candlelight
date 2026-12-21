@@ -1533,7 +1533,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
      MATERIALISES: a soft-edged opening grows out from the middle of the screen through the old view, the new place
      showing inside it, until the old view is gone */
   @property --rv { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
-  #flightSnap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; background: none; transform: translateZ(0); will-change: transform; /* (its own layer: the mask repaints without dragging the page along) */ } /* (opened by cutting squares out of it: see transport3D) */
+  #flightSnap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; background: none; } /* (opened by cutting squares out of it: see transport3D) */
   #flightSnap.on { opacity: 1; }
   #flightSnap.melt { opacity: 0; } /* (the opening itself is driven frame by frame — see transport3D) */
   #transitHud.veiled { text-shadow: 0 0 6px rgba(0, 0, 0, 0.75), 0 1px 3px rgba(0, 0, 0, 0.6); } /* (readable over the map as it is) */
@@ -6986,7 +6986,7 @@ function initTerrainMap() {
   // THE READOUTS IN 3D: each on its own guard, so one that throws can't stop the rest (MapLibre runs a move's
   // listeners one after another, and an error in one left the dashboard frozen in 3D); and refreshed on a light
   // timer too, while in 3D, in case a camera change comes without a move event
-  const safe = f => () => { try { f(); } catch (e) { console.warn('gallery: readout', e); } };
+  const safe = f => () => { try { f(); } catch (e) { console.warn('gallery: readout', e); const el = document.getElementById('zrLat'); if (el) el.textContent = 'err ' + String(e && e.message || e).slice(0, 24); } }; // (TEMPORARY: an error shows in the readout, to find what froze it)
   const readouts = [safe(updateLocationReadout), safe(updateZoomElevReadout)];
   terrainMapInstance.on('move', () => { for (const f of readouts) f(); });
   terrainMapInstance.on('move', safe(() => updateZoomFloor(false)));

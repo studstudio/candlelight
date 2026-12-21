@@ -4246,9 +4246,16 @@ canvas.addEventListener('click', (e) => {
         if (enter3DCluster(mem)) return; // (no card: 3D just closes in until each light stands on its own)
       }
     }
-    // a second tap on the light whose card is already open: into 3D, right there
-    if (hit && hit.part !== 'route' && cardEl.classList.contains('open') && selectedKey && (evKey(hit.ev) === selectedKey || (selectedGroup && groupKeyOf(hit.ev) === selectedGroup))) {
-      const ll = lightLonLat(hit.ev, hit.part); if (ll) { enter3D(ll[0], ll[1]); return; }
+    // a second tap on the light whose card is already open: into 3D, right there. (Judged by where that light's icon
+    // IS — within a finger's width of it — not only by what the tap test picks: its own route, or another light
+    // sitting on the same spot, used to win the tap and just re-open the card, so it took a third or fourth tap)
+    if (cardEl.classList.contains('open') && selectedKey) {
+      const sev = events.find(x => evKey(x) === selectedKey);
+      const part = cardAnchor && cardAnchor.part === 'sent' ? 'sent' : sev && sev.downloadedAt ? 'received' : 'sent'; // (the icon the card hangs off)
+      const sll = sev && lightLonLat(sev, part), sp = sll && screenPointFor({ lon: sll[0], lat: sll[1] });
+      const near = sp && Math.hypot(sp[0] - mx, sp[1] - my) <= 26;
+      const same = hit && (evKey(hit.ev) === selectedKey || (selectedGroup && groupKeyOf(hit.ev) === selectedGroup));
+      if (near || (same && hit.part !== 'route')) { const ll = near ? sll : lightLonLat(hit.ev, hit.part); if (ll) { enter3D(ll[0], ll[1]); return; } }
     }
     if (hit) { openCard(hit.ev, hit.part, mx, my); return; }
     if (cardEl.classList.contains('open')) { closeCard(); return; }

@@ -1964,11 +1964,13 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #backBtn svg { display: block; }
   /* THE BACK BUTTON LOOKS LIKE THE SUN: the same soft, glowing disc — pale yellow with a cream halo by day (light
      mode), deep amber with a warm glow in dark mode */
-  #backBtn .sunDisc { display: block; width: 24px; height: 24px; border-radius: 50%; transition: opacity 0.5s ease;
-    background: radial-gradient(circle, #fffbe6 0%, #fff0b4 30%, #ffde6e 62%, rgba(255, 214, 90, 0.85) 82%, rgba(255, 220, 120, 0) 100%);
-    box-shadow: 0 0 10px 5px rgba(255, 246, 226, 0.85), 0 0 22px 10px rgba(255, 238, 200, 0.35); }
-  html.dark #backBtn .sunDisc { background: radial-gradient(circle, #ffd696 0%, #ffb050 35%, #eb8228 68%, rgba(220, 110, 30, 0.7) 86%, rgba(220, 100, 20, 0) 100%);
-    box-shadow: 0 0 10px 4px rgba(255, 150, 40, 0.38), 0 0 24px 10px rgba(240, 120, 30, 0.14); }
+  #backBtn .sunDisc { display: block; width: 34px; height: 34px; border-radius: 50%; transition: opacity 0.5s ease;
+    /* (drawn with the sun's own colour stops — its saturated body fading out to nothing, then its faint halo — so no edge
+       anywhere, just like the sun on the globe) */
+    background: radial-gradient(circle closest-side, rgba(255, 250, 205, 0.95) 0%, rgba(255, 240, 127, 0.85) 17%, rgba(255, 221, 92, 0.5) 33%, rgba(255, 200, 74, 0.17) 48%, rgba(255, 196, 125, 0) 60%),
+                radial-gradient(circle closest-side, rgba(255, 236, 205, 0.34) 30%, rgba(255, 228, 195, 0.11) 60%, rgba(255, 222, 190, 0) 100%); }
+  html.dark #backBtn .sunDisc { background: radial-gradient(circle closest-side, rgba(255, 165, 45, 0.95) 0%, rgba(255, 158, 28, 0.85) 17%, rgba(255, 146, 20, 0.5) 33%, rgba(255, 132, 16, 0.17) 48%, rgba(255, 128, 27, 0) 60%),
+                radial-gradient(circle closest-side, rgba(255, 150, 40, 0.34) 30%, rgba(240, 120, 30, 0.12) 60%, rgba(220, 100, 20, 0) 100%); }
   /* IN FLIGHT: a little see-through globe takes the back button's place, flying the route (a thin ring round it
      fills as the destination loads); once there it fades and the sun comes back */
   #tripMini { position: absolute; left: 14px; top: 14px; width: 36px; height: 36px; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 0.4s ease; }

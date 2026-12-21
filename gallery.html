@@ -7896,7 +7896,7 @@ function onTerrainMapClick(e) {
   if (peekEl && !peekEl.classList.contains('fading')) { if (performance.now() - peekOpenedAt > 400) peekFadeNow(); return; } // (thumbnails up: the tap just puts them away)
   const map = terrainMapInstance, { x, y } = e.point;
   const byKey = (k) => events.find(ev => evKey(ev) === k);
-  const MARK_R = 18, LINE_R = 10;
+  const MARK_R = 18, LINE_R = 6;
   let best = null, bestD = Infinity;
   for (const f of map.queryRenderedFeatures([[x - MARK_R, y - MARK_R], [x + MARK_R, y + MARK_R]], { layers: ['lights-markers'] })) {
     const part = f.properties.part === 'received' ? 'received' : 'sent';
@@ -7937,7 +7937,7 @@ function distToSeg(px, py, ax, ay, bx, by) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 function hitTestEvents(mx, my) {
-  const MARK_R = 24, LINE_R = 10, LINE_PENALTY = 8; // (lights: a generous target, a little past their drawn size)
+  const MARK_R = 24, LINE_R = 5, LINE_PENALTY = 8; // (routes: only a tap right on the line — between crossing routes is open map, for double-tap zoom out) // (lights: a generous target, a little past their drawn size)
   let best = null, bestScore = Infinity;
   for (const ev of events) {
     const sp = screenPointFor(lightGeo(ev, 'sent')), rp = screenPointFor(lightGeo(ev, 'received'));

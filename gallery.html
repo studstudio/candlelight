@@ -1522,12 +1522,16 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #transitHud.on { opacity: 1; } #transitHud.out { opacity: 0; transition-duration: 0.8s; }
   /* IN FLIGHT: the 3D map goes under one plain dark sheet while it travels and the tiles where it lands come in,
      and the flight's readout is the thing to look at */
-  /* THE TRIP (see transport3D): the view you were on, held still and dimmed, drifting gently while the destination
-     loads underneath; it dissolves away (softening as it goes) once the new place is ready */
-  #flightSnap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; background: #17130f;
-    filter: brightness(0.5) saturate(0.7) blur(1px); transform: scale(1); transition: opacity 0.35s ease, filter 0.35s ease, transform 6s linear; }
-  #flightSnap.on { opacity: 1; transform: scale(1.05); }
-  #flightSnap.melt { opacity: 0; filter: brightness(0.6) saturate(0.7) blur(10px); transform: scale(1.09); transition: opacity 0.9s ease, filter 0.9s ease, transform 0.9s ease-out; }
+  /* THE TRIP (see transport3D): the view you were on stays exactly as it was — held as a still, untouched — with the
+     trip's readout and loading line over it, while the destination loads underneath. Once it's ready the new place
+     MATERIALISES: a soft-edged opening grows out from the middle of the screen through the old view, the new place
+     showing inside it, until the old view is gone */
+  @property --rv { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+  #flightSnap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; background: #17130f; --rv: 0%;
+    -webkit-mask-image: radial-gradient(circle at 50% 46%, transparent var(--rv), #000 calc(var(--rv) + 16%)); mask-image: radial-gradient(circle at 50% 46%, transparent var(--rv), #000 calc(var(--rv) + 16%)); }
+  #flightSnap.on { opacity: 1; }
+  #flightSnap.melt { opacity: 0; --rv: 130%; transition: --rv 1.15s cubic-bezier(.55, 0, .25, 1), opacity 0.25s ease 1s; }
+  #transitHud.veiled { text-shadow: 0 0 6px rgba(0, 0, 0, 0.75), 0 1px 3px rgba(0, 0, 0, 0.6); } /* (readable over the map as it is) */
   #transitHud .thBar { width: 120px; height: 1px; margin: 10px auto 0; background: rgba(240, 230, 210, 0.18); overflow: hidden; }
   #transitHud .thBar i { display: block; height: 100%; background: currentColor; transform-origin: 0 50%; transform: scaleX(0); }
   #transitHud:not(.veiled) .thBar { display: none; }
@@ -7298,10 +7302,18 @@ function groundRoute(s, r) {
     // most routes: one gentle bow to one side; now and then (1 in 5) a single clean S. Never a mix of the two — a
     // small bow with a wiggle on top read as a wave
     const sgn = sd(1) < 0.5 ? -1 : 1, isS = sd(4) < 0.2;
-    const a1 = isS ? 0 : sgn * (0.05 + 0.07 * sd(2)), a2 = isS ? sgn * (0.035 + 0.025 * sd(3)) : 0, a3 = 0, N = Math.max(8, Math.min(64, Math.round(L / 0.5)));
+    const a1 = isS ? 0 : sgn * (0.05 + 0.07 * sd(2)), a2 = isS ? sgn * (0.035 + 0.025 * sd(3)) : 0, a3 = 0, N = Math.max(16, Math.min(400, Math.round(L / 0.12))); // (fine enough that no corner shows close up)
     out = [];
     for (let i = 0; i <= N; i++) { const u = i / N, o = L * (a1 * Math.sin(Math.PI * u) + a2 * Math.sin(2 * Math.PI * u) + a3 * Math.sin(3 * Math.PI * u)); out.push([x0 + dx * u + nx * o, lat((y0 + dy * u + ny * o) * Math.PI / 180)]); }
     out[0] = s; out[N] = [rl, r[1]];
+  }
+  // SMOOTH CORNERS: a sea lane turns at its waypoints, which close up showed as a hard kink. The line's corners are
+  // rounded off (corner-cutting, three passes, the two ends kept exactly), so it bends as one smooth curve
+  if (sea) for (let pass = 0; pass < 3; pass++) {
+    const n = []; n.push(out[0]);
+    for (let i = 0; i < out.length - 1; i++) { const a = out[i], b = out[i + 1];
+      n.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }
+    n.push(out[out.length - 1]); out = n;
   }
   if (groundRouteCache.size > 800) groundRouteCache.delete(groundRouteCache.keys().next().value);
   groundRouteCache.set(k, out); return out;

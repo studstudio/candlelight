@@ -1750,6 +1750,11 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   body.peeking #eventCard { opacity: 0; transition: opacity 0.35s ease; pointer-events: none; } /* (an open card steps away while the thumbnails are up) */
   #map, #map canvas, canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .ecGroup, #ecDestList .ecRoute { transition: box-shadow 0.45s ease, background-color 0.45s ease; }
+  /* IN 3D: the card's boxes are see-through — a thin white wash over the map rather than solid panels (the look a
+     box had for a moment when tapped, kept) — with a soft shadow on the words so they still read over the ground */
+  body.in3d .ecGroup, body.in3d #ecCredit { background-color: rgba(255, 255, 255, 0.14); }
+  body.in3d .ecGroup, body.in3d #ecCredit, body.in3d .ecGroup * { text-shadow: 0 0 3px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.4); }
+  body.in3d .ecGroup.tapped { background-color: rgba(255, 255, 255, 0.24); }
   .ecGroup.tapped, #ecDestList .ecRoute.tapped { box-shadow: inset 0 0 0 1px var(--lightgreen); background-color: rgba(255, 255, 255, 0.14); transition: none; }
   .ecGroup { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; } /* the place boxes take taps (the rest of the card lets them fall through) */
   .ecRoute span.txt { overflow-wrap: anywhere; }
@@ -6901,6 +6906,7 @@ async function enter3D(lon, lat) {
   const zoom = Math.max(3, eqZ, computeZoomFloor(lat) + HANDOFF_FLOOR_MARGIN);
   if (zoom > eqZ + 0.05) glide2DZoomTo(equivalentD3Zoom(zoom, lat), 600);
   zoomHistory = [{ t: performance.now(), z: zoom }];
+  document.body.classList.add('in3d'); // (see-through card boxes, etc.)
   enteredAt = performance.now(); // stamped after loadMapLibre() resolves, so the grace period covers actual settling time, not library-fetch time
   map3d.jumpTo({ center: [lon, lat], zoom, pitch: 70, bearing: -rotationGamma }); // (opens tilted 70°)
   // (coming in from dark mode: the 3D map opens in its night mode too — as if its night button were pressed)
@@ -6944,6 +6950,7 @@ function autoExitCheck() {
 function exit3D() {
   if (!in3D) return;
   in3D = false;
+  document.body.classList.remove('in3d');
   syncFlatMapToMapLibre();
   document.getElementById('terrainMap').classList.remove('active');
   canvas.classList.remove('faded');

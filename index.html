@@ -8278,7 +8278,21 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
       min: +el.min || 0, max: +(el.max || 100), step: +(el.step || 1) || 1, rest: +el.defaultValue })),
   });
   // load the source photo once
-  window.curatorLoad = (file) => loadIntoEditor(file);
+  window.curatorLoad = (file) => { curatorBox0 = null; return loadIntoEditor(file); };
+  // THE CROP, for the Gallery's photo tab: where the crop box sits on the source picture, as fractions of its width
+  // and height (x, y, w, h). Any shape: it's stretched or squashed to fill the panel, as the crop box here does
+  let curatorBox0 = null; // (the crop the picture loaded with: what a look with no crop of its own goes back to)
+  window.curatorCropGet = () => {
+    const L = currentStack()[0]; if (!L || !L.box || !L.coverScale || !L.naturalW) return null;
+    const k = L.coverScale;
+    return { x: (L.box.left - L.coverX0) / k / L.naturalW, y: (L.box.top - L.coverY0) / k / L.naturalH, w: L.box.width / k / L.naturalW, h: L.box.height / k / L.naturalH };
+  };
+  const curatorCropApply = (c) => {
+    const L = currentStack()[0]; if (!L || !L.coverScale || !L.naturalW || !c) return;
+    const k = L.coverScale, b = { left: L.coverX0 + c.x * L.naturalW * k, top: L.coverY0 + c.y * L.naturalH * k, width: c.w * L.naturalW * k, height: c.h * L.naturalH * k };
+    if (L.box && Math.abs(L.box.left - b.left) + Math.abs(L.box.top - b.top) + Math.abs(L.box.width - b.width) + Math.abs(L.box.height - b.height) < 1e-6) return;
+    L.box = b; if (activeLayerIdx === 0) box = { ...b }; liveCanvas._grayCache = null;
+  };
   // set every control to exactly these settings (anything not listed goes back to rest) and return the picture
   // settings: { tone: index, filter: label, dither, invert, sliders: { <slider id>: value } }
   window.curatorSet = (st) => { // synchronous: sets the controls, redraws, done (no waiting on animation frames,
@@ -8289,6 +8303,9 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
     filterStepIndex = Math.max(0, FILTER_STEPS.findIndex(s => s.label === st.filter));
     filterButtons.forEach(b => b.classList.toggle('active', b.dataset.filter === st.filter));
     updateIndicators();
+    // the crop: its own if the look has one, else the one the picture loaded with
+    if (!curatorBox0) curatorBox0 = window.curatorCropGet();
+    curatorCropApply(st.crop || curatorBox0);
     // sliders: set straight through their setters (going through each slider's input event queued an extra,
     // wasted redraw per slider changed — a big part of the photo tab's lag)
     for (const { id, setter } of EFFECT_SLIDERS) {
@@ -8365,7 +8382,7 @@ document.fonts.ready.then(() => { if (naturalW) render(); });
   // here and swapped in under the same crop (they're all the same size) when a frame is drawn.
   let prepImgs = [];
   window.curatorPrepFrames = async (blobs) => {
-    await loadIntoEditor(blobs[0]); // sets the crop, from frame 1
+    curatorBox0 = null; await loadIntoEditor(blobs[0]); // sets the crop, from frame 1
     prepImgs = await Promise.all(blobs.map(b => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = URL.createObjectURL(b); })));
     return prepImgs.filter(Boolean).length;
   };

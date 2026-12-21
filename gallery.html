@@ -283,7 +283,8 @@ async function makeCycleGif(sources, opts) {
     '.pvCell.pvAnim{cursor:pointer;-webkit-tap-highlight-color:transparent}.pvCell.pvAnim input{pointer-events:none;opacity:1}.pvCell.pvAnim .pvL::after{content:" ∿";color:rgba(240,230,210,.45)}.pvCell.pvAnim .pvV{color:#f5eedc!important}' +
     '#pvMotionBody .pvDial.dis .pvL,#pvMotionBody .pvDial.dis .pvV{opacity:.35}#pvPanel{touch-action:pan-y}#pvPanel .pvCell[data-id] input{pointer-events:none}#pvMotionBody{touch-action:pan-y}#pvMotionBody .pvDial input{pointer-events:none}' +
     '.pvCell[data-id].off .pvL,.pvCell.pvAnim.off .pvL{text-decoration:line-through;text-decoration-color:#e5483b;text-decoration-thickness:1px}' + /* switched off: a thin red line through it */
-    '.pvVidInfo{font-size:10px!important;color:rgba(240,230,210,.45)!important}.pvClip{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;margin-top:10px}.pvClip video{width:100%;display:block;border-radius:4px;background:#000}.pvClip p{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
+    '.pvVidInfo{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
+    '.pvCropWrap{position:relative;line-height:0}.pvCropOv{position:absolute;inset:0;overflow:hidden;border-radius:4px;touch-action:pan-y}.pvCropBox{position:absolute;box-shadow:0 0 0 2000px rgba(10,8,6,.55);outline:1px solid rgba(240,230,210,.55)}.pvCropBox.full{box-shadow:none;outline-color:rgba(240,230,210,.18)}.pvCropH{position:absolute;width:26px;height:26px;touch-action:none}.pvCropH::after{content:"";position:absolute;width:9px;height:9px;border:0 solid rgba(240,230,210,.9)}.pvCropH.tl{left:-6px;top:-6px}.pvCropH.tl::after{left:6px;top:6px;border-left-width:2px;border-top-width:2px}.pvCropH.tr{right:-6px;top:-6px}.pvCropH.tr::after{right:6px;top:6px;border-right-width:2px;border-top-width:2px}.pvCropH.bl{left:-6px;bottom:-6px}.pvCropH.bl::after{left:6px;bottom:6px;border-left-width:2px;border-bottom-width:2px}.pvCropH.br{right:-6px;bottom:-6px}.pvCropH.br::after{right:6px;bottom:6px;border-right-width:2px;border-bottom-width:2px}.pvClip{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;margin-top:10px}.pvClip video{width:100%;display:block;border-radius:4px;background:#000}.pvClip p{font-size:10px!important;color:rgba(240,230,210,.45)!important}' +
     '#pvMotion{width:100%;max-width:420px;margin-top:-6px}#pvMotionBtn{color:rgba(240,230,210,.6);font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em;padding:4px 0 8px}#pvMotionBtn svg{transition:transform .2s}#pvMotion.open #pvMotionBtn svg{transform:rotate(180deg)}#pvMotionBody{display:none;flex-direction:column;gap:10px;padding:12px 14px;border-radius:10px;background:#1e1712}#pvMotion.open #pvMotionBody{display:flex}.pvDial input[disabled]{opacity:.3}' +
     '#pvMotionBody,#pvMotionBody *{font:300 11px "SF Mono",Menlo,monospace!important;letter-spacing:.04em}#pvMotionBody .pvCell{display:flex;align-items:center;gap:12px}#pvMotionBody .pvL{flex:none;width:44px;color:rgba(240,230,210,.6)}#pvMotionBody .pvV{flex:none;min-width:120px;text-align:right;color:#f5eedc}#pvMotionBody .pvNote{color:rgba(240,230,210,.45)}' +
 '.pvPrLine{display:flex;gap:16px;align-items:baseline;justify-content:center}#pvSlow i{font-style:normal;opacity:.75;margin-left:5px}#pvMotionBody{clear:both}#pvMotion .pvSpeedRow{float:right;display:flex;gap:18px;padding-top:4px;font:300 11px "SF Mono",Menlo,monospace;letter-spacing:.04em}#pvMotion .pvSpeedRow[hidden]{display:none}#pvMotion #pvSlow,#pvMotion #pvFast{display:flex;align-items:center;gap:6px;text-decoration:none;color:#cfc4ff}#pvMotion #pvSlow u,#pvMotion #pvFast u{text-decoration-color:#9ccfff;text-underline-offset:3px}#pvMotion #pvSlow i,#pvMotion #pvFast i{margin-left:0;opacity:1;font-style:normal;color:#f5eedc;text-decoration:none}#pvMotion #pvSlow[hidden],#pvMotion #pvFast[hidden]{display:none}body.pvPretty #pvSlow{color:#cfc4ff;text-decoration-color:#9ccfff}.pvPrettyRow{margin-top:14px!important;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center}.pvPrettyRow a{color:rgba(240,230,210,.6);text-underline-offset:3px;text-decoration-color:rgba(240,230,210,.35)}#pvPrettyNote{font-size:10px;color:rgba(200,190,255,.6);line-height:1.6}#pvPrettyNote:empty{display:none}#pvPrettyNote a{color:#cfc4ff}' +
@@ -349,7 +350,12 @@ async function makeCycleGif(sources, opts) {
       const lab = document.createElement('p'); lab.textContent = 'original photo';
       g.onload = () => { if (g.naturalWidth) lab.textContent = 'original photo — ' + g.naturalWidth + '×' + g.naturalHeight + (box.style.cursor ? ' · tap to open the source' : ''); };
       g.onerror = () => { lab.textContent = 'original photo no longer available — reopen it from the gallery'; };
-      box.append(g, lab); v.append(box); linkToSource(box);
+      // the crop on it (see pvCropOverlay): what the light kept, re-croppable once the editing tools are ready
+      const cw = document.createElement('div'); cw.className = 'pvCropWrap'; cw.appendChild(g);
+      const co = pvCropOverlay(cw, { change: (c, done) => { if (window.__pvCropStill) window.__pvCropStill(c, done); } });
+      g.addEventListener('load', () => { if (!co.get()) co.set(pvCrop43(g.naturalWidth, g.naturalHeight)); });
+      window.__pvCropShow = (c) => co.set(c || pvCrop43(g.naturalWidth, g.naturalHeight)); // (the editing tools say exactly where the crop is, once they're up)
+      box.append(cw, lab); v.append(box); linkToSource(box);
     }
     if (P && cyc.video) { // (testing) how this video cycle was cut, and the original clip playing below
       const V = cyc.video, f = (x) => (+x).toFixed(x < 10 ? 2 : 1).replace(/\.?0+$/, '') + ' s';
@@ -373,9 +379,13 @@ async function makeCycleGif(sources, opts) {
           const step = () => { const fr = dec.frames[i]; if (fr && fr.data) gx.putImageData(new ImageData(fr.data, dec.w, dec.h), 0, 0); const d = (fr && fr.delay) || 100; i = i >= to ? from : i + 1; gTimer = setTimeout(step, d); };
           g.style.display = 'none'; gc.style.display = 'block'; step();
         };
-        box.append(gc);
         g.onerror = () => { lab.textContent = 'original GIF no longer available — reopen it from the gallery'; };
-        box.append(g, lab); v.append(box); linkToSource(box);
+        // the crop on it: the frames are cut from this part of the GIF; re-crop it and they're cut again
+        const cw = document.createElement('div'); cw.className = 'pvCropWrap'; cw.append(gc, g);
+        const co = pvCropOverlay(cw, { change: (c, done) => { if (done && window.__pvRecropGif) window.__pvRecropGif(c); } });
+        g.addEventListener('load', () => { if (!co.get()) co.set(window.__pvGifCrop || pvCrop43(g.naturalWidth, g.naturalHeight)); });
+        window.__pvCropShow = (c) => co.set(c || pvCrop43(g.naturalWidth, g.naturalHeight));
+        box.append(cw, lab); v.append(box); linkToSource(box);
       } else if (cyc.clip && cyc.showClip !== false) {
         const box = document.createElement('div'); box.className = 'pvClip';
         const cv = document.createElement('video'); cv.src = cyc.clip; cv.muted = true; cv.playsInline = true; cv.autoplay = true; cv.setAttribute('playsinline', ''); cv.controls = false;
@@ -476,6 +486,70 @@ async function makeCycleGif(sources, opts) {
 })();
 
 // ---- photo tab helpers (only used in the photo view) ----
+// THE CROP ON THE ORIGINAL (photo tab): the source picture at the bottom shows what the light kept of it — the part
+// cropped away dimmed — and that box can be re-cropped right there: drag a corner, or pinch with two fingers to grow,
+// shrink and move it (one finger anywhere else still scrolls the page). Any shape: like the editor's crop, it's stretched or squashed to fill the panel.
+// wrap: an element laid exactly over the picture. opt.get() → the crop now ({x,y,w,h}, fractions of the picture);
+// opt.change(crop, done) → a new crop (done: the fingers have lifted)
+function pvCropOverlay(wrap, opt) {
+  const ov = document.createElement('div'); ov.className = 'pvCropOv';
+  const bx = document.createElement('div'); bx.className = 'pvCropBox'; ov.appendChild(bx);
+  for (const k of ['tl', 'tr', 'bl', 'br']) { const h = document.createElement('i'); h.className = 'pvCropH ' + k; h.dataset.h = k; bx.appendChild(h); }
+  wrap.appendChild(ov);
+  let c = null;
+  const show = () => { if (!c) { bx.style.display = 'none'; return; } bx.style.display = 'block';
+    bx.style.left = c.x * 100 + '%'; bx.style.top = c.y * 100 + '%'; bx.style.width = c.w * 100 + '%'; bx.style.height = c.h * 100 + '%';
+    const full = c.x < 0.002 && c.y < 0.002 && c.x + c.w > 0.998 && c.y + c.h > 0.998; bx.classList.toggle('full', full); };
+  const set = (n) => { c = n ? { ...n } : null; show(); };
+  const MIN = 0.06, clamp = (n) => { // kept inside the picture, never vanishingly small
+    let { x, y, w, h } = n; w = Math.max(MIN, Math.min(1, w)); h = Math.max(MIN, Math.min(1, h));
+    x = Math.max(0, Math.min(1 - w, x)); y = Math.max(0, Math.min(1 - h, y)); return { x, y, w, h }; };
+  const pts = new Map(); let g = null, moved = false;
+  const rel = (e) => { const r = ov.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  ov.addEventListener('pointerdown', (e) => {
+    if (!c) return;
+    pts.set(e.pointerId, rel(e)); try { ov.setPointerCapture(e.pointerId); } catch (er) {}
+    const c0 = { ...c };
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; g = { kind: 'pinch', c0, d0: Math.hypot(a[0] - b[0], a[1] - b[1]) || 0.01, m0: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; }
+    else if (pts.size === 1) {
+      const h = e.target.dataset && e.target.dataset.h, p = rel(e);
+      g = h ? { kind: 'corner', h, c0, p0: p } : { kind: 'none', p0: p }; // (one finger elsewhere: the page scrolls as usual — pinch to move / resize)
+      moved = false;
+    }
+  });
+  ov.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId) || !g) return;
+    const p = rel(e); pts.set(e.pointerId, p);
+    if (g.kind === 'pinch' && pts.size >= 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s = d / g.d0;
+      const cx = g.c0.x + g.c0.w / 2 + (m[0] - g.m0[0]), cy = g.c0.y + g.c0.h / 2 + (m[1] - g.m0[1]), w = g.c0.w * s, h = g.c0.h * s;
+      c = clamp({ x: cx - w / 2, y: cy - h / 2, w, h }); moved = true;
+    } else if (pts.size === 1) {
+      const dx = p[0] - g.p0[0], dy = p[1] - g.p0[1];
+      if (!moved && Math.hypot(dx * ov.clientWidth, dy * ov.clientHeight) < 6) return; // (a tap, so far)
+      moved = true;
+      if (g.kind === 'move') c = clamp({ ...g.c0, x: g.c0.x + dx, y: g.c0.y + dy });
+      else if (g.kind === 'corner') { // the opposite corner stays put
+        let x0 = g.c0.x, y0 = g.c0.y, x1 = g.c0.x + g.c0.w, y1 = g.c0.y + g.c0.h;
+        if (g.h[1] === 'l') x0 = Math.min(x1 - MIN, Math.max(0, x0 + dx)); else x1 = Math.max(x0 + MIN, Math.min(1, x1 + dx));
+        if (g.h[0] === 't') y0 = Math.min(y1 - MIN, Math.max(0, y0 + dy)); else y1 = Math.max(y0 + MIN, Math.min(1, y1 + dy));
+        c = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      } else return;
+    } else return;
+    e.preventDefault(); show(); opt.change(c, false);
+  });
+  const end = (e) => {
+    if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId);
+    if (pts.size === 1 && g && g.kind === 'pinch') { g = { kind: 'none', p0: [...pts.values()][0] }; opt.change(c, true); return; } // (one finger lifted: the pinch is done)
+    if (!pts.size) { const was = moved && g && g.kind !== 'none'; g = null; if (was) opt.change(c, true); }
+  };
+  ov.addEventListener('pointerup', end); ov.addEventListener('pointercancel', end);
+  // a re-crop isn't a tap: it mustn't open the source
+  ov.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+  return { set, get: () => c && { ...c } };
+}
+// the usual crop when nothing better is known: the middle 4:3 of a w × h picture (as samples are cut)
+const pvCrop43 = (w, h) => { if (!w || !h) return null; if (w / h > 4 / 3) { const cw = h * 4 / 3 / w; return { x: (1 - cw) / 2, y: 0, w: cw, h: 1 }; } const ch = w * 3 / 4 / h; return { x: 0, y: (1 - ch) / 2, w: 1, h: ch }; };
 const PV_FILTER_COLORS = { red: '#e2584a', green: '#5ec48f', blue: '#5b9fe0' };
 const PV_DITHER_NAMES = { floyd: 'fl-steinberg', atkinson: 'atkinson', ordered: 'ordered', bluenoise: 'blue noise' }; // as the editor names them
 const PV_PRETTY_KEY_SEC = 0.2; // pretty mode: a photo cycle glides from one frame's settings to the next in this long (not the lamp's half-second steps)
@@ -669,6 +743,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
     const o = { v: 1, kind, frames, boom: P ? !!P.boom : false, ms: P ? P.ms : null, hold: P ? P.hold || 0 : 0 };
     if (P && P.video) {
       const sp = window.__pvSpanNow ? window.__pvSpanNow() : null; o.video = { ...P.video };
+      if (kind === 'gif' && window.__pvGifCrop) o.gifCrop = { ...window.__pvGifCrop };
       if (kind === 'gif') { if (sp && sp.idx) o.gifIdx = sp.idx; else { o.gifStart = P.video.gifStart || 0; o.gifStep = P.video.gifStep ?? 'loop'; } }
       else { o.start = sp ? sp.start : +P.video.start || 0; o.dt = sp ? sp.dt : (+P.video.seconds || 1) / Math.max(1, P.n - 1); }
     }
@@ -898,12 +973,18 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
   panel.querySelector('#pvUndo').addEventListener('click', (e) => {
     e.preventDefault();
     Object.assign(st, JSON.parse(JSON.stringify(original))); st.sliders = JSON.parse(JSON.stringify(original.sliders));
+    delete st.crop; // (and the crop back to how it was cut)
+    if (P && P.gifCropped) { window.__pvGifCrop = null; P.gifCropped = false; if (window.__pvCropShow) window.__pvCropShow(null); }
+    if (!(P && P.video)) setTimeout(cropShowNow, 120);
     if (P && P.unretime) P.unretime(); // and the motion back to how it was cut
     if (P && P.boom !== P.boom0) P.setBoom(P.boom0);
     if (P && P.hold !== P.hold0) P.setHold(P.hold0);
     animOff.clear(); panel.querySelectorAll('.pvAnim.off').forEach(c => c.classList.remove('off'));
     sync(); remake(); // snaps straight back to the original photo
   });
+  // THE CROP (a photo): moved on the original below → the look's own crop, re-made as it moves
+  const cropShowNow = () => { try { const c0 = ed.curatorCropGet && ed.curatorCropGet(); if (window.__pvCropShow) window.__pvCropShow(st.crop || c0); } catch (e) {} };
+  if (!(P && P.video)) { window.__pvCropStill = (c) => { st.crop = { ...c }; sync(); remake(); }; setTimeout(cropShowNow, 400); }
   sync();
   if (P && P.clip && P.video) pvMotionDials(P, ed);
 
@@ -1231,6 +1312,7 @@ function pvMotionDials(P, ed) {
     P.onUnretime = () => { cur = { ...first }; show(); if (window.__pvGifRange) window.__pvGifRange(null); if (!isGif && window.__pvClipWindow) window.__pvClipWindow(+V.start || 0, (+V.start || 0) + Math.max(0.2, +V.seconds || 0)); };
     const first = { ...cur }; show();
     let timer = 0, gen = 0;
+    if (isGif) window.__pvRecropGif = (c) => { window.__pvGifCrop = c; P.gifCropped = true; clearTimeout(timer); repick(); };
     const repick = async () => {
       const my = ++gen; note.textContent = 'picking frames…';
       let blobs;
@@ -1287,12 +1369,15 @@ function pvMotionDials(P, ed) {
 async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on white, like the Gallery makes them
   const src = document.createElement('canvas'); src.width = g.w; src.height = g.h; const sg = src.getContext('2d');
   let cw = g.w, ch = g.h; if (cw / ch > 4 / 3) cw = Math.round(ch * 4 / 3); else ch = Math.round(cw * 3 / 4);
+  let ox = (g.w - cw) >> 1, oy = (g.h - ch) >> 1;
+  const cr = window.__pvGifCrop; // (re-cropped on the original below: that part, stretched or squashed to 4:3)
+  if (cr) { ox = Math.round(cr.x * g.w); oy = Math.round(cr.y * g.h); cw = Math.max(2, Math.round(cr.w * g.w)); ch = Math.max(2, Math.round(cr.h * g.h)); }
   const fw = Math.min(800, Math.max(cw, 400)), fh = Math.round(fw * 3 / 4), out = document.createElement('canvas'); out.width = fw; out.height = fh; const og = out.getContext('2d');
   og.imageSmoothingEnabled = cw >= fw;
   const blobs = [];
   for (const i of idx) {
     sg.putImageData(new ImageData(g.frames[i].data, g.w, g.h), 0, 0);
-    og.fillStyle = '#fff'; og.fillRect(0, 0, fw, fh); og.drawImage(src, (g.w - cw) >> 1, (g.h - ch) >> 1, cw, ch, 0, 0, fw, fh);
+    og.fillStyle = '#fff'; og.fillRect(0, 0, fw, fh); og.drawImage(src, ox, oy, cw, ch, 0, 0, fw, fh);
     blobs.push(await new Promise(r => out.toBlob(r, 'image/jpeg', 0.92)));
   }
   return blobs;
@@ -3666,8 +3751,9 @@ function drawEvents(lw, pr) {
     const pg = gRt > 0.02 ? gRt * spinPulse(key, T) : 0;
     if (pg > 0.02) {
       const gRGB = sel ? SELECTED_GLOW_RGB : SPIN_GLOW_RGB;
-      ctx.strokeStyle = `rgba(${gRGB},${SPIN_GLOW_STRENGTH * 0.12 * pg})`; ctx.lineWidth = lw(2 + 3.5 * pg); ctx.stroke(); // outer, wider and fainter
-      ctx.strokeStyle = `rgba(${gRGB},${SPIN_GLOW_STRENGTH * 0.24 * pg})`; ctx.lineWidth = lw(1.2 + 1.8 * pg); ctx.stroke();
+      const thin = document.documentElement.classList.contains('dark') ? 0.45 : 1; // (dark mode: the pulse swells the line far less — a fine glow)
+      ctx.strokeStyle = `rgba(${gRGB},${SPIN_GLOW_STRENGTH * 0.12 * pg})`; ctx.lineWidth = lw((2 + 3.5 * pg) * thin); ctx.stroke(); // outer, wider and fainter
+      ctx.strokeStyle = `rgba(${gRGB},${SPIN_GLOW_STRENGTH * 0.24 * pg})`; ctx.lineWidth = lw((1.2 + 1.8 * pg) * thin); ctx.stroke();
     }
     // a selected route isn't a separate highlight line: the route itself just turns yellow
     // (same line, same width, same animated style — only the colour changes)

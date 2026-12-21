@@ -2198,7 +2198,7 @@ if (window.__PHOTO_VIEW) throw new Error('photo view: the gallery is not started
 let maplibregl = null;
 async function loadMapLibre() {
   if (maplibregl) return maplibregl;
-  maplibregl = await import('https://cdn.jsdelivr.net/npm/maplibre-gl@6.10.0/dist/maplibre-gl.mjs');
+  maplibregl = await Promise.race([import('https://cdn.jsdelivr.net/npm/maplibre-gl@6.10.0/dist/maplibre-gl.mjs'), new Promise((_, rej) => setTimeout(() => rej(new Error('the 3D library took too long')), 20000))]); // (never waits forever)
   return maplibregl;
 }
 // ---- config ----
@@ -3982,6 +3982,12 @@ const iconOffSmooth = new Map(); let iconOffT = 0; // per icon: how pointed it i
 // callback sidesteps that entirely, since that event always fires. ----
 let twist = null; // { prevAngle, lastTime } while a 2-touch zoom gesture is active
 let pinchUndockSwallow = false; // (true from a pinch-open until its fingers lift)
+// (backstop: once every finger is off the screen it's always let go — d3 doesn't always send its own 'end' for the
+// pinch that opened the map, and a swallow left on would eat every later pinch, so zooming out never docked)
+['touchend', 'touchcancel'].forEach(t => document.addEventListener(t, (e) => {
+  if (!pinchUndockSwallow || (e.touches && e.touches.length)) return;
+  setTimeout(() => { if (!pinchUndockSwallow) return; pinchUndockSwallow = false; if (!docked) canvas.__zoom = d3.zoomIdentity.translate(transform.x, transform.y).scale(transform.k); }, 0);
+}, { capture: true, passive: true }));
 // (set while the code itself moves the map mid-gesture: d3 reuses the live touch gesture for it, so its zoom event
 // still carries the fingers' touch event — this tells the two apart)
 let zoomFromCode = false;
@@ -7007,8 +7013,25 @@ function updateZoomElevReadout() {
   camAltValEl.textContent = camAlt ? (camAlt.aboveTerrainFt / 5280).toFixed(2) : '–';
 }
 
+// GOING INTO 3D NEVER STRANDS THE PAGE: if anything on the way fails (the 3D library or its map not loading, a
+// dropped connection), it all goes back to the flat map as it was — otherwise the page was left thinking it was in 3D,
+// with the flat map showing but every tap, pinch and zoom ignored
 async function enter3D(lon, lat) {
   if (in3D) return;
+  try { await enter3DInner(lon, lat); }
+  catch (e) {
+    console.warn('3D: could not open —', e && e.message);
+    in3D = false; document.body.classList.remove('in3d');
+    const tm = document.getElementById('terrainMap'); if (tm) tm.classList.remove('active');
+    canvas.classList.remove('faded'); backBtn.classList.remove('visible');
+    const lt = document.getElementById('layerToggles'); if (lt) lt.classList.remove('visible');
+    if (typeof endTrip === 'function') endTrip();
+    const fe = document.getElementById('transitionFade'); if (fe) fe.classList.remove('active'); transitioning = false;
+    if (typeof ktBackLayout === 'function') ktBackLayout();
+    updateZoomElevReadout(); draw();
+  }
+}
+async function enter3DInner(lon, lat) {
   in3D = true;
   await loadMapLibre();
   // RainViewer is initialized only when 3D is actually entered. This keeps

@@ -6802,7 +6802,12 @@ function initTerrainMap() {
       const list = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
       for (const pc of list) { const ring = pc[0]; if (!ring || ring.length < 4) continue;
         let sl = 0; for (const q of ring) sl += q[1]; const mLat = sl / ring.length;
-        if (!(mLat > 64 || mLat < -60)) continue;
+        // only where the satellite really fails: Antarctica, Greenland's ice sheet, and the far-north islands (past ~79°,
+        // where the imagery smears). The rest of the Arctic — Siberia's coast, most of Canada's islands — has good
+        // imagery, and is left as it is
+        let sLon = 0; for (const q of ring) sLon += q[0]; const mLon = sLon / ring.length;
+        const greenland = mLat > 64 && mLat < 84 && mLon > -60 && mLon < -20 && ring.length > 200;
+        if (!(mLat < -60 || mLat > 79 || greenland)) continue;
         // THE WHITE BAND: a landmass cut at the date line (Chukotka's tip, Wrangel Island) keeps an edge that jumps from
         // 180° to −180° — read flat, that edge runs the whole way round the world, and the 'island' became a thin white
         // strip girdling the Arctic. Each ring is unwrapped so it stays continuous (MapLibre takes longitudes past

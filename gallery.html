@@ -8914,7 +8914,35 @@ async function loadMockKit() {
 }
 const mockGeo = (p) => { const g = { city: p.city, region: p.region, country: p.country, lat: p.lat, lon: p.lon }; if (p.timezone) g.timezone = p.timezone; if (p.postalCode) g.postalCode = p.postalCode; return g; };
 function mockWeighted(list, total) { let r = Math.random() * total; for (const g of list) { r -= g.n || 1; if (r <= 0) return g; } return list[list.length - 1]; }
-const mockPick = (not) => { let c, tries = 0; do { c = mockWeighted(mockPlaces, mockPlacesN); } while (c === not && ++tries < 30); return c; };
+// SPREAD ROUND THE WORLD: the pool is weighted by how many addresses landed in each place, which piles sample
+// lights into North America and Europe. So now and then (MOCK_SPREAD_SHARE) a region elsewhere is picked first,
+// each about as likely as the next, then a place in it, its weight softened (square root) so big cities still lead
+let mockRegions = null, mockRegionsOf = null;
+function mockRegionOf(g) {
+  const la = g.lat, lo = g.lon;
+  if (lo < -30) return la > 15 ? 'nam' : la > 7 && lo < -60 ? 'cam' : 'sam';
+  if (la < -10 && lo > 110) return 'oce';
+  if (lo < 60 && la > 35 && !(lo > 26 && la < 42)) return 'eur';
+  if (lo < 52 && la < 35 && !(lo > 34 && la > 12)) return 'afr';
+  if (lo < 75 && la < 45) return 'mea';
+  if (lo < 92 && la < 35) return 'sas';
+  if (la < 22 && lo > 92) return 'sea';
+  return la > 45 && lo < 100 ? 'cas' : 'eas';
+}
+const MOCK_REGION_W = { nam: 0, eur: 0 }; // (only the rest: each about as likely as the next)
+function mockPickSpread() {
+  if (mockRegionsOf !== mockPlaces) {
+    mockRegionsOf = mockPlaces; const by = new Map();
+    for (const g of mockPlaces) { const k = mockRegionOf(g); let b = by.get(k); if (!b) by.set(k, b = { k, list: [], tot: 0 }); const w = Math.sqrt(g.n || 1); b.list.push([g, w]); b.tot += w; }
+    mockRegions = [...by.values()].map(b => ({ ...b, w: MOCK_REGION_W[b.k] ?? 1 }));
+  }
+  const tw = mockRegions.reduce((t, b) => t + b.w, 0); if (!tw) return mockWeighted(mockPlaces, mockPlacesN);
+  let r = Math.random() * tw, reg = mockRegions.find(b => b.w > 0);
+  for (const b of mockRegions) { r -= b.w; if (r <= 0) { reg = b; break; } }
+  let q = Math.random() * reg.tot; for (const [g, w] of reg.list) { q -= w; if (q <= 0) return g; } return reg.list[reg.list.length - 1][0];
+}
+const MOCK_SPREAD_SHARE = 0.25; // about 1 sample light in 4 from somewhere other than North America / Europe
+const mockPick = (not) => { let c, tries = 0; do { c = Math.random() < MOCK_SPREAD_SHARE ? mockPickSpread() : mockWeighted(mockPlaces, mockPlacesN); } while (c === not && ++tries < 30); return c; };
 const mockMiles = (a, b) => d3.geoDistance([a.lon, a.lat], [b.lon, b.lat]) * 3959;
 // the next photo: ONLY live-made ones (see LIVE CURATION). If none is ready yet, the light gets a
 // placeholder ("developing…") that's filled in as soon as the next live photo is done. Only if live

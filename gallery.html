@@ -3514,6 +3514,7 @@ function updateSpinGlow() {
 // own slow rate, brighter the stronger the pulse
 const STAR_N = 1500; // (mostly single pixels, some a little bigger, a few big ones)
 let starList = null, starCv = null, starCtx = null, starShown = false;
+let starOmega = 0, starGamma = null, starAt = 0; // the globe's spin (rad/s, eased) — stars near it are swept along in its wake
 function drawStars(glow) {
   if (!starCv) { starCv = document.getElementById('stars'); if (!starCv) return; starCtx = starCv.getContext('2d'); }
   const on = glow > 0.01 && document.documentElement.classList.contains('dark') && !in3D;
@@ -3537,11 +3538,26 @@ function drawStars(glow) {
     }
   }
   const t = performance.now() / 1000;
+  // THE WAKE: the spin's speed and direction, eased; stars just outside the globe are carried round with it (most at
+  // the rim, fading out over about half a globe's width), a fast spin drawing them into short streaks
+  { const now = performance.now(), dt = starAt ? Math.min(100, now - starAt) : 16.7; starAt = now;
+    let dg = starGamma == null ? 0 : rotationGamma - starGamma; dg = ((dg + 540) % 360) - 180; starGamma = rotationGamma;
+    const w = dg * Math.PI / 180 / Math.max(1, dt) * 1000; starOmega += (w - starOmega) * (1 - Math.exp(-dt / 380)); if (Math.abs(starOmega) < 1e-3) starOmega = 0; }
+  const k = transform.k, cx0 = (transform.x + k * discCenter.x) * dpr, cy0 = (transform.y + k * discCenter.y) * dpr, R = k * discRadius * dpr;
+  const sweep = Math.max(-0.35, Math.min(0.35, starOmega * 0.06)); // (rad of drag at the rim)
   for (const st of starList) {
     const tw = 0.5 + 0.5 * Math.sin(t * st.w + st.ph), pk = Math.max(0, tw - st.on) / (1 - st.on);
     const a = Math.min(1, glow * st.b * pk * pk * 1.9);
     if (a < 0.03) continue;
-    const col = st.warm ? '255,220,180' : '236,240,255', x = Math.round(st.x * PW), y = Math.round(st.y * PH);
+    const col = st.warm ? '255,220,180' : '236,240,255';
+    let x = st.x * PW, y = st.y * PH, trail = 0;
+    if (sweep) { const dx = x - cx0, dy = y - cy0, d = Math.hypot(dx, dy), out = (d - R) / R;
+      if (out > -0.05 && out < 0.7) { const f = Math.exp(-Math.max(0, out) / 0.2), an = sweep * f, cs = Math.cos(an), sn = Math.sin(an);
+        x = cx0 + dx * cs - dy * sn; y = cy0 + dx * sn + dy * cs; trail = an * d; } }
+    if (Math.abs(trail) > 4 * dpr) { // (a fast spin: a short streak behind it, along its circle)
+      const d = Math.hypot(x - cx0, y - cy0) || 1, tx = -(y - cy0) / d, ty = (x - cx0) / d, L = Math.max(-8 * dpr, Math.min(8 * dpr, trail * 0.35));
+      c.strokeStyle = `rgba(${col},${(a * 0.32).toFixed(3)})`; c.lineWidth = Math.max(1, st.size * 0.7); c.beginPath(); c.moveTo(x, y); c.lineTo(x - tx * L, y - ty * L); c.stroke(); }
+    x = Math.round(x); y = Math.round(y);
     c.fillStyle = `rgba(${col},${a.toFixed(3)})`;
     if (st.size === 1) { c.fillRect(x, y, 1, 1); continue; }
     if (st.size === 2) { c.fillRect(x, y, 2, 2); continue; }

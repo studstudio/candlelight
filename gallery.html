@@ -3528,7 +3528,7 @@ let starOmega = 0, starGamma = null, starAt = 0, starVis = 0, starsFlowing = 0; 
 function drawStars(glow) {
   if (!starCv) { starCv = document.getElementById('stars'); if (!starCv) return; starCtx = starCv.getContext('2d'); }
   // (they come out with the pulse, and fade away slowly after it, rather than all going out at once)
-  { const dtV = starAt ? Math.min(100, performance.now() - starAt) : 16.7; starVis = glow > starVis ? starVis + (glow - starVis) * (1 - Math.exp(-dtV / 700)) : starVis + (glow - starVis) * (1 - Math.exp(-dtV / 1400)); if (starVis < 0.005) starVis = 0; glow = starVis; }
+  { const dtV = starAt ? Math.min(100, performance.now() - starAt) : 16.7; starVis = glow > starVis ? starVis + (glow - starVis) * (1 - Math.exp(-dtV / 400)) : starVis + (glow - starVis) * (1 - Math.exp(-dtV / 1400)); if (starVis < 0.005) starVis = 0; glow = starVis; }
   const on = glow > 0.01 && document.documentElement.classList.contains('dark') && !in3D;
   if (!on && !starShown) return;
   const W = starCv.clientWidth, H = starCv.clientHeight, dpr = window.devicePixelRatio || 1, PW = Math.round(W * dpr), PH = Math.round(H * dpr);
@@ -3546,7 +3546,7 @@ function drawStars(glow) {
       const dens = 0.55 * vn(x * 1000, y * 1000, 260) + 0.45 * vn(x * 1000 + 77, y * 1000 + 31, 90); // (soft patches at two sizes)
       if (r() > 0.3 + 0.7 * dens) continue; // (never empty anywhere — just thinner)
       const b = r(), sz = r();
-      starList.push({ x, y, lagB: (r() * 8) | 0, th: r() * 0.6, amt: 0.35 + r() * 0.95, b: 0.3 + 0.7 * Math.pow(b, 1.6), size: sz > 0.985 ? 3 : sz > 0.88 ? 2 : 1, w: 2 * Math.PI / (2.5 + r() * 7), ph: r() * 6.283, on: r() * 0.5, warm: r() < 0.22 });
+      starList.push({ x, y, lagB: (r() * 8) | 0, th: r() * 0.4, amt: 0.35 + r() * 0.95, b: 0.3 + 0.7 * Math.pow(b, 1.6), size: sz > 0.975 ? 3 : sz > 0.88 ? 2 : 1, w: 2 * Math.PI / (1.6 + r() * 4.4), /* (each brightens every ~1.6–6 s) */ ph: r() * 6.283, on: r() * 0.5, warm: r() < 0.22 });
     }
   }
   const t = performance.now() / 1000;
@@ -3563,11 +3563,11 @@ function drawStars(glow) {
   const gainA = 1 - Math.exp(-dt / 450), coastA = 1 - Math.exp(-dt / 1800), sdt = dt / 1000; let moving = 0;
   for (const st of starList) {
     { const d = Math.hypot(st.x * PW - cx0, st.y * PH - cy0), out = Math.max(0, (d - R) / R), f = 1 / (1 + Math.pow(out / 0.4, 2)); // (a gentle falloff, no edge)
-      const tgt = STAR_W_LAG[st.lagB] * 0.05 * st.amt * f, av = st.av || 0; // (at most about a twentieth of the globe's own turn)
+      const tgt = STAR_W_LAG[st.lagB] * 0.033 * st.amt * f, av = st.av || 0; // (at most about a thirtieth of the globe's own turn)
       st.av = av + (tgt - av) * (Math.abs(tgt) >= Math.abs(av) ? gainA : coastA); // (picked up quickly; lost slowly)
       if (Math.abs(st.av) < 1e-5) st.av = 0; else { st.ang = (st.ang || 0) + st.av * sdt; moving = 1; } }
     const tw = 0.5 + 0.5 * Math.sin(t * st.w + st.ph), pk = Math.max(0, tw - st.on) / (1 - st.on);
-    const come = Math.max(0, Math.min(1, (glow - st.th) / 0.35)); // (each star comes out at its own point as the sky brightens: never all at once)
+    const come = Math.max(0, Math.min(1, (glow - st.th) / 0.25)); // (each star comes out at its own point as the sky brightens: never all at once)
     const a = Math.min(1, glow * st.b * pk * pk * 1.9) * come * come;
     if (a < 0.03) continue;
     const col = st.warm ? '255,220,180' : '236,240,255';

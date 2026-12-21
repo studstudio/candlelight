@@ -3380,6 +3380,25 @@ function updateSpinGlow() {
   if (spinGlow < 0.005) spinGlow = 0;
   return Math.sqrt(spinGlow); // a gentle spin already shows a little glow
 }
+// PAN GLOW: on the open map in dark mode, dragging it about makes the routes pulse too, as spinning the docked
+// globe does, a little more quietly
+const PAN_GLOW_FULL = 14, PAN_GLOW_MAX = 0.6; // screen px per 60fps-frame for the full (subtler) pulse; how strong at most
+let panGlow = 0, panGlowAt = 0, panGlowLast = null;
+function updatePanGlow(dk) {
+  const now = performance.now(), dt = panGlowAt ? Math.min(100, now - panGlowAt) : 16.667; panGlowAt = now;
+  const r = projection.rotate(), cur = [transform.x, transform.y, transform.k, r[0], r[1]];
+  let speed = 0;
+  if (panGlowLast && !dk && !in3D && document.documentElement.classList.contains('dark')) {
+    const [x0, y0, k0, l0, p0] = panGlowLast;
+    const dl = ((cur[3] - l0 + 540) % 360) - 180, deg = Math.hypot(dl, cur[4] - p0);
+    const px = (k0 === cur[2] ? Math.hypot(cur[0] - x0, cur[1] - y0) : 0) + deg * Math.PI / 180 * discRadius * cur[2];
+    speed = px / Math.max(dt, 1) * 16.667;
+  }
+  panGlowLast = cur;
+  const target = Math.min(1, speed / PAN_GLOW_FULL);
+  panGlow += (target - panGlow) * (1 - Math.exp(-dt / SPIN_GLOW_EASE)); if (panGlow < 0.005) panGlow = 0;
+  return Math.sqrt(panGlow) * PAN_GLOW_MAX;
+}
 // FIRST LOAD: the lights already on the map pop up one by one (oldest first) instead of all at once.
 // Each gets its own moment; until then it (and its route) isn't drawn, then it grows in with a small
 // overshoot and its route fades in alongside. Lights arriving later aren't part of this (1 straight away).
@@ -3432,8 +3451,9 @@ function drawEvents(lw, pr) {
   mapPxG = mapPx;
   const rgba = (a) => `rgba(${LIGHT_GREEN_RGB},${a})`;
   const A_MAIN = dk ? 0.62 : 0.8;
-  const glow = updateSpinGlow(); // 0..1, follows how fast the map is spinning
-  spinGlowNow = glow; // the sun and moon halos pulse with it too
+  const spinG = updateSpinGlow(); // 0..1, follows how fast the map is spinning
+  spinGlowNow = spinG; // the sun and moon halos pulse with it too (not with a pan)
+  const glow = Math.max(spinG, updatePanGlow(dk)); // routes: also while the open map is dragged about (dark mode only)
   const drawn = new Map(); // key -> 0..1 how much of the route has drawn out (new routes grow from the sender)
   for (const { ev, from, to, key } of pts) if (from && to && !isSelfSend(ev)) drawn.set(key, routeDrawProgress(key));
   // routes entirely off screen are skipped (zoomed in, most of them are): a route's
@@ -3459,7 +3479,7 @@ function drawEvents(lw, pr) {
   // than a germy speckle. Zoom in until a cluster's lights are a fair way apart and it comes undone: each bar eases
   // back to its real spot and grows back into its circle or square. The picked light never joins a row. Routes and
   // taps follow each icon to wherever it's drawn (iconOff).
-  const iconPt = new Map(), iconOff = new Map(), iconBar = new Map();
+  const iconPt = new Map(), iconOff = new Map(), iconBar = new Map(), iconAng = new Map(); // iconAng: the angle a row's bars lie at
   const BS = dk ? 0.6 : 1, bJoin = dk ? 8 : BAR_JOIN_PX, bW = BAR_W * BS, bH = BAR_H * BS, bDot = BAR_DOT * BS, bGap = BAR_GAP * BS; // (cluster rows: smaller when docked)
   if (true) { // (docked too: there the rows are drawn smaller, to match its smaller icons)
     const k = transform.k, cell = bJoin, ck = (cx, cy) => cx + ',' + cy;
@@ -3484,8 +3504,15 @@ function drawEvents(lw, pr) {
     for (const mem of groups.values()) {
       if (mem.length < 2 || mem.every(it => it.g === mem[0].g)) continue;
       // laid out on screen (left to right in the order they sit), centred on the cluster, up to BAR_ROW_MAX a row
-      const sx = (it) => it.x * cg - it.y * sg; mem.sort((a, b) => sx(a) - sx(b) || b.s - a.s);
+      // the row's direction: level on screen on the open map; on the docked globe it lies along the local line of
+      // latitude instead, so as the globe spins the row turns and travels with the land under it (not held upright)
+      let ux = cg, uy = -sg;
+      if (dk) { const l0 = mem[0].ll, q0 = l0 && projection(l0), q1 = l0 && projection([l0[0] + 0.5, l0[1]]);
+        if (q0 && q1) { const ex = q1[0] - q0[0], ey = q1[1] - q0[1], el = Math.hypot(ex, ey); if (el > 1e-6) { ux = ex / el; uy = ey / el; } } }
+      const vx = -uy, vy = ux; // (across the row)
+      const sx = (it) => it.x * ux + it.y * uy; mem.sort((a, b) => sx(a) - sx(b) || b.s - a.s);
       const cx0 = mem.reduce((t, it) => t + it.x, 0) / mem.length, cy0 = mem.reduce((t, it) => t + it.y, 0) / mem.length;
+      const ang = Math.atan2(uy, ux); for (const it of mem) iconAng.set(it.id, ang);
       const rows = Math.ceil(mem.length / BAR_ROW_MAX), wOf = (it) => it.s ? bDot : bW;
       for (let row = 0; row < rows; row++) {
         const rm = mem.slice(row * BAR_ROW_MAX, row * BAR_ROW_MAX + BAR_ROW_MAX);
@@ -3494,7 +3521,7 @@ function drawEvents(lw, pr) {
         for (const it of rm) {
           const ox = x + wOf(it) / 2; x += wOf(it) + bGap;
           // (screen-level offsets turned back by the map's spin, so rows lie flat on screen)
-          slotOf.set(it.id, [cx0 + ox * cg + oy * sg - it.x, cy0 - ox * sg + oy * cg - it.y]);
+          slotOf.set(it.id, [cx0 + ox * ux + oy * vx - it.x, cy0 + ox * uy + oy * vy - it.y]);
         }
       }
       for (const it of mem) clusterOf.set(it.id, mem); // (a tap on any of them zooms in until they come apart)
@@ -3514,8 +3541,9 @@ function drawEvents(lw, pr) {
   const ptOf = (id) => iconBar.get(id) || 0; // (routes from clustered lights are drawn quieter)
   const barOf = (id) => iconBar.get(id) || 0;
   // one icon partway (e) to its bar: w × h, corners rounding r, drawn upright on screen
-  const barShape = (p, w, h, r) => {
-    ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(-rotationGamma * Math.PI / 180);
+  const barShape = (p, w, h, r, id) => {
+    const an = iconAng.get(id); // (along its row; one easing out of a row that's gone: upright on screen)
+    ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(an != null ? an : -rotationGamma * Math.PI / 180);
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-w / 2, -h / 2, w, h, r); else ctx.rect(-w / 2, -h / 2, w, h);
   };
   const sc = () => 1;
@@ -3562,10 +3590,10 @@ function drawEvents(lw, pr) {
     // a selected route isn't a separate highlight line: the route itself just turns yellow
     // (same line, same width, same animated style — only the colour changes)
     const crowd = sel ? 0 : (ptOf('s|' + groupKeyOf(ev)) + ptOf('r|' + key)) / 2; // ends in a crowded patch: quieter line
-    const baseA = Math.min(1, (routeStyle === 'plain' ? (dk ? 0.5 : 0.6) : (dk ? 0.20 : 0.26)) + SPIN_GLOW_STRENGTH * 0.3 * pg) * (1 - 0.5 * crowd);
+    const baseA = Math.min(1, (routeStyle === 'plain' ? (dk ? 0.5 : 0.6) : (dk ? 0.20 : 0.26)) + SPIN_GLOW_STRENGTH * 0.3 * pg) * (1 - 0.15 * crowd); // (still plainly there: routes come out of the rows too)
     // the selected line is drawn fully opaque: see-through yellow over the blue ocean mixes into green
     ctx.strokeStyle = sel ? `rgb(${SEL_YEL})` : spinLineColour(pg, baseA);
-    ctx.lineWidth = lw(routeStyle === 'plain' ? (dk ? 0.6 : 0.9) : (dk ? 0.5 : 0.7)) * (1 - 0.3 * crowd); ctx.stroke();
+    ctx.lineWidth = lw(routeStyle === 'plain' ? (dk ? 0.6 : 0.9) : (dk ? 0.5 : 0.7)) * (1 - 0.1 * crowd); ctx.stroke();
     if (prog < 1) continue; // just the line while it draws; the animated route style starts once it's complete
     const fn = ROUTE_STYLES[routeStyle];
     if (!fn) continue;
@@ -3574,7 +3602,7 @@ function drawEvents(lw, pr) {
     {
       const secs = deliverySecs(ev), x = deliveryX(secs);
       routeTrace = trace; // the animated style follows the same (possibly bent) line
-      fn({ seed: routeSeed(key), T: T * ROUTE_TIME, Tr: T, gidx: Number.isFinite(+ev.id) ? +ev.id : routeSeed(key) * 1000, ageMs: ev.downloadedAt ? now - toMs(ev.downloadedAt) : null, dk, kz, mapPx, rgba: sel ? rgbaSel : (crowd > 0.01 ? Object.assign((a) => rgba(a * (1 - 0.5 * crowd)), { glow: rgba(0.7 * (1 - crowd)) }) : rgba), A_MAIN, lw, pr, lightFill, from, to, secs, x, GLOW, tempo: 1.9 - 1.5 * x });
+      fn({ seed: routeSeed(key), T: T * ROUTE_TIME, Tr: T, gidx: Number.isFinite(+ev.id) ? +ev.id : routeSeed(key) * 1000, ageMs: ev.downloadedAt ? now - toMs(ev.downloadedAt) : null, dk, kz, mapPx, rgba: sel ? rgbaSel : (crowd > 0.01 ? Object.assign((a) => rgba(a * (1 - 0.15 * crowd)), { glow: rgba(0.7 * (1 - 0.4 * crowd)) }) : rgba), A_MAIN, lw, pr, lightFill, from, to, secs, x, GLOW, tempo: 1.9 - 1.5 * x });
       routeTrace = null;
     }
   }
@@ -3641,7 +3669,7 @@ function drawEvents(lw, pr) {
         const ia1 = ia < 1 ? RECEIVED_IN_EASE(ia) : 1, ip1 = ipS < 1 ? INTRO_EASE(ipS) : 1, d = SQ * ia1 * ip1;
         const w = pr(d + (bW - d) * eb), h = pr(d + (bH - d) * eb), self = isSelfSend(ev), r = self ? pr(d / 2 + (1.3 - d / 2) * eb) : 0;
         ctx.globalAlpha = ia < 1 ? d3.easeCubicOut(Math.min(1, ia * 1.6)) : 1;
-        barShape(p, w, h, r); ctx.fillStyle = pointFill(eb); ctx.fill();
+        barShape(p, w, h, r, 'r|' + key); ctx.fillStyle = pointFill(eb); ctx.fill();
         const ow = lw((dk ? 0.9 : 1.3) + (0.7 - (dk ? 0.9 : 1.3)) * eb) * OUTLINE_K;
         ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-w / 2 + ow / 2, -h / 2 + ow / 2, w - ow, h - ow, Math.max(0, r - ow / 2)); else ctx.rect(-w / 2 + ow / 2, -h / 2 + ow / 2, w - ow, h - ow);
         ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * 0.7 * (1 - eb);
@@ -3839,8 +3867,8 @@ const zoomBehavior = d3.zoom()
       // only a zoom IN hands over (panning across onto land at the same zoom never yanks you into 3D)
       const hk = handoffK();
       if (handoffGuardK) {
-        if (transform.k < hk) handoffGuardK = 0; // back below the normal switch point: normal rules again
-        else handoffGuardK = Math.min(handoffGuardK, transform.k * HANDOFF_REARM); // follows you down as you zoom out
+        if (transform.k < hk) { handoffGuardK = 0; if (overZoomed) { overZoomed = false; zoomBehavior.scaleExtent([0.25, 38]); } } // back below the normal switch point: normal rules again
+        else if (transform.k < prevK) handoffGuardK = Math.min(handoffGuardK, transform.k * HANDOFF_REARM); // follows you down as you zoom out (only then: a zoom in mustn't drag it down to meet itself)
       }
       if (!in3D && transform.k > prevK + 1e-6 && transform.k >= Math.max(hk, handoffGuardK)) {
         const rect = canvas.getBoundingClientRect();
@@ -3995,9 +4023,11 @@ function zoomApartCluster(mem) {
   // far to zoom)
   let dmin = Infinity; for (let i = 0; i < mem.length; i++) for (let j = i + 1; j < mem.length; j++) { const d = Math.hypot(mem[i].x - mem[j].x, mem[i].y - mem[j].y); if (d > 0.3) dmin = Math.min(dmin, d); }
   if (!isFinite(dmin)) return false;
-  const cap = Math.min(kMax, handoffK() * 0.9); // (never so far it tips over into 3D)
+  // (past the usual 3D switch point if need be: the flat map just keeps zooming — no surprise jump into 3D. The
+  // switch is held back until a real pinch further in, and the limit comes back once zoomed out below it again)
+  const cap = 6000;
   const need = k * (BAR_JOIN_PX * 1.9) / Math.max(0.05, dmin);
-  if (need > cap) return false; // the flat map can't zoom in far enough for them to come apart: the caller goes to 3D
+  if (need > cap) return false; // (beyond even that: the caller goes to 3D)
   const k2 = Math.min(cap, Math.max(k * 1.5, need));
   // the row's middle stays put on screen while the map grows about it
   const ux = mem.reduce((t, it) => t + it.x, 0) / mem.length / k, uy = mem.reduce((t, it) => t + it.y, 0) / mem.length / k;
@@ -4005,7 +4035,9 @@ function zoomApartCluster(mem) {
   const vx = discCenter.x + dx * Math.cos(g) - dy * Math.sin(g), vy = discCenter.y + dx * Math.sin(g) + dy * Math.cos(g);
   const sx = transform.x + k * vx, sy = transform.y + k * vy;
   const target = d3.zoomIdentity.translate(sx - k2 * vx, sy - k2 * vy).scale(Math.max(kMin, k2));
-  d3.select(canvas).interrupt().transition().duration(750).ease(d3.easeCubicInOut).call(zoomBehavior.transform, target);
+  if (k2 > handoffK() * 0.9) { zoomBehavior.scaleExtent([kMin, Math.max(38, k2 * 1.6)]); handoffGuardK = Math.max(handoffGuardK, k2 * 1.25); overZoomed = true; }
+  const dur = Math.min(2200, 750 + 260 * Math.log2(Math.max(1, k2 / k))); // (a long way in: a little longer, still one smooth move)
+  d3.select(canvas).interrupt().transition().duration(dur).ease(d3.easeCubicInOut).call(zoomBehavior.transform, target);
   wake(); return true;
 }
 
@@ -4571,7 +4603,7 @@ function glide2DZoomTo(k, ms) {
 // So after leaving 3D, going back needs a real zoom in: HANDOFF_REARM times past the most zoomed-out point
 // reached since leaving. The guard lifts once you zoom out below the normal switch point.
 const HANDOFF_REARM = 1.5;
-let handoffGuardK = 0;
+let handoffGuardK = 0, overZoomed = false; // overZoomed: a cluster tap took the flat map past its usual limit
 let in3D = false;
 
 // inverse of screenPointFor(): given a screen pixel, find the lon/lat
@@ -10023,10 +10055,27 @@ const MOCK_ISLANDS = [
   ['Malé', '', 'MV', 4.18, 73.51, 'Indian/Maldives'], ['Flying Fish Cove', 'Christmas Island', 'CX', -10.42, 105.68, 'Indian/Christmas'],
   ['Kingston', 'Norfolk Island', 'NF', -29.06, 167.96, 'Pacific/Norfolk'], ['Waitangi', 'Chatham Islands', 'NZ', -43.95, -176.56, 'Pacific/Chatham'],
   ['Port-aux-Français', 'Kerguelen', 'TF', -49.35, 70.22, 'Indian/Kerguelen'], ['Yaren', '', 'NR', -0.55, 166.92, 'Pacific/Nauru'],
+  ['Suva', 'Viti Levu', 'FJ', -18.14, 178.44, 'Pacific/Fiji'], ['Port Vila', 'Efate', 'VU', -17.73, 168.32, 'Pacific/Efate'],
+  ['Nouméa', 'New Caledonia', 'NC', -22.28, 166.46, 'Pacific/Noumea'], ['Honiara', 'Guadalcanal', 'SB', -9.43, 159.95, 'Pacific/Guadalcanal'],
+  ['Alofi', '', 'NU', -19.06, -169.92, 'Pacific/Niue'], ['Mata-Utu', 'Wallis', 'WF', -13.28, -176.17, 'Pacific/Wallis'],
+  ['Atuona', 'Marquesas', 'PF', -9.80, -139.03, 'Pacific/Marquesas'], ['Kolonia', 'Pohnpei', 'FM', 6.96, 158.21, 'Pacific/Pohnpei'],
+  ['Koror', '', 'PW', 7.34, 134.48, 'Pacific/Palau'], ['Saipan', 'Northern Mariana Islands', 'MP', 15.18, 145.75, 'Pacific/Saipan'],
+  ['Pago Pago', 'American Samoa', 'AS', -14.28, -170.70, 'Pacific/Pago_Pago'], ['Lihue', 'HI', 'US', 21.98, -159.37, 'Pacific/Honolulu'],
+  ['Puerto Baquerizo Moreno', 'Galápagos', 'EC', -0.90, -89.61, 'Pacific/Galapagos'], ['Hamilton', 'Bermuda', 'BM', 32.29, -64.78, 'Atlantic/Bermuda'],
+  ['Georgetown', 'Ascension Island', 'SH', -7.93, -14.42, 'Atlantic/St_Helena'], ['Grytviken', 'South Georgia', 'GS', -54.28, -36.51, 'Atlantic/South_Georgia'],
+  ['Fernando de Noronha', 'PE', 'BR', -3.85, -32.42, 'America/Noronha'], ['Funchal', 'Madeira', 'PT', 32.65, -16.91, 'Atlantic/Madeira'],
+  ['Santa Cruz de Tenerife', 'Canary Islands', 'ES', 28.46, -16.25, 'Atlantic/Canary'], ['Reykjavík', '', 'IS', 64.15, -21.94, 'Atlantic/Reykjavik'],
+  ['Lerwick', 'Shetland', 'GB', 60.15, -1.15, 'Europe/London'], ['São Tomé', '', 'ST', 0.34, 6.73, 'Africa/Sao_Tome'],
+  ['Moroni', 'Grande Comore', 'KM', -11.70, 43.26, 'Indian/Comoro'], ['Saint-Denis', 'Réunion', 'RE', -20.88, 55.45, 'Indian/Reunion'],
+  ['Diego Garcia', 'Chagos', 'IO', -7.31, 72.41, 'Indian/Chagos'], ['West Island', 'Cocos (Keeling) Islands', 'CC', -12.19, 96.83, 'Indian/Cocos'],
+  ['Port Blair', 'Andaman Islands', 'IN', 11.62, 92.73, 'Asia/Kolkata'], ['Dili', '', 'TL', -8.56, 125.57, 'Asia/Dili'],
+  ['Hobart', 'TAS', 'AU', -42.88, 147.33, 'Australia/Hobart'], ['Lord Howe Island', 'NSW', 'AU', -31.55, 159.08, 'Australia/Lord_Howe'],
+  ['Petropavlovsk-Kamchatsky', 'Kamchatka', 'RU', 53.02, 158.65, 'Asia/Kamchatka'], ['Unalaska', 'AK', 'US', 53.87, -166.54, 'America/Nome'],
+  ['Ishigaki', 'Okinawa', 'JP', 24.34, 124.16, 'Asia/Tokyo'],
 ].map(c => ({ city: c[0], region: c[1], country: c[2], lat: c[3], lon: c[4], timezone: c[5], n: 1 }));
 const makeMockSenders = () => {
   const isl = [...MOCK_ISLANDS].sort(() => Math.random() - 0.5);
-  MOCK_SENDERS = Array.from({ length: 40 }, (_, i) => ({ id: 'sender-' + (i + 1), home: i % 8 === 3 && isl.length ? isl.pop() : mockPick(), lastImage: null })); // (every 8th of the 40: an island — 5 of them)
+  MOCK_SENDERS = Array.from({ length: 40 }, (_, i) => ({ id: 'sender-' + (i + 1), home: i % 5 === 3 && isl.length ? isl.pop() : mockPick(), lastImage: null })); // (every 5th of the 40: an island — 8 of them)
 };
 // one SEND: a sender picks a photo (usually new, sometimes one they sent
 // before) and sends it to 1–5 places. Each destination is its own light,

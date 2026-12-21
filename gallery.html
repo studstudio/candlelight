@@ -1377,6 +1377,9 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
        blocks the element's content from pushing back on its own size. */
     contain: layout size;
   }
+  /* STARS (dark mode): behind the globe, out on the page; they sparkle in and out as the routes pulse */
+  #stars { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: none; }
+  html.dark #stars { display: block; }
   #mapInlay {
     position: absolute; left: 50%; top: 8%; transform: translateX(-50%);
     width: 78vmin; height: 78vmin; max-width: 96vw; max-height: 64vh;
@@ -1886,6 +1889,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   <span id="status" style="display:none"></span>
   <main>
     <div id="mapInlay"></div>
+    <canvas id="stars"></canvas>
     <div id="transitionFade"><span id="transitionCoords"></span></div>
     <div id="loadVeil"></div>
     <div id="poleFade"></div>
@@ -3414,6 +3418,33 @@ function updateSpinGlow() {
   if (spinGlow < 0.005) spinGlow = 0;
   return Math.sqrt(spinGlow); // a gentle spin already shows a little glow
 }
+// STARS: dark mode only — a field of small stars on the page around the globe. They're not there when all is still:
+// as the routes pulse (spinning the docked globe, or dragging the open map) they sparkle in and out, each at its
+// own slow rate, brighter the stronger the pulse
+const STAR_N = 170;
+let starList = null, starCv = null, starCtx = null, starShown = false;
+function drawStars(glow) {
+  if (!starCv) { starCv = document.getElementById('stars'); if (!starCv) return; starCtx = starCv.getContext('2d'); }
+  const on = glow > 0.01 && document.documentElement.classList.contains('dark') && !in3D;
+  if (!on && !starShown) return;
+  const W = starCv.clientWidth, H = starCv.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (starCv.width !== Math.round(W * dpr) || starCv.height !== Math.round(H * dpr)) { starCv.width = Math.round(W * dpr); starCv.height = Math.round(H * dpr); }
+  const c = starCtx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  starShown = on; if (!on) return;
+  if (!starList) { let h = 7; const r = () => (h = (h * 16807) % 2147483647) / 2147483647;
+    starList = Array.from({ length: STAR_N }, () => ({ x: r(), y: r(), s: 0.35 + Math.pow(r(), 3) * 1.1, w: 2 * Math.PI / (2.5 + r() * 5), ph: r() * 6.283, warm: r() < 0.25 })); }
+  const t = performance.now() / 1000;
+  for (const st of starList) {
+    const tw = 0.5 + 0.5 * Math.sin(t * st.w + st.ph), a = glow * tw * tw * tw; // (sharp-ish peaks: a sparkle, not a steady glow)
+    if (a < 0.02) continue;
+    const x = st.x * W, y = st.y * H, col = st.warm ? '255,214,170' : '236,240,255';
+    c.fillStyle = `rgba(${col},${(0.9 * a).toFixed(3)})`; c.beginPath(); c.arc(x, y, st.s, 0, 6.283); c.fill();
+    if (st.s > 0.9 && a > 0.3) { // the brighter ones: a little four-point glint
+      const L = st.s * 4 * a; c.strokeStyle = `rgba(${col},${(0.45 * a).toFixed(3)})`; c.lineWidth = 0.5;
+      c.beginPath(); c.moveTo(x - L, y); c.lineTo(x + L, y); c.moveTo(x, y - L); c.lineTo(x, y + L); c.stroke();
+    }
+  }
+}
 // PAN GLOW: on the open map in dark mode, dragging it about makes the routes pulse too, as spinning the docked
 // globe does, a little more quietly
 const PAN_GLOW_FULL = 14, PAN_GLOW_MAX = 0.6; // screen px per 60fps-frame for the full (subtler) pulse; how strong at most
@@ -3488,6 +3519,7 @@ function drawEvents(lw, pr) {
   const spinG = updateSpinGlow(); // 0..1, follows how fast the map is spinning
   spinGlowNow = spinG; // the sun and moon halos pulse with it too (not with a pan)
   const glow = Math.max(spinG, updatePanGlow(dk)); // routes: also while the open map is dragged about (dark mode only)
+  drawStars(glow);
   const drawn = new Map(); // key -> 0..1 how much of the route has drawn out (new routes grow from the sender)
   for (const { ev, from, to, key } of pts) if (from && to && !isSelfSend(ev)) drawn.set(key, routeDrawProgress(key));
   // routes entirely off screen are skipped (zoomed in, most of them are): a route's

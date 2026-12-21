@@ -3449,6 +3449,16 @@ function drawStars(glow) {
 // globe does, a little more quietly
 const PAN_GLOW_FULL = 14, PAN_GLOW_MAX = 0.6; // screen px per 60fps-frame for the full (subtler) pulse; how strong at most
 let panGlow = 0, panGlowAt = 0, panGlowLast = null;
+let panGlowNow = 0;
+const PAN_HIST = [], PAN_LAG_MAX_MS = 1400, panLagSeed = new Map(); // recent pan glow, so each route can take it from a moment ago
+function panGlowLagged(key) {
+  let lag = panLagSeed.get(key);
+  if (lag == null) { let h = 2166136261; const k = String(key) + '~'; for (let i = 0; i < k.length; i++) { h ^= k.charCodeAt(i); h = Math.imul(h, 16777619); }
+    lag = ((h >>> 0) / 4294967296) * PAN_LAG_MAX_MS; if (panLagSeed.size > 600) panLagSeed.clear(); panLagSeed.set(key, lag); }
+  const t = performance.now() - lag;
+  let lo = 0, hi = PAN_HIST.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (PAN_HIST[m][0] <= t) { r = m; lo = m + 1; } else hi = m - 1; } // (binary search)
+  return r < 0 ? 0 : PAN_HIST[r][1];
+}
 function updatePanGlow(dk) {
   const now = performance.now(), dt = panGlowAt ? Math.min(100, now - panGlowAt) : 16.667; panGlowAt = now;
   const r = projection.rotate(), cur = [transform.x, transform.y, transform.k, r[0], r[1]];
@@ -3462,7 +3472,10 @@ function updatePanGlow(dk) {
   panGlowLast = cur;
   const target = Math.min(1, speed / PAN_GLOW_FULL);
   panGlow += (target - panGlow) * (1 - Math.exp(-dt / SPIN_GLOW_EASE)); if (panGlow < 0.005) panGlow = 0;
-  return Math.sqrt(panGlow) * PAN_GLOW_MAX;
+  const g = Math.sqrt(panGlow) * PAN_GLOW_MAX;
+  if (g > 0.005 || (PAN_HIST.length && PAN_HIST[PAN_HIST.length - 1][1] > 0)) PAN_HIST.push([now, g]);
+  while (PAN_HIST.length && now - PAN_HIST[0][0] > PAN_LAG_MAX_MS + 200) PAN_HIST.shift();
+  return PAN_HIST.length ? Math.max(g, ...PAN_HIST.map(h => h[1])) : g; // (kept 'on' while any route is still taking a lagged pulse)
 }
 // FIRST LOAD: the lights already on the map pop up one by one (oldest first) instead of all at once.
 // Each gets its own moment; until then it (and its route) isn't drawn, then it grows in with a small
@@ -3518,7 +3531,8 @@ function drawEvents(lw, pr) {
   const A_MAIN = dk ? 0.62 : 0.8;
   const spinG = updateSpinGlow(); // 0..1, follows how fast the map is spinning
   spinGlowNow = spinG; // the sun and moon halos pulse with it too (not with a pan)
-  const glow = Math.max(spinG, updatePanGlow(dk)); // routes: also while the open map is dragged about (dark mode only)
+  panGlowNow = updatePanGlow(dk); // (dark mode only: the open map dragged about)
+  const glow = Math.max(spinG, panGlowNow); // (the stars follow this; each route takes the pan's pulse with its own lag)
   drawStars(glow);
   const drawn = new Map(); // key -> 0..1 how much of the route has drawn out (new routes grow from the sender)
   for (const { ev, from, to, key } of pts) if (from && to && !isSelfSend(ev)) drawn.set(key, routeDrawProgress(key));
@@ -3647,7 +3661,9 @@ function drawEvents(lw, pr) {
     else trace = routeTraceFor(from, to, prog < 1 ? prog : 1, key, groupKeyOf(ev));
     ctx.beginPath(); if (trace) trace(); else path({ type: 'LineString', coordinates: [from, end] });
     // spin glow: each route pulses at its own rate and phase while spinning
-    const pg = glow > 0.02 ? glow * spinPulse(key, T) : 0;
+    // (a pan's pulse reaches each route a little after the last, at its own delay — not all together)
+    const gRt = panGlowNow > 0.005 ? Math.max(spinG, panGlowLagged(key)) : spinG;
+    const pg = gRt > 0.02 ? gRt * spinPulse(key, T) : 0;
     if (pg > 0.02) {
       const gRGB = sel ? SELECTED_GLOW_RGB : SPIN_GLOW_RGB;
       ctx.strokeStyle = `rgba(${gRGB},${SPIN_GLOW_STRENGTH * 0.12 * pg})`; ctx.lineWidth = lw(2 + 3.5 * pg); ctx.stroke(); // outer, wider and fainter

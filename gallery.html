@@ -3728,7 +3728,6 @@ function drawEvents(lw, pr) {
   // back to its real spot and grows back into its circle or square. The picked light never joins a row. Routes and
   // taps follow each icon to wherever it's drawn (iconOff).
   const iconPt = new Map(), iconOff = new Map(), iconBar = new Map(), iconAng = new Map(); // iconAng: the angle a row's bars lie at
-  const rowShapes = [], rowQ = new Map(); // ONE SHAPE PER ROW: each row is drawn as a single merged capsule; rowQ: how far an icon has melted into it
   const BS = dk ? 0.6 : 1, bJoin = dk ? 8 : BAR_JOIN_PX, bW = BAR_W * BS, bH = BAR_H * BS, bDot = BAR_DOT * BS, bGap = BAR_GAP * BS; // (cluster rows: smaller when docked)
   if (true) { // (docked too: there the rows are drawn smaller, to match its smaller icons)
     const k = transform.k, cell = bJoin, ck = (cx, cy) => cx + ',' + cy;
@@ -3767,7 +3766,6 @@ function drawEvents(lw, pr) {
         const rm = mem.slice(row * BAR_ROW_MAX, row * BAR_ROW_MAX + BAR_ROW_MAX);
         const tot = rm.reduce((t, it) => t + wOf(it), 0) + bGap * (rm.length - 1); let x = -tot / 2;
         const oy = (row - (rows - 1) / 2) * (bH + 1); // (rows a pixel apart)
-        rowShapes.push({ cx: (cx0 + oy * vx) / k, cy: (cy0 + oy * vy) / k, L: tot, ang, ids: rm.map(it => it.id), recv: rm.filter(it => !it.s).length, sent: rm.filter(it => it.s).length });
         for (const it of rm) {
           const ox = x + wOf(it) / 2; x += wOf(it) + bGap;
           // (screen-level offsets turned back by the map's spin, so rows lie flat on screen)
@@ -3785,8 +3783,6 @@ function drawEvents(lw, pr) {
       if (b > 0.002) { const e = b * b * (3 - 2 * b); iconBar.set(it.id, e); iconOff.set(it.id, [o[0] * e, o[1] * e]); }
     }
     for (const id of iconOffSmooth.keys()) if (!seen.has(id)) iconOffSmooth.delete(id);
-    // (an icon settling into its row melts into the row's one shape over the last part of the way)
-    for (const sh of rowShapes) { let q = 1; for (const id of sh.ids) { const e = iconBar.get(id) || 0; const u = Math.max(0, Math.min(1, (e - 0.8) / 0.2)); q = Math.min(q, u * u * (3 - 2 * u)); } sh.q = q; for (const id of sh.ids) rowQ.set(id, q); }
   } else { iconOffSmooth.clear(); iconOffT = 0; lightClusters = new Map(); }
   lightIconOffsets = iconOff; // for taps: each icon is tapped where it's drawn
   const offP = (id, p) => { const o = iconOff.get(id); return o ? [p[0] + o[0] / transform.k, p[1] + o[1] / transform.k] : p; };
@@ -3891,12 +3887,10 @@ function drawEvents(lw, pr) {
       const ks = 1, fp = 0, eb = sel ? 0 : barOf('s|' + g); // eb: 0 = full icon … 1 = its cluster bar
       const ipC = groupIP.get(g) ?? 1, R_DOT = R_DOT0 * (ipC < 1 ? INTRO_EASE(ipC) : 1);
       if (p && ipC > 0 && eb > 0.01) { // in a row: still a round dot, a little smaller, its glow drawn in
-        const mq = rowQ.get('s|' + g) || 0; if (mq >= 0.999) return; // (melted into the row's one shape)
-        ctx.globalAlpha = 1 - mq;
         const rr = pr(R_DOT + (bDot / 2 - R_DOT) * eb);
         ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, Math.PI * 2);
         ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * (1 - eb);
-        ctx.fillStyle = lightFill(p[0], p[1], rr); ctx.fill(); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+        ctx.fillStyle = lightFill(p[0], p[1], rr); ctx.fill(); ctx.shadowBlur = 0;
         return;
       }
       if (p && ipC > 0) {
@@ -3925,8 +3919,7 @@ function drawEvents(lw, pr) {
       if (p && eb > 0.01) { // a square-cornered sage bar with its lime edge (a self-send's: rounded)
         const ia1 = ia < 1 ? RECEIVED_IN_EASE(ia) : 1, ip1 = ipS < 1 ? INTRO_EASE(ipS) : 1, d = SQ * ia1 * ip1;
         const w = pr(d + (bW - d) * eb), h = pr(d + (bH - d) * eb), self = isSelfSend(ev), r = self ? pr(d / 2 + (1.3 - d / 2) * eb) : 0;
-        const mq = rowQ.get('r|' + key) || 0; if (mq >= 0.999) continue; // (melted into the row's one shape)
-        ctx.globalAlpha = (ia < 1 ? d3.easeCubicOut(Math.min(1, ia * 1.6)) : 1) * (1 - mq);
+        ctx.globalAlpha = ia < 1 ? d3.easeCubicOut(Math.min(1, ia * 1.6)) : 1;
         barShape(p, w, h, r, 'r|' + key); ctx.fillStyle = OUTLINE_K ? pointFill(eb) : lightFill(0, 0, Math.max(w, h) * 0.7); ctx.fill();
         const ow = lw((dk ? 0.9 : 1.3) + (0.7 - (dk ? 0.9 : 1.3)) * eb) * OUTLINE_K;
         ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-w / 2 + ow / 2, -h / 2 + ow / 2, w - ow, h - ow, Math.max(0, r - ow / 2)); else ctx.rect(-w / 2 + ow / 2, -h / 2 + ow / 2, w - ow, h - ow);
@@ -3974,17 +3967,6 @@ function drawEvents(lw, pr) {
     }
   }
   for (const f of circleDraws) f();
-  // the rows themselves: one rounded capsule each, the length of the icons it holds — filled and glowing like a
-  // light (dark mode), or sage with its lime edge (light mode)
-  for (const sh of rowShapes) {
-    if (!(sh.q > 0.001)) continue;
-    const L = pr(sh.L), H = pr(bH), r = H / 2;
-    ctx.save(); ctx.globalAlpha = sh.q; ctx.translate(sh.cx, sh.cy); ctx.rotate(sh.ang);
-    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-L / 2, -H / 2, L, H, r); else ctx.rect(-L / 2, -H / 2, L, H);
-    if (!OUTLINE_K) { ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * 0.5; const gr = ctx.createLinearGradient(0, -H / 2, 0, H / 2); gr.addColorStop(0, LIGHT_FILL_STOPS[0]); gr.addColorStop(0.5, LIGHT_FILL_STOPS[1]); gr.addColorStop(1, LIGHT_FILL_STOPS[2]); ctx.fillStyle = gr; ctx.fill(); ctx.shadowBlur = 0; }
-    else { ctx.fillStyle = pointFill(1); ctx.fill(); const ow = lw(0.7); ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-L / 2 + ow / 2, -H / 2 + ow / 2, L - ow, H - ow, Math.max(0, r - ow / 2)); else ctx.rect(-L / 2 + ow / 2, -H / 2 + ow / 2, L - ow, H - ow); ctx.strokeStyle = `rgba(${OUTLINE_RGB},0.95)`; ctx.lineWidth = ow; ctx.stroke(); }
-    ctx.restore();
-  }
   if (events.length) routeBornSeeded = true; // from here on, newly seen routes draw out
 }
 let lightClusters = new Map(); // icon id → the cluster row it sits in (taps on a row zoom in)

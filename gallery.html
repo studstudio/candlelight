@@ -1395,6 +1395,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
      to reveal the beige page and the globe once the map has drawn. */
   #loadVeil { position: absolute; inset: 0; z-index: 9; pointer-events: none; background: var(--ocean); opacity: 1; transition: opacity 0.7s ease; }
   #loadVeil.gone { opacity: 0; }
+  html.dark #loadVeil { background: var(--page); } /* (dark mode: the page opens dark, not ocean blue) */
   /* North/south pole portal: MapLibre's Mercator tile grid is finite vertically,
      so crossing a pole is hidden behind a brief white, snow-like veil before
      the camera reappears at the opposite latitude. */

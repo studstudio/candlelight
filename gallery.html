@@ -1467,8 +1467,10 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     contain: layout size;
   }
   /* STARS (dark mode): behind the globe, out on the page; they sparkle in and out as the routes pulse */
-  #stars { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: none; }
+  #stars { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: none; }
   html.dark #stars { display: block; }
+  /* (dark mode: the stars cover the whole page, the dashboard included — so main and the dashboard let them through) */
+  html.dark main, html.dark #dashboard { background: transparent; }
   #mapInlay {
     position: absolute; left: 50%; top: 8%; transform: translateX(-50%);
     width: 78vmin; height: 78vmin; max-width: 96vw; max-height: 64vh;
@@ -1990,10 +1992,10 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
 </head>
 <body>
 <div id="app">
+  <canvas id="stars"></canvas>
   <span id="status" style="display:none"></span>
   <main>
     <div id="mapInlay"></div>
-    <canvas id="stars"></canvas>
     <div id="transitionFade"><span id="transitionCoords"></span></div>
     <div id="loadVeil"></div>
     <div id="poleFade"></div>
@@ -3566,7 +3568,7 @@ function drawStars(glow) {
     // (each star feels it after its own delay, 0–0.35 s: they never move as one)
     STAR_W_HIST.push([now, starOmega]); while (STAR_W_HIST.length > 2 && now - STAR_W_HIST[1][0] > 700) STAR_W_HIST.shift();
     for (let b = 0; b < 8; b++) { const tq = now - b * 90; let v = STAR_W_HIST[0][1]; for (let i2 = STAR_W_HIST.length - 1; i2 >= 0; i2--) if (STAR_W_HIST[i2][0] <= tq) { v = STAR_W_HIST[i2][1]; break; } STAR_W_LAG[b] = v; } }
-  const k = transform.k, cx0 = (transform.x + k * discCenter.x) * dpr, cy0 = (transform.y + k * discCenter.y) * dpr, R = k * discRadius * dpr;
+  const mr = canvas.getBoundingClientRect(), k = transform.k, cx0 = (mr.left + transform.x + k * discCenter.x) * dpr, cy0 = (mr.top + transform.y + k * discCenter.y) * dpr, R = k * discRadius * dpr; // (the stars cover the whole page: the globe's centre, in page pixels)
   const gainA = 1 - Math.exp(-dt / 450), coastA = 1 - Math.exp(-dt / 1800), sdt = dt / 1000; let moving = 0;
   for (const st of starList) {
     { const d = Math.hypot(st.x * PW - cx0, st.y * PH - cy0), out = Math.max(0, (d - R) / R), f = 1 / (1 + Math.pow(out / 0.4, 2)); // (a gentle falloff, no edge)

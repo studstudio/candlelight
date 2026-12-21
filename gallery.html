@@ -6706,11 +6706,11 @@ function initTerrainMap() {
       const a = onCard(e.touches[0]), b = onCard(e.touches[1]); if (a === b) { mp = null; return; } // (both on the map: the map does it; both on the card: it's the card's)
       const [p0, p1] = pts(e), mid = rel([(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2]);
       mp = { d0: Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, a0: Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), z0: m.getZoom(), b0: m.getBearing(), ll: m.unproject(mid) };
-      if (e.cancelable) e.preventDefault();
+      if (e.cancelable) e.preventDefault(); e.stopPropagation(); m.stop(); // (the map's own one-finger drag mustn't fight it)
     }, { capture: true, passive: false });
     document.addEventListener('touchmove', (e) => {
       if (!mp || !in3D || e.touches.length !== 2) return;
-      if (e.cancelable) e.preventDefault();
+      if (e.cancelable) e.preventDefault(); e.stopPropagation();
       const [p0, p1] = pts(e), mid = rel([(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2]);
       const z = mp.z0 + Math.log2((Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1) / mp.d0), b = mp.b0 - (Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) - mp.a0) * 180 / Math.PI;
       m.jumpTo({ zoom: Math.max(m.getMinZoom(), Math.min(m.getMaxZoom(), z)), bearing: b });

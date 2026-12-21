@@ -10007,7 +10007,27 @@ function releaseLiveUrls() { // photos whose lights have all gone are let go
 // from the same place (that's what makes sender groups show up). Made once the
 // kit is in, so homes come from the real places.
 let MOCK_SENDERS = [];
-const makeMockSenders = () => { MOCK_SENDERS = Array.from({ length: 40 }, (_, i) => ({ id: 'sender-' + (i + 1), home: mockPick(), lastImage: null })); };
+// REMOTE ISLANDS: a handful of sample senders live far out at sea, so lights set off from the empty parts of the map too
+const MOCK_ISLANDS = [
+  ['Adamstown', 'Pitcairn Islands', 'PN', -25.07, -130.10, 'Pacific/Pitcairn'], ['Hanga Roa', 'Easter Island', 'CL', -27.15, -109.43, 'Pacific/Easter'],
+  ['Edinburgh of the Seven Seas', 'Tristan da Cunha', 'SH', -37.07, -12.31, 'Atlantic/St_Helena'], ['Jamestown', 'Saint Helena', 'SH', -15.92, -5.72, 'Atlantic/St_Helena'],
+  ['Stanley', 'Falkland Islands', 'FK', -51.69, -57.86, 'Atlantic/Stanley'], ['Funafuti', '', 'TV', -8.52, 179.20, 'Pacific/Funafuti'],
+  ['Tarawa', '', 'KI', 1.45, 172.98, 'Pacific/Tarawa'], ['Kiritimati', 'Line Islands', 'KI', 1.87, -157.43, 'Pacific/Kiritimati'],
+  ['Papeete', 'Tahiti', 'PF', -17.54, -149.57, 'Pacific/Tahiti'], ['Avarua', 'Rarotonga', 'CK', -21.21, -159.78, 'Pacific/Rarotonga'],
+  ['Apia', '', 'WS', -13.83, -171.76, 'Pacific/Apia'], ['Nuku\u02bbalofa', '', 'TO', -21.14, -175.20, 'Pacific/Tongatapu'],
+  ['Majuro', '', 'MH', 7.09, 171.38, 'Pacific/Majuro'], ['Hagåtña', 'Guam', 'GU', 13.48, 144.75, 'Pacific/Guam'],
+  ['Hilo', 'HI', 'US', 19.72, -155.08, 'Pacific/Honolulu'], ['Ponta Delgada', 'Azores', 'PT', 37.74, -25.67, 'Atlantic/Azores'],
+  ['Tórshavn', 'Faroe Islands', 'FO', 62.01, -6.77, 'Atlantic/Faroe'], ['Longyearbyen', 'Svalbard', 'NO', 78.22, 15.65, 'Arctic/Longyearbyen'],
+  ['Nuuk', '', 'GL', 64.18, -51.72, 'America/Nuuk'], ['Praia', '', 'CV', 14.93, -23.51, 'Atlantic/Cape_Verde'],
+  ['Port Louis', '', 'MU', -20.16, 57.50, 'Indian/Mauritius'], ['Victoria', 'Mahé', 'SC', -4.62, 55.45, 'Indian/Mahe'],
+  ['Malé', '', 'MV', 4.18, 73.51, 'Indian/Maldives'], ['Flying Fish Cove', 'Christmas Island', 'CX', -10.42, 105.68, 'Indian/Christmas'],
+  ['Kingston', 'Norfolk Island', 'NF', -29.06, 167.96, 'Pacific/Norfolk'], ['Waitangi', 'Chatham Islands', 'NZ', -43.95, -176.56, 'Pacific/Chatham'],
+  ['Port-aux-Français', 'Kerguelen', 'TF', -49.35, 70.22, 'Indian/Kerguelen'], ['Yaren', '', 'NR', -0.55, 166.92, 'Pacific/Nauru'],
+].map(c => ({ city: c[0], region: c[1], country: c[2], lat: c[3], lon: c[4], timezone: c[5], n: 1 }));
+const makeMockSenders = () => {
+  const isl = [...MOCK_ISLANDS].sort(() => Math.random() - 0.5);
+  MOCK_SENDERS = Array.from({ length: 40 }, (_, i) => ({ id: 'sender-' + (i + 1), home: i % 8 === 3 && isl.length ? isl.pop() : mockPick(), lastImage: null })); // (every 8th of the 40: an island — 5 of them)
+};
 // one SEND: a sender picks a photo (usually new, sometimes one they sent
 // before) and sends it to 1–5 places. Each destination is its own light,
 // sharing senderId / imageId / imageUrl, like the real worker's events.

@@ -6660,6 +6660,21 @@ function initTerrainMap() {
     let closedOnce = false; // (it starts closed; after that, the i opens and closes it)
     const unlinkAttribution = () => { if (!closedOnce) { const c = box.querySelector('.maplibregl-compact-show'); if (c) { c.classList.remove('maplibregl-compact-show'); closedOnce = true; } } for (const a of box.querySelectorAll('.maplibregl-ctrl-attrib a')) { const sp = document.createElement('span'); sp.className = 'unlinked'; sp.textContent = a.textContent; a.replaceWith(sp); } };
     new MutationObserver(unlinkAttribution).observe(box, { childList: true, subtree: true }); unlinkAttribution(); }
+  // POLAR ICE: near the poles the satellite pictures smear badly, and the sea-floor colouring showed the frozen Arctic
+  // and the ice round Antarctica as green-brown. A white ice wash lies over both instead, fading in by latitude
+  // (soft bands, no hard edge), above the satellite and the relief but under the routes, lights and labels
+  terrainMapInstance.on('load', () => {
+    const m = terrainMapInstance; if (m.getSource('polar-ice')) return;
+    const band = (a, b, o) => ({ type: 'Feature', properties: { o }, geometry: { type: 'Polygon', coordinates: [[[-180, a], [180, a], [180, b], [-180, b], [-180, a]]] } });
+    const feats = [];
+    const N = [[71, 0.12], [72.5, 0.28], [74, 0.45], [75.5, 0.62], [77, 0.78], [78.5, 0.9]], S = [[-59, 0.12], [-60.5, 0.28], [-62, 0.45], [-63.5, 0.62], [-65, 0.78], [-66.5, 0.9]];
+    N.forEach(([la, o], i) => feats.push(band(la, i + 1 < N.length ? N[i + 1][0] : 85.06, o)));
+    S.forEach(([la, o], i) => feats.push(band(i + 1 < S.length ? S[i + 1][0] : -85.06, la, o)));
+    try {
+      m.addSource('polar-ice', { type: 'geojson', data: { type: 'FeatureCollection', features: feats } });
+      m.addLayer({ id: 'polar-ice', type: 'fill', source: 'polar-ice', paint: { 'fill-color': '#eef2f4', 'fill-opacity': ['get', 'o'], 'fill-antialias': false } }, m.getLayer('bathymetry-contours') ? 'bathymetry-contours' : undefined);
+    } catch (e) { console.warn('polar ice', e); }
+  });
   terrainMapInstance.on('load', () => {
     addWeatherLayerIfReady();
     // classic relief at the bottom of the stack: the satellite fades out on top

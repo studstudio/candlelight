@@ -2849,7 +2849,7 @@ function drawMoon(c, p, r, towardAngle) {
   const dkM = document.documentElement.classList.contains('dark'); // (dark mode: a much tighter halo — on the dark page it reads far further out)
   const hR = r * ((dkM ? 2.4 : 3.2) + 0.6 * Math.max(0, mg - 1) / 0.4) * (1 + 0.12 * sp);
   c.save(); c.globalAlpha = Math.min(1, mg);
-  const glow = c.createRadialGradient(p[0], p[1], r * (dkM ? 0.95 : 0.6), p[0], p[1], hR); // (dark: starts right at the moon's edge, so the halo isn't hidden under the moon itself)
+  const glow = c.createRadialGradient(p[0], p[1], r * (dkM ? 0.4 : 0.6), p[0], p[1], hR); // (dark: from well inside the soft moon, so glow and moon run into each other)
   const thin = Math.max(0, 1 - 2 * Math.min(k, 1 - k)); // 1 at new/full, 0 at half: slivers get a stronger halo (only when crescent)
   const hb = k < 0.5 ? 1 + 0.25 * thin : 1;
   if (dkM) { // (dark: a soft falloff with no edge you can see — it just thins away)
@@ -2871,9 +2871,15 @@ function drawMoon(c, p, r, towardAngle) {
   c.rotate(towardAngle); // local +x now points toward the sun, i.e. the lit side
   // unlit part of the disc: a faint blue-grey white
   const base = c.createRadialGradient(0, 0, 0, 0, 0, r);
+  if (dkM) { // (dark mode: soft like the sun — a thinner fill that melts away at the rim, no hard edge)
+    base.addColorStop(0,    'rgba(214, 224, 242, 0.40)');
+    base.addColorStop(0.55, 'rgba(206, 217, 238, 0.32)');
+    base.addColorStop(1,    'rgba(204, 215, 238, 0)');
+  } else {
   base.addColorStop(0,    'rgba(214, 224, 242, 0.80)');
   base.addColorStop(0.8,  'rgba(206, 217, 238, 0.74)');
   base.addColorStop(1,    'rgba(204, 215, 238, 0.45)');
+  }
   c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2);
   c.fillStyle = base; c.fill();
   // lit part: right half-disc, then the terminator ellipse (bulging right for a
@@ -2881,21 +2887,22 @@ function drawMoon(c, p, r, towardAngle) {
   // low alpha soften that edge.
   const lit = c.createRadialGradient(r * 0.25, 0, 0, 0, 0, r);
   lit.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  lit.addColorStop(1, 'rgba(248, 251, 255, 0.92)');
+  if (dkM) { lit.addColorStop(0.6, 'rgba(250, 252, 255, 0.7)'); lit.addColorStop(1, 'rgba(248, 251, 255, 0)'); } // (dark: glowing, fading out at the rim)
+  else lit.addColorStop(1, 'rgba(248, 251, 255, 0.92)');
   for (const [wMul, alpha] of [[1.14, 0.34], [1.0, 0.40], [0.86, 0.34]]) {
     const rx = Math.min(1, Math.abs(1 - 2 * k) * wMul) * r;
     c.beginPath();
     c.arc(0, 0, r, -Math.PI / 2, Math.PI / 2, false);
     c.ellipse(0, 0, Math.max(rx, 0.001), r, 0, Math.PI / 2, k < 0.5 ? -Math.PI / 2 : Math.PI * 1.5, k < 0.5);
     c.closePath();
-    c.globalAlpha = alpha;
+    c.globalAlpha = alpha * (dkM ? 0.75 : 1);
     c.fillStyle = lit; c.fill();
   }
   c.globalAlpha = 1;
   // gleam: a still starburst of thin tapered rays from the brightest part of
   // the lit side, so even a thin sliver catches the eye. Stronger the thinner it is.
   const gx = r * (1 - k) * 0.9;
-  const gs = Math.min(1, mg) * (0.6 + 0.4 * (k < 0.5 ? thin : 0)) * (1 + 0.1 * sp);
+  const gs = Math.min(1, mg) * (0.6 + 0.4 * (k < 0.5 ? thin : 0)) * (1 + 0.1 * sp) * (dkM ? 0.6 : 1); // (dark: a gentler gleam)
   c.translate(gx, 0);
   c.rotate(-towardAngle + 0.26); // rays sit at a fixed slight tilt, not swung with the sun
   const ray = (ang, len, w, a) => {

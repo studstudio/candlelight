@@ -3364,6 +3364,7 @@ function spinLineColour(glow, alpha) {
 }
 // per-route pulse while spinning: 0.25..1, each route with its own speed and starting point
 const SPIN_PULSE_MIN_S = 0.5, SPIN_PULSE_MAX_S = 1.8; // shortest / longest pulse period, seconds
+const SPIN_PULSE_DARK_SLOW = 3.5; // dark mode: each pulse this many times slower (about 2–6 s)
 const spinPulseSeed = new Map();
 function spinPulse(key, T) {
   let sd = spinPulseSeed.get(key);
@@ -3375,7 +3376,8 @@ function spinPulse(key, T) {
     if (spinPulseSeed.size > 600) spinPulseSeed.clear();
     spinPulseSeed.set(key, sd);
   }
-  return 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(T * sd.w + sd.ph));
+  const slow = document.documentElement.classList.contains('dark') ? SPIN_PULSE_DARK_SLOW : 1; // (dark mode: a calm, slow night breathing)
+  return 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(T * sd.w / slow + sd.ph));
 }
 // ROUTE DRAW-OUT (flat map): a route that appears while the page is open grows
 // from the sender to the destination over ROUTE_DRAW_MS instead of popping in;

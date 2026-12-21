@@ -4157,18 +4157,21 @@ d3.select(canvas).call(zoomBehavior);
 let tap3DTimer = 0, dblAt = 0;
 // DOUBLE TAP ZOOMS OUT (not in): about the spot tapped, by half. (d3 runs this handler for a mouse double-click
 // and for its own touch double-tap alike.) Docked, the globe isn't zoomed at all.
-d3.select(canvas).on('dblclick.zoom', function (event) {
+// (d3's own double tap is off: it only counts two taps within 10 px of each other, so a real thumb's double tap was
+// often missed — and then counted as a single tap, which goes into 3D. Double taps are spotted in the tap handler
+// instead, below, with a phone-sized allowance)
+d3.select(canvas).on('dblclick.zoom', null);
+let lastMapTap = null;
+function doubleTapOut(px, py) {
   if (docked || in3D || transitioning) return;
-  const t = event.changedTouches ? event.changedTouches[0] : event, r = canvas.getBoundingClientRect();
-  const px = t.clientX - r.left, py = t.clientY - r.top, k0 = transform.k, k1 = Math.max(zoomBehavior.scaleExtent()[0], k0 / 2);
-  { const h = hitTestEvents(px, py); if (h && h.part !== 'route' && cardEl.classList.contains('open') && (evKey(h.ev) === selectedKey || (selectedGroup && groupKeyOf(h.ev) === selectedGroup))) return; } // (two quick taps on a light are that light's own taps — its card, then 3D — not a zoom out; anywhere else it zooms out)
-  if (cardEl.classList.contains('open') && cardEl.contains(document.elementFromPoint(t.clientX, t.clientY))) return;
-  clearTimeout(tap3DTimer); dblAt = performance.now(); // (the first of the two taps doesn't go into 3D, nor the second)
+  clearTimeout(tap3DTimer); dblAt = performance.now();
+  const k0 = transform.k, k1 = Math.max(zoomBehavior.scaleExtent()[0], k0 / 2);
   if (k0 / 2 <= REDOCK_K * 1.25 || k1 >= k0 - 1e-6) { dockWithFade(); wake(); return; } // (already about as far out as it goes: back into the dock)
   const target = d3.zoomIdentity.translate(px - (px - transform.x) * k1 / k0, py - (py - transform.y) * k1 / k0).scale(k1);
   d3.select(canvas).interrupt().transition().duration(380).ease(d3.easeCubicOut).call(zoomBehavior.transform, target);
   wake();
-});
+}
+
 
 // Tapping a point on the map acts on it directly, rather than requiring
 // the person to think to pinch-zoom: docked, it pops the inlay out
@@ -4191,6 +4194,10 @@ canvas.addEventListener('click', (e) => {
     if (peekEl && !peekEl.classList.contains('fading')) { if (canvasDownAt > peekOpenedAt) peekFadeNow(); return; }
     const mx = e.clientX - rect.left, my = e.clientY - rect.top;
     const hit = hitTestEvents(mx, my);
+    // DOUBLE TAP: two taps on open map (not on a light) close together in time and place → zoom out
+    { const now = performance.now(), onLight = !!(hit && hit.part !== 'route'), lt = lastMapTap;
+      lastMapTap = { t: now, x: mx, y: my, onLight };
+      if (!in3D && lt && !lt.onLight && !onLight && now - lt.t < 400 && Math.hypot(mx - lt.x, my - lt.y) < 48) { lastMapTap = null; doubleTapOut(mx, my); return; } }
     // a tap on a cluster row: zoom in (about the row) until its lights stand apart, so the one wanted can be picked
     if (hit && hit.part !== 'route' && !in3D) {
       const id = hit.part === 'sent' ? 's|' + groupKeyOf(hit.ev) : 'r|' + evKey(hit.ev), mem = lightClusters.get(id);
@@ -4247,7 +4254,7 @@ canvas.addEventListener('click', (e) => {
     undockWithFade(lonlat[0], lonlat[1]);
   } else if (!in3D) {
     // (held a moment: if a second tap follows, it's a double tap — a zoom out — not a trip into 3D)
-    clearTimeout(tap3DTimer); if (performance.now() - dblAt > 450) tap3DTimer = setTimeout(() => { if (!in3D && !docked && performance.now() - dblAt > 320) enter3D(lonlat[0], lonlat[1]); }, 320);
+    clearTimeout(tap3DTimer); if (performance.now() - dblAt > 450) tap3DTimer = setTimeout(() => { if (!in3D && !docked && performance.now() - dblAt > 400) enter3D(lonlat[0], lonlat[1]); }, 420);
   }
 });
 

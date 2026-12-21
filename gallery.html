@@ -3761,6 +3761,9 @@ function drawEvents(lw, pr) {
           }
           ctx.globalAlpha = 1; continue;
         }
+        // (open map: the square stands upright on screen whatever angle the globe was spun to — not tilted with it)
+        const upright = !dk && rotationGamma % 360 !== 0;
+        if (upright) { ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(-rotationGamma * Math.PI / 180); ctx.translate(-p[0], -p[1]); }
         if (sel && !nearSelCircle(p)) { const o = pr((dk ? 9 : 12.5) * ks); ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.strokeStyle = SELECTED_ROUTE_COLOR; ctx.strokeRect(p[0] - o / 2, p[1] - o / 2, o, o); }
         // matte sage-olive square (color sampled from the reference swatch) with a lime outline
         ctx.fillStyle = pointFill(fp); ctx.fillRect(p[0] - side / 2, p[1] - side / 2, side, side);
@@ -3770,6 +3773,7 @@ function drawEvents(lw, pr) {
           ctx.strokeStyle = `rgba(${OUTLINE_RGB},0.95)`; ctx.lineWidth = ow;
           ctx.strokeRect(p[0] - side / 2 + ow / 2, p[1] - side / 2 + ow / 2, side - ow, side - ow); ctx.shadowBlur = 0;
         }
+        if (upright) ctx.restore();
       }
       ctx.globalAlpha = 1;
     }

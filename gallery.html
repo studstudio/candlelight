@@ -1768,7 +1768,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   .ecGroup, #ecDestList .ecRoute { transition: box-shadow 0.45s ease, background-color 0.45s ease; }
   /* IN 3D: the card's boxes are see-through — a thin white wash over the map rather than solid panels (the look a
      box had for a moment when tapped, kept) — with a soft shadow on the words so they still read over the ground */
-  body.in3d .ecGroup, body.in3d #ecCredit { background-color: rgba(255, 255, 255, 0.14); }
+  body.in3d .ecGroup, body.in3d #ecCredit { background-color: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 1px var(--lightgreen); } /* (with the thin outline, as when tapped) */
   body.in3d .ecGroup, body.in3d #ecCredit, body.in3d .ecGroup * { text-shadow: 0 0 3px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.4); }
   body.in3d .ecGroup.tapped { background-color: rgba(255, 255, 255, 0.24); }
   .ecGroup.tapped, #ecDestList .ecRoute.tapped { box-shadow: inset 0 0 0 1px var(--lightgreen); background-color: rgba(255, 255, 255, 0.14); transition: none; }

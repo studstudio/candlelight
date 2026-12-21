@@ -1801,13 +1801,14 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   .tmark.flight { border-radius: 50%; } /* hollow circle */
   .tmark.recv { border-radius: 1px; background: var(--lightgreen2); }
   .tmark.recv.self { border-radius: 50%; } /* sent to themselves: round */
+  html.dark .ecMark.square { border-color: #fa9820; border-width: 0.5px; }
   html.dark .tmark.flight { border-color: #a82a16; }
   /* the key, as the map draws them: sent a deep amber dot, received a deep amber square with a reddish-amber edge */
   html.dark #legend .lgSent { background: radial-gradient(circle, rgb(214,96,44) 0%, rgb(190,72,30) 55%, rgb(160,50,20) 100%) !important; box-shadow: 0 0 4px rgba(168, 42, 22, 0.7); } /* (like the sent dots on the map: the same fill and glow) */
-  html.dark #legend .lgRecv { background: #ba461c !important; box-shadow: inset 0 0 0 1.3px #a82a16; }
-  html.dark .tmark.recv { background: #ba461c; border-color: #a82a16; }
+  html.dark #legend .lgRecv { background: #ba461c !important; box-shadow: inset 0 0 0 0.6px #fa9820; }
+  html.dark .tmark.recv { background: #ba461c; border-color: #fa9820; border-width: 0.5px; }
   html.dark #keyTicker { background: #241c15; color: #fa9820; } /* (the nearby list: a dark panel, amber words) */
-  html.dark #keyTicker .ktRow .tmark { border-color: #a82a16; }
+  html.dark #keyTicker .ktRow .tmark { border-color: #a82a16; } html.dark #keyTicker .ktRow .tmark.recv { border-color: #fa9820; }
   html.dark #keyTicker .ktRow.sel { box-shadow: inset 0 0 0 1.5px rgba(250, 152, 32, 0.95), 0 0 8px rgba(250, 152, 32, 0.4), inset 0 0 8px rgba(250, 152, 32, 0.15); }
   html.dark #keyTicker .near { text-decoration-color: rgba(186, 70, 28, 0.5); }
   html.dark #tickerList { color: #fa9820; } /* (the rolling route ticker: amber words, like the nearby list) */
@@ -3148,6 +3149,7 @@ let SAGE_RGB = '182,197,155', LIGHT_FILL_STOPS = ['rgba(250,255,90,0.88)', 'rgba
 function applyLightPalette(dark) {
   // (dark: fills amber; outlines, rings and routes a reddish amber)
   LIGHT_GREEN = dark ? '#a82a16' : '#b5fb00'; LIGHT_GREEN_RGB = dark ? '168,42,22' : '181,251,0';
+  OUTLINE_RGB = dark ? '250,152,32' : '181,251,0'; OUTLINE_K = dark ? 0.5 : 1; // (icon edges: dark mode, the sun's amber, a hairline)
   SEL_YEL = dark ? '250,152,32' : '255,221,0'; SELECTED_ROUTE_COLOR = `rgba(${SEL_YEL},0.95)`; SELECTED_GLOW_RGB = dark ? '250,165,70' : '255,236,170';
   SAGE_RGB = dark ? '186,70,28' : '182,197,155';
   LIGHT_FILL_STOPS = dark ? ['rgba(214,96,44,0.94)', 'rgba(190,72,30,0.9)', 'rgba(160,50,20,0.84)'] : ['rgba(250,255,90,0.88)', 'rgba(203,255,0,0.80)', 'rgba(150,249,0,0.72)'];
@@ -3155,6 +3157,7 @@ function applyLightPalette(dark) {
   setBarsPalette(dark);
 }
 let SELECTED_GLOW_RGB = '255,236,170'; // halo around the selected route: warm cream (low-alpha yellow over blue turns green)
+let OUTLINE_RGB = '181,251,0', OUTLINE_K = 1;
 let SEL_YEL = '255,221,0'; // the selection yellow (dark mode: a deeper gold)
 let SELECTED_ROUTE_COLOR = 'rgba(255,221,0,0.95)'; // the tapped light's route (2D + 3D): warm yellow
 const toMs = (v) => (v == null ? null : (typeof v === 'number' ? v : (Date.parse(v) || null)));
@@ -3639,10 +3642,10 @@ function drawEvents(lw, pr) {
         const w = pr(d + (bW - d) * eb), h = pr(d + (bH - d) * eb), self = isSelfSend(ev), r = self ? pr(d / 2 + (1.3 - d / 2) * eb) : 0;
         ctx.globalAlpha = ia < 1 ? d3.easeCubicOut(Math.min(1, ia * 1.6)) : 1;
         barShape(p, w, h, r); ctx.fillStyle = pointFill(eb); ctx.fill();
-        const ow = lw((dk ? 0.9 : 1.3) + (0.7 - (dk ? 0.9 : 1.3)) * eb);
+        const ow = lw((dk ? 0.9 : 1.3) + (0.7 - (dk ? 0.9 : 1.3)) * eb) * OUTLINE_K;
         ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-w / 2 + ow / 2, -h / 2 + ow / 2, w - ow, h - ow, Math.max(0, r - ow / 2)); else ctx.rect(-w / 2 + ow / 2, -h / 2 + ow / 2, w - ow, h - ow);
         ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * 0.7 * (1 - eb);
-        ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; ctx.lineWidth = ow; ctx.stroke(); ctx.shadowBlur = 0; ctx.restore();
+        ctx.strokeStyle = `rgba(${OUTLINE_RGB},0.95)`; ctx.lineWidth = ow; ctx.stroke(); ctx.shadowBlur = 0; ctx.restore();
         ctx.globalAlpha = 1; continue;
       }
       const ks = (1 + (POINT_PX / SQ - 1) * fp) * (ia < 1 ? RECEIVED_IN_EASE(ia) : 1) * (ipS < 1 ? INTRO_EASE(ipS) : 1); // shrinks to a point when crowded
@@ -3656,21 +3659,21 @@ function drawEvents(lw, pr) {
         const side = pr(SQ * ks);
         if (isSelfSend(ev)) { // self-send: a filled sage circle with a lime edge
           if (sel && !nearSelCircle(p)) { ctx.beginPath(); ctx.arc(p[0], p[1], pr(dk ? 4.6 : 8.5), 0, Math.PI * 2); ctx.strokeStyle = SELECTED_ROUTE_COLOR; ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.stroke(); }
-          const rr = side / 2, ow = lw((dk ? 0.9 : 1.3) + (0.6 - (dk ? 0.9 : 1.3)) * fp);
+          const rr = side / 2, ow = lw((dk ? 0.9 : 1.3) + (0.6 - (dk ? 0.9 : 1.3)) * fp) * OUTLINE_K;
           ctx.beginPath(); ctx.arc(p[0], p[1], rr, 0, Math.PI * 2); ctx.fillStyle = pointFill(fp); ctx.fill();
           if (ow > lw(0.1)) {
             ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * 0.7 * (1 - fp);
-            ctx.beginPath(); ctx.arc(p[0], p[1], rr - ow / 2, 0, Math.PI * 2); ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; ctx.lineWidth = ow; ctx.stroke(); ctx.shadowBlur = 0;
+            ctx.beginPath(); ctx.arc(p[0], p[1], rr - ow / 2, 0, Math.PI * 2); ctx.strokeStyle = `rgba(${OUTLINE_RGB},0.95)`; ctx.lineWidth = ow; ctx.stroke(); ctx.shadowBlur = 0;
           }
           ctx.globalAlpha = 1; continue;
         }
         if (sel && !nearSelCircle(p)) { const o = pr((dk ? 9 : 12.5) * ks); ctx.lineWidth = lw(dk ? 1 : 1.5); ctx.strokeStyle = SELECTED_ROUTE_COLOR; ctx.strokeRect(p[0] - o / 2, p[1] - o / 2, o, o); }
         // matte sage-olive square (color sampled from the reference swatch) with a lime outline
         ctx.fillStyle = pointFill(fp); ctx.fillRect(p[0] - side / 2, p[1] - side / 2, side, side);
-        const ow = lw((dk ? 0.9 : 1.3) + (0.6 - (dk ? 0.9 : 1.3)) * fp); // outline drawn inset so the square keeps its overall size; a hairline on a point
+        const ow = lw((dk ? 0.9 : 1.3) + (0.6 - (dk ? 0.9 : 1.3)) * fp) * OUTLINE_K; // outline drawn inset so the square keeps its overall size; a hairline on a point
         if (ow > lw(0.1)) {
           ctx.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; ctx.shadowBlur = GLOW * 0.7 * (1 - fp);
-          ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; ctx.lineWidth = ow;
+          ctx.strokeStyle = `rgba(${OUTLINE_RGB},0.95)`; ctx.lineWidth = ow;
           ctx.strokeRect(p[0] - side / 2 + ow / 2, p[1] - side / 2 + ow / 2, side - ow, side - ow); ctx.shadowBlur = 0;
         }
       }
@@ -6836,17 +6839,17 @@ function addLightImages(map) {
     c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fillStyle = g; c.fill();
   }));
   add('light-received', lightImage(40, 40, (c, cx, cy) => {
-    const side = 7.8 * S, ow = 1.3 * S; // same size across as the sent dot
+    const side = 7.8 * S, ow = 1.3 * S * OUTLINE_K; // same size across as the sent dot
     c.fillStyle = `rgba(${SAGE_RGB},0.95)`; c.fillRect(cx - side / 2, cy - side / 2, side, side);
     c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; c.shadowBlur = 6 * S * 0.7;
-    c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; c.lineWidth = ow;
+    c.strokeStyle = `rgba(${OUTLINE_RGB},0.95)`; c.lineWidth = ow;
     c.strokeRect(cx - side / 2 + ow / 2, cy - side / 2 + ow / 2, side - ow, side - ow);
   }));
   add('light-self', lightImage(40, 40, (c, cx, cy) => { // self-send: the received marker as a filled circle
-    const rr = 7.8 * S / 2, ow = 1.3 * S;
+    const rr = 7.8 * S / 2, ow = 1.3 * S * OUTLINE_K;
     c.beginPath(); c.arc(cx, cy, rr, 0, Math.PI * 2); c.fillStyle = `rgba(${SAGE_RGB},0.95)`; c.fill();
     c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.6)`; c.shadowBlur = 6 * S * 0.7;
-    c.beginPath(); c.arc(cx, cy, rr - ow / 2, 0, Math.PI * 2); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.95)`; c.lineWidth = ow; c.stroke();
+    c.beginPath(); c.arc(cx, cy, rr - ow / 2, 0, Math.PI * 2); c.strokeStyle = `rgba(${OUTLINE_RGB},0.95)`; c.lineWidth = ow; c.stroke();
   }));
   add('light-inflight', lightImage(48, 48, (c, cx, cy) => { // static stand-in for the flat map's pulsing ring
     c.beginPath(); c.arc(cx, cy, 8 * S, 0, Math.PI * 2);

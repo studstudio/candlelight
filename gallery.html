@@ -4666,6 +4666,7 @@ function applyLayerToggles() {
     if (terrainMapInstance.getLayer('maptiler-hillshade')) {
       terrainMapInstance.setLayoutProperty('maptiler-hillshade', 'visibility', maptilerSatelliteOn && !satFadedOut ? 'visible' : 'none');
     }
+    if (window.__syncIce) window.__syncIce(); // (the polar ice follows whichever relief shading is showing)
   } catch (err) {
     console.warn('gallery: layer toggle failed', err);
   }
@@ -6812,7 +6813,21 @@ function initTerrainMap() {
     try {
       m.addSource('polar-ice', { type: 'geojson', data: { type: 'FeatureCollection', features: polys } });
       // (under the relief's shading, over its colours: the ice reads as white relief — ridges and valleys still shaded)
-      m.addLayer({ id: 'polar-ice', type: 'fill', source: 'polar-ice', paint: { 'fill-color': '#f2f5f7', 'fill-opacity': 1 } }, m.getLayer('classic-hillshade') ? 'classic-hillshade' : m.getLayer('bathymetry-contours') ? 'bathymetry-contours' : undefined);
+      // Two copies, one under each relief shading: under the satellite's own hillshade (satellite view), and under the
+      // classic one, above its colour relief (classic view) — whichever view is showing, the one under its shading is
+      // used, so the ice is always shaded. (Only the classic one used to exist: over the satellite it sat on top of that
+      // view's shading and came out flat white)
+      const icePaint = { 'fill-color': '#f2f5f7', 'fill-opacity': 0.94 };
+      m.addLayer({ id: 'polar-ice-sat', type: 'fill', source: 'polar-ice', paint: icePaint }, m.getLayer('maptiler-hillshade') ? 'maptiler-hillshade' : m.getLayer('color-relief') ? 'color-relief' : undefined);
+      m.addLayer({ id: 'polar-ice', type: 'fill', source: 'polar-ice', paint: icePaint }, m.getLayer('classic-hillshade') ? 'classic-hillshade' : m.getLayer('bathymetry-contours') ? 'bathymetry-contours' : undefined);
+      const syncIce = () => { try {
+        const vis = id => m.getLayer(id) && m.getLayoutProperty(id, 'visibility') !== 'none';
+        const classic = vis('color-relief') || !vis('maptiler-hillshade');
+        const want = [classic ? 'none' : 'visible', classic ? 'visible' : 'none'];
+        if (m.getLayoutProperty('polar-ice-sat', 'visibility') !== want[0]) m.setLayoutProperty('polar-ice-sat', 'visibility', want[0]);
+        if (m.getLayoutProperty('polar-ice', 'visibility') !== want[1]) m.setLayoutProperty('polar-ice', 'visibility', want[1]);
+      } catch (e) {} };
+      window.__syncIce = syncIce; syncIce(); m.on('styledata', syncIce);
     } catch (e) { console.warn('polar ice', e); }
   });
   terrainMapInstance.on('load', () => {

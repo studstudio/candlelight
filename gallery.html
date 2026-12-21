@@ -3514,6 +3514,7 @@ function updateSpinGlow() {
 // own slow rate, brighter the stronger the pulse
 const STAR_N = 1500; // (mostly single pixels, some a little bigger, a few big ones)
 let starList = null, starCv = null, starCtx = null, starShown = false;
+const STAR_PHI_HIST = [], STAR_PHI_LAG = new Float32Array(8);
 let starOmega = 0, starGamma = null, starAt = 0, starPhi = 0, starPhiV = 0, starVis = 0; // the spin (rad/s, eased); the wake's drift (a soft spring); how visible the stars are
 function drawStars(glow) {
   if (!starCv) { starCv = document.getElementById('stars'); if (!starCv) return; starCtx = starCv.getContext('2d'); }
@@ -3536,7 +3537,7 @@ function drawStars(glow) {
       const dens = 0.55 * vn(x * 1000, y * 1000, 260) + 0.45 * vn(x * 1000 + 77, y * 1000 + 31, 90); // (soft patches at two sizes)
       if (r() > 0.3 + 0.7 * dens) continue; // (never empty anywhere — just thinner)
       const b = r(), sz = r();
-      starList.push({ x, y, b: 0.3 + 0.7 * Math.pow(b, 1.6), size: sz > 0.985 ? 3 : sz > 0.88 ? 2 : 1, w: 2 * Math.PI / (2.5 + r() * 7), ph: r() * 6.283, on: r() * 0.5, warm: r() < 0.22 });
+      starList.push({ x, y, lagB: (r() * 8) | 0, amt: 0.35 + r() * 0.95, b: 0.3 + 0.7 * Math.pow(b, 1.6), size: sz > 0.985 ? 3 : sz > 0.88 ? 2 : 1, w: 2 * Math.PI / (2.5 + r() * 7), ph: r() * 6.283, on: r() * 0.5, warm: r() < 0.22 });
     }
   }
   const t = performance.now() / 1000;
@@ -3548,9 +3549,12 @@ function drawStars(glow) {
     // the drift follows the spin on a soft, well-damped spring: it gathers gently and, when the spin stops, settles
     // back slowly with no jolt (a few hundredths of a radian at most — barely a nudge)
     const tgt = Math.max(-0.035, Math.min(0.035, starOmega * 0.006)), sdt = dt / 1000, K = 9, D = 2 * Math.sqrt(K) * 1.05;
-    starPhiV += (K * (tgt - starPhi) - D * starPhiV) * sdt; starPhi += starPhiV * sdt; if (Math.abs(starPhi) < 1e-5 && Math.abs(starPhiV) < 1e-5) starPhi = starPhiV = 0; }
+    starPhiV += (K * (tgt - starPhi) - D * starPhiV) * sdt; starPhi += starPhiV * sdt; if (Math.abs(starPhi) < 1e-5 && Math.abs(starPhiV) < 1e-5) starPhi = starPhiV = 0;
+    // (each star feels it after its own delay, 0–0.7 s, and by its own amount: they never move as one)
+    STAR_PHI_HIST.push([now, starPhi]); while (STAR_PHI_HIST.length > 2 && now - STAR_PHI_HIST[1][0] > 760) STAR_PHI_HIST.shift();
+    for (let b = 0; b < 8; b++) { const tq = now - b * 100; let v = STAR_PHI_HIST[0][1]; for (let i = STAR_PHI_HIST.length - 1; i >= 0; i--) if (STAR_PHI_HIST[i][0] <= tq) { v = STAR_PHI_HIST[i][1]; break; } STAR_PHI_LAG[b] = v; } }
   const k = transform.k, cx0 = (transform.x + k * discCenter.x) * dpr, cy0 = (transform.y + k * discCenter.y) * dpr, R = k * discRadius * dpr;
-  const sweep = starPhi; // (rad of drag at the rim)
+  const sweep = STAR_PHI_LAG.some(v => v) ? 1 : 0; // (rad of drag at the rim)
   for (const st of starList) {
     const tw = 0.5 + 0.5 * Math.sin(t * st.w + st.ph), pk = Math.max(0, tw - st.on) / (1 - st.on);
     const a = Math.min(1, glow * st.b * pk * pk * 1.9);
@@ -3558,7 +3562,7 @@ function drawStars(glow) {
     const col = st.warm ? '255,220,180' : '236,240,255';
     let x = st.x * PW, y = st.y * PH;
     if (sweep) { const dx = x - cx0, dy = y - cy0, d = Math.hypot(dx, dy), out = (d - R) / R;
-      if (out > -0.05 && out < 4) { const f = 1 / (1 + Math.pow(Math.max(0, out) / 0.4, 2)), /* (a gentle falloff, no edge) */ an = sweep * f, cs = Math.cos(an), sn = Math.sin(an);
+      if (out > -0.05 && out < 4) { const f = 1 / (1 + Math.pow(Math.max(0, out) / 0.4, 2)), /* (a gentle falloff, no edge) */ an = STAR_PHI_LAG[st.lagB] * st.amt * f, cs = Math.cos(an), sn = Math.sin(an);
         x = cx0 + dx * cs - dy * sn; y = cy0 + dx * sn + dy * cs; } }
     x = Math.round(x); y = Math.round(y); // (drifted: they keep their brightness — only their place moves)
     c.fillStyle = `rgba(${col},${a.toFixed(3)})`;
@@ -10517,7 +10521,7 @@ function isIdle(now) {
     && !projAnim && !gammaAnim
     && !(moonIntroActive() || glowIntroActive()) // keep drawing smoothly while the moon and sun settle in
     && Math.abs(spinVelocity) <= 0.01
-    && starVis < 0.01 && Math.abs(starPhi) < 5e-4 // (stars still fading / settling: keep it smooth)
+    && starVis < 0.01 && Math.abs(starPhi) < 5e-4 && !STAR_PHI_LAG.some(v => Math.abs(v) > 5e-4) // (stars still fading / settling: keep it smooth)
     && now >= introUntil // the first-load pop-ups run smoothly
     && now - lastActivity > IDLE_AFTER_MS;
 }

@@ -4145,7 +4145,7 @@ d3.select(canvas).on('dblclick.zoom', function (event) {
   if (docked || in3D || transitioning) return;
   const t = event.changedTouches ? event.changedTouches[0] : event, r = canvas.getBoundingClientRect();
   const px = t.clientX - r.left, py = t.clientY - r.top, k0 = transform.k, k1 = Math.max(zoomBehavior.scaleExtent()[0], k0 / 2);
-  { const h = hitTestEvents(px, py); if (h && h.part !== 'route') return; } // (two quick taps on a light are that light's taps — its card, then 3D — not a zoom out)
+  { const h = hitTestEvents(px, py); if (h && h.part !== 'route' && cardEl.classList.contains('open') && (evKey(h.ev) === selectedKey || (selectedGroup && groupKeyOf(h.ev) === selectedGroup))) return; } // (two quick taps on a light are that light's own taps — its card, then 3D — not a zoom out; anywhere else it zooms out)
   if (cardEl.classList.contains('open') && cardEl.contains(document.elementFromPoint(t.clientX, t.clientY))) return;
   clearTimeout(tap3DTimer); dblAt = performance.now(); // (the first of the two taps doesn't go into 3D, nor the second)
   if (k0 / 2 <= REDOCK_K * 1.25 || k1 >= k0 - 1e-6) { dockWithFade(); wake(); return; } // (already about as far out as it goes: back into the dock)
@@ -4179,6 +4179,11 @@ canvas.addEventListener('click', (e) => {
     if (hit && hit.part !== 'route' && !in3D) {
       const id = hit.part === 'sent' ? 's|' + groupKeyOf(hit.ev) : 'r|' + evKey(hit.ev), mem = lightClusters.get(id);
       if (mem && mem.length > 1) {
+        // lights within CLUSTER_3D_MI of each other: into 3D, where the map goes close enough for them to stand apart;
+        // further apart than that, the flat map just zooms in (past its usual limit if need be)
+        let dMi = Infinity; const lls = mem.map(it => it.ll).filter(Boolean);
+        for (let i = 0; i < lls.length; i++) for (let j = i + 1; j < lls.length; j++) { const d = d3.geoDistance(lls[i], lls[j]) * 3958.8; if (d > 0.01) dMi = Math.min(dMi, d); }
+        if (dMi < CLUSTER_3D_MI || !isFinite(dMi)) { if (enter3DCluster(mem)) return; }
         if (zoomApartCluster(mem)) return;
         // too close together for the flat map (same-city lights sit ~0.6 km apart): into 3D right there, where the
         // map goes close enough for each to stand on its own
@@ -4862,6 +4867,7 @@ function glide2DZoomTo(k, ms) {
 // So after leaving 3D, going back needs a real zoom in: HANDOFF_REARM times past the most zoomed-out point
 // reached since leaving. The guard lifts once you zoom out below the normal switch point.
 const HANDOFF_REARM = 1.5;
+const CLUSTER_3D_MI = 20; // a cluster row's lights closer than this (miles): a tap takes it into 3D rather than zooming the flat map
 let handoffGuardK = 0, clusterHoldK = 0; // clusterHoldK: where a cluster tap's zoom landed (3D held off until well past it)
 let in3D = false;
 

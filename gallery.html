@@ -1535,7 +1535,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #flightSnap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; background: #17130f; --rv: 0%;
     -webkit-mask-image: radial-gradient(circle at 50% 46%, transparent var(--rv), #000 calc(var(--rv) + 16%)); mask-image: radial-gradient(circle at 50% 46%, transparent var(--rv), #000 calc(var(--rv) + 16%)); }
   #flightSnap.on { opacity: 1; }
-  #flightSnap.melt { opacity: 0; --rv: 130%; transition: --rv 1.15s cubic-bezier(.55, 0, .25, 1), opacity 0.25s ease 1s; }
+  #flightSnap.melt { opacity: 0; } /* (the opening itself is driven frame by frame — see transport3D) */
   #transitHud.veiled { text-shadow: 0 0 6px rgba(0, 0, 0, 0.75), 0 1px 3px rgba(0, 0, 0, 0.6); } /* (readable over the map as it is) */
   /* THE TRIP STRIP: in place of a loading line, a thin window onto the flat map flying the route — it opens out from
      the left as the destination loads, the journey playing inside it */
@@ -11266,7 +11266,7 @@ function transport3D(ll, z, off, km, sx, sy) {
   // the card isn't up during the trip: it opens, the usual way, once the new place is showing
   const key = selectedKey, hadCard = ev && cardEl.classList.contains('open'); if (hadCard) cardEl.classList.add('inTransit');
   let line3 = ''; destLine(ll[1], ll[0]).then(t => { if (run === transportRun) line3 = t; });
-  const t0 = performance.now(), mi = km * 0.621371; let landedAt = 0;
+  const t0 = performance.now(), mi = km * 0.621371; let landedAt = 0, rvNow = 0, rvLand = 0, openAt = 0; const OPEN_MS = 2200;
   const go = () => {
     if (run !== transportRun) return;
     enteredAt = performance.now() + 12000; // (the jump isn't a zoom-out to leave 3D on)
@@ -11299,11 +11299,17 @@ function transport3D(ll, z, off, km, sx, sy) {
     const p = landedAt ? Math.min(1, 0.9 + (performance.now() - landedAt) / 300 * 0.1) : 0.9 * (1 - Math.exp(-el / 1600));
     bar.style.width = (220 * p).toFixed(1) + 'px';
     if (performance.now() - stripAt > 30) { stripAt = performance.now(); drawStrip(Math.min(1, el / 2600), p); } // (the journey plays in the strip, ~30 fps)
-    if (!(landedAt && p >= 1 && u >= 1)) { requestAnimationFrame(tick); return; }
-    // arrived: the still dissolves (softening, drifting on) and the new place comes through; the readout goes with it
+    // THE OPENING: a small window onto the new place opens in the middle at once and grows slowly while its tiles
+    // come in; once they're in, it carries on opening — unhurried, easing in and out — until the old view is gone
+    const now2 = performance.now();
+    if (!landedAt || u < 1) { rvNow = 5 + 26 * (1 - Math.exp(-el / 3500)); rvLand = rvNow; openAt = 0; }
+    else { if (!openAt) openAt = now2; const q = Math.min(1, (now2 - openAt) / OPEN_MS); rvNow = rvLand + (135 - rvLand) * (-(Math.cos(Math.PI * q) - 1) / 2); }
+    snap.style.setProperty('--rv', rvNow.toFixed(2) + '%');
+    if (!(openAt && now2 - openAt >= OPEN_MS)) { if (openAt && !tick.hudGone && now2 - openAt > OPEN_MS * 0.35) { tick.hudGone = true; hud.classList.add('out'); hud.classList.remove('on'); } requestAnimationFrame(tick); return; }
+    // fully open: the still goes, the readout with it
     setTimeout(() => {
       if (run !== transportRun) return;
-      snap.classList.add('melt'); snap.classList.remove('on'); hud.classList.add('out'); hud.classList.remove('on');
+      snap.classList.remove('on'); snap.style.removeProperty('--rv'); hud.classList.add('out'); hud.classList.remove('on');
       setTimeout(() => { if (run !== transportRun) return; mini.classList.remove('on'); backBtn.classList.remove('tripHide'); }, 500); // (the globe fades; the sun comes back)
       setTimeout(() => { if (run === transportRun) hud.classList.remove('veiled'); }, 900);
       if (hadCard) setTimeout(() => {

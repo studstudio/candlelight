@@ -3725,30 +3725,22 @@ function drawMeteors(cx0, cy0, R, dpr, off) {
         const w = Math.max(0.12, Math.abs(starOmega) * 0.033 * 1.5 * f * (0.3 + 0.7 * starSustain)); // (a quick star's drift; never quite stalls)
         m.th += m.dir * w * dts; m.hist.push([m.th, e]); while (m.hist.length > 2 && e - m.hist[1][1] > 0.16) m.hist.shift(); }
       const [hx, hy] = pt(m.th, rad(m, e));
-      // the tail: back along the path it has taken, thinning and fading to nothing
-      const hs = m.hist, N = hs.length - 1;
-      c.lineCap = 'round';
-      for (let i = 0; i < N; i++) {
-        const A = hs[N - i], B = hs[N - i - 1];
-        const [ax, ay] = pt(A[0], rad(m, A[1])), [bx, by] = pt(B[0], rad(m, B[1])), f = Math.max(0, 1 - (e - A[1]) / 0.16);
-        c.strokeStyle = `rgba(255,${Math.round(150 + 80 * f * f)},${Math.round(60 + 120 * f * f * f)},${(0.55 * f * f).toFixed(3)})`;
-        c.lineWidth = (0.35 + 1.5 * f * f) * dpr; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
-      }
-      // glitters shed from the head as it goes
-      if (now - m.sparkAt > 45) { m.sparkAt = now;
-        const [qx, qy] = [hx, hy], og = onGlobe(hx, hy);
-        m.sparks.push({ x: qx + (Math.random() - 0.5) * 5 * dpr, y: qy + (Math.random() - 0.5) * 5 * dpr, t: now, life: (og ? 380 : 650) + Math.random() * (og ? 250 : 450), big: Math.random() < 0.12, ph: Math.random() * 6.283 }); }
+      // no tail as such: its wake is a scatter of little glittering stars, shed as it goes, that twinkle and go out
+      if (now - m.sparkAt > 22) { m.sparkAt = now; const og = onGlobe(hx, hy);
+        for (let q = 0; q < 2; q++) m.sparks.push({ x: hx + (Math.random() - 0.5) * 9 * dpr, y: hy + (Math.random() - 0.5) * 9 * dpr, t: now, life: (og ? 450 : 800) + Math.random() * (og ? 350 : 700), big: Math.random() < 0.18, ph: Math.random() * 6.283, w: 35 + Math.random() * 50 }); }
       // the head: a small hot core in a little amber glow
       const gl = c.createRadialGradient(hx, hy, 0, hx, hy, 6 * dpr); gl.addColorStop(0, `rgba(255,${225 + Math.round(20 * tw)},170,0.75)`); gl.addColorStop(1, 'rgba(255,150,50,0)');
       c.fillStyle = gl; c.beginPath(); c.arc(hx, hy, 6 * dpr, 0, 6.283); c.fill();
       c.fillStyle = 'rgba(255,250,235,1)'; c.beginPath(); c.arc(hx, hy, 1.1 * dpr, 0, 6.283); c.fill();
     }
-    // the glitters: single device pixels (now and then two), twinkling as they fade out
+    // the glitters: like the stars — single device pixels, now and then a tiny sparkle — twinkling as they go out
     m.sparks = m.sparks.filter(sp => now - sp.t < sp.life);
     for (const sp of m.sparks) {
-      const a = 1 - (now - sp.t) / sp.life, k = 0.55 + 0.45 * Math.sin((now - sp.t) / 55 + sp.ph);
-      c.fillStyle = `rgba(255,${200 + Math.round(40 * a)},${120 + Math.round(90 * a)},${(0.8 * a * a * k).toFixed(3)})`;
-      const sz = sp.big ? 2 : 1; c.fillRect(Math.round(sp.x), Math.round(sp.y), sz, sz);
+      const a = 1 - (now - sp.t) / sp.life, k = 0.35 + 0.65 * Math.max(0, Math.sin((now - sp.t) / (sp.w || 55) + sp.ph)); // (twinkling on and off, each at its own pace)
+      const al = 0.9 * Math.pow(a, 1.3) * k, x = Math.round(sp.x), y = Math.round(sp.y);
+      c.fillStyle = `rgba(255,${205 + Math.round(40 * a)},${130 + Math.round(90 * a)},${al.toFixed(3)})`;
+      if (sp.big) { c.fillRect(x - 1, y - 1, 2, 2); c.globalAlpha = 0.45; c.fillRect(x - 3, y - 0.5, 6, 1); c.fillRect(x - 0.5, y - 3, 1, 6); c.globalAlpha = 1; } // (now and then a little four-point sparkle)
+      else c.fillRect(x, y, 1, 1);
     }
     if (u >= 1) { // the landing: the light appears at once, with a brief soft amber flash around it
       if (!m.landed) { m.landed = true; [m.x1, m.y1] = pt(m.th, rad(m, 1)); const ll = lonLatAtScreenPoint(m.x1 / dpr, m.y1 / dpr); if (ll) landEgg(ll[0], ll[1]); }
@@ -3849,7 +3841,7 @@ function drawEvents(lw, pr) {
   const glow = Math.max(spinG, panGlowNow); // (the stars follow this; each route takes the pan's pulse with its own lag)
   drawStars(Math.max(glow, (projAnim || gammaAnim) ? 0.32 : 0)); // (the globe turning itself to a picked light: a few stars come out too)
   const drawn = new Map(); // key -> 0..1 how much of the route has drawn out (new routes grow from the sender)
-  for (const { ev, from, to, key } of pts) if (from && to && !isSelfSend(ev)) drawn.set(key, routeDrawProgress(key));
+  for (const { ev, from, to, key } of pts) if (from && to && !isSelfSend(ev) && !ev.egg) drawn.set(key, routeDrawProgress(key)); // (a shooting star's light has no route to wait on)
   // routes entirely off screen are skipped (zoomed in, most of them are): a route's
   // dashed beam costs the same whether you can see it or not
   const Mx = ctx.getTransform(), VW = canvas.width, VH = canvas.height, VM = 40 * dpr;

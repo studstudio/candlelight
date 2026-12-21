@@ -1533,7 +1533,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
      MATERIALISES: a soft-edged opening grows out from the middle of the screen through the old view, the new place
      showing inside it, until the old view is gone */
   @property --rv { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
-  #flightSnap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; background: #17130f; --rv: 0%;
+  #flightSnap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; background: #17130f; --rv: 0%; transform: translateZ(0); will-change: transform; /* (its own layer: the mask repaints without dragging the page along) */
     -webkit-mask-image: radial-gradient(circle at 50% 46%, transparent var(--rv), #000 calc(var(--rv) + 16%)); mask-image: radial-gradient(circle at 50% 46%, transparent var(--rv), #000 calc(var(--rv) + 16%)); }
   #flightSnap.on { opacity: 1; }
   #flightSnap.melt { opacity: 0; } /* (the opening itself is driven frame by frame — see transport3D) */
@@ -11423,7 +11423,7 @@ function transport3D(ll, z, off, km, sx, sy) {
   // the card isn't up during the trip: it opens, the usual way, once the new place is showing
   const key = selectedKey, hadCard = ev && cardEl.classList.contains('open'); if (hadCard) cardEl.classList.add('inTransit');
   let line3 = ''; destLine(ll[1], ll[0]).then(t => { if (run === transportRun) line3 = t; });
-  const t0 = performance.now(), mi = km * 0.621371; let landedAt = 0, rvNow = 0, rvLand = 0, openAt = 0; const OPEN_MS = 2200;
+  const t0 = performance.now(), mi = km * 0.621371; let landedAt = 0, rvNow = 0, rvV = 0, rvLast = 0, rvLand = 0, openAt = 0; const OPEN_MS = 3800, OPEN_SETTLE_MS = 700;
   const go = () => {
     if (run !== transportRun) return;
     enteredAt = performance.now() + 12000; // (the jump isn't a zoom-out to leave 3D on)
@@ -11458,11 +11458,19 @@ function transport3D(ll, z, off, km, sx, sy) {
     if (performance.now() - stripAt > 30) { stripAt = performance.now(); drawStrip(Math.min(1, el / 2600), p); } // (the journey plays in the strip, ~30 fps)
     // THE OPENING: a small window onto the new place opens in the middle at once and grows slowly while its tiles
     // come in; once they're in, it carries on opening — unhurried, easing in and out — until the old view is gone
+    // One smooth curve, forgiving of dropped frames: a target radius — creeping open only a little while the tiles
+    // load, then (once they're in and things have settled a moment) easing all the way open — and the window itself
+    // following that target on a soft spring, stepped with a capped time step, so a janky frame slows it down rather
+    // than making it jump, and there's never a kink where one phase hands over to the next
     const now2 = performance.now();
-    if (!landedAt || u < 1) { rvNow = 5 + 26 * (1 - Math.exp(-el / 3500)); rvLand = rvNow; openAt = 0; }
-    else { if (!openAt) openAt = now2; const q = Math.min(1, (now2 - openAt) / OPEN_MS); rvNow = rvLand + (135 - rvLand) * (-(Math.cos(Math.PI * q) - 1) / 2); }
+    const ready = landedAt && u >= 1 && now2 - landedAt >= OPEN_SETTLE_MS;
+    let rvT;
+    if (!ready) { rvT = 2 + 12 * (1 - Math.exp(-el / 4500)); rvLand = rvNow; openAt = 0; }
+    else { if (!openAt) openAt = now2; const q = Math.min(1, (now2 - openAt) / OPEN_MS); rvT = rvLand + (140 - rvLand) * (-(Math.cos(Math.PI * q) - 1) / 2); }
+    { const dt = Math.min(0.034, rvLast ? (now2 - rvLast) / 1000 : 0.016), w = 5.5; rvLast = now2;
+      rvV += (w * w * (rvT - rvNow) - 2 * w * rvV) * dt; rvNow += rvV * dt; if (rvNow < 0) { rvNow = 0; rvV = 0; } }
     snap.style.setProperty('--rv', rvNow.toFixed(2) + '%');
-    if (!(openAt && now2 - openAt >= OPEN_MS)) { if (openAt && !tick.hudGone && now2 - openAt > OPEN_MS * 0.35) { tick.hudGone = true; hud.classList.add('out'); hud.classList.remove('on'); } requestAnimationFrame(tick); return; }
+    if (!(openAt && now2 - openAt >= OPEN_MS && rvNow > 125)) { if (openAt && !tick.hudGone && now2 - openAt > OPEN_MS * 0.35) { tick.hudGone = true; hud.classList.add('out'); hud.classList.remove('on'); } requestAnimationFrame(tick); return; }
     // fully open: the still goes, the readout with it
     setTimeout(() => {
       if (run !== transportRun) return;

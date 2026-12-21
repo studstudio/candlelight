@@ -1965,7 +1965,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #backBtn svg { display: block; }
   /* THE BACK BUTTON LOOKS LIKE THE SUN: the same soft, glowing disc — pale yellow with a cream halo by day (light
      mode), deep amber with a warm glow in dark mode */
-  #backBtn .sunDisc { display: block; width: 34px; height: 34px; border-radius: 50%; transition: opacity 0.5s ease;
+  #backBtn .sunDisc { display: block; width: 58px; height: 58px; margin: -12px; /* (bigger, overflowing the button a little — the sun's glow, not a button) */ border-radius: 50%; transition: opacity 0.5s ease;
     /* (drawn with the sun's own colour stops — its saturated body fading out to nothing, then its faint halo — so no edge
        anywhere, just like the sun on the globe) */
     background: radial-gradient(circle closest-side, rgba(255, 250, 205, 0.95) 0%, rgba(255, 240, 127, 0.85) 17%, rgba(255, 221, 92, 0.5) 33%, rgba(255, 200, 74, 0.17) 48%, rgba(255, 196, 125, 0) 60%),
@@ -3648,7 +3648,8 @@ function drawStars(glow) {
 const eggLights = [];
 let meteors = [], meteorNextAt = 0, meteorLastEggAt = 0, meteorsShown = false, meteorCv = null, meteorCtx = null, eggSeq = 0, eggImgUrl = null;
 const METEOR_MIN_OMEGA = 5.5;   // rad/s of spin before any appear (about a turn a second)
-const METEOR_EGG_EVERY_MS = 25000, METEOR_EGG_CHANCE = 0.35; // at most one landing in this long; the chance a given meteor lands
+const METEOR_EGG_EVERY_MS = 25000, METEOR_EGG_CHANCE = 0.35; // (unused while testing: every one lands)
+const STRATA_MS = 3600, IMPACT_MS = 2600, METEOR_AFTER_MS = 3800; // how long the glowing trail hangs; the impact's wash; how long a meteor is kept after landing // at most one landing in this long; the chance a given meteor lands
 function eggImage() { // a falling star over a dark sky, dithered to the lamp's black and white (Atkinson)
   if (eggImgUrl) return eggImgUrl;
   const W = 400, H = 300, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
@@ -3689,38 +3690,63 @@ function drawMeteors(cx0, cy0, R, dpr, off) {
   if (off || !document.documentElement.classList.contains('dark')) { if (meteorsShown) { c.clearRect(0, 0, W, H); meteorsShown = false; } meteors = []; return; }
   // (the globe's centre, from page pixels into this canvas's)
   const gx = cx0 - mr.left * dpr, gy = cy0 - mr.top * dpr;
-  // spawn: only on a hard, kept-up spin
+  // spawn: only on a hard, kept-up spin. (For now, while testing, every one comes down and lands)
   if (Math.abs(starOmega) > METEOR_MIN_OMEGA && starSustain > 0.5 && now > meteorNextAt) {
-    meteorNextAt = now + 900 + Math.random() * 2600;
-    const falls = now - meteorLastEggAt > METEOR_EGG_EVERY_MS && Math.random() < METEOR_EGG_CHANCE;
-    if (falls) meteorLastEggAt = now;
-    let x0, y0, x1, y1;
-    if (falls) { // from up off the globe, down onto a spot on it
-      const a = Math.random() * 6.283, rr = R * (0.15 + 0.6 * Math.random()); x1 = gx + Math.cos(a) * rr; y1 = gy + Math.sin(a) * rr;
-      const ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.4, L = R * (1.1 + 0.4 * Math.random()); x0 = x1 + Math.cos(ang) * L; y0 = y1 + Math.sin(ang) * L;
-    } else { const ang = Math.PI * (0.15 + 0.7 * Math.random()), L = (0.25 + 0.3 * Math.random()) * Math.max(W, H); x0 = Math.random() * W; y0 = Math.random() * H * 0.6; x1 = x0 + Math.cos(ang) * L * (Math.random() < 0.5 ? 1 : -1); y1 = y0 + Math.sin(ang) * L; }
-    meteors.push({ x0, y0, x1, y1, t0: now, dur: falls ? 1300 : 650 + Math.random() * 600, falls, landed: false });
+    meteorNextAt = now + 5200 + Math.random() * 3000;
+    // FROM THE SIDE, WITH THE SPIN: it comes in from off the edge of the screen on the side the spin carries things
+    // round from, sweeping in the spin's own direction along a curve that comes down onto the globe
+    const cw = starOmega > 0, side = cw ? -1 : 1; // (clockwise: from the left, over the top; anticlockwise: from the right)
+    const x0 = cw ? -0.06 * W : 1.06 * W, y0 = gy - R * (0.5 + 0.9 * Math.random());
+    const a = (cw ? -Math.PI * 0.75 : -Math.PI * 0.25) + (Math.random() - 0.5) * 1.1, rr = R * (0.2 + 0.6 * Math.random());
+    const x1 = gx + Math.cos(a) * rr, y1 = gy + Math.sin(a) * rr;
+    const cx = (x0 + x1) / 2 + side * -0.1 * W, cy = Math.min(y0, y1) - R * (0.35 + 0.3 * Math.random()); // (the bend: up and over, with the spin)
+    meteors.push({ x0, y0, cx, cy, x1, y1, t0: now, dur: 4200 + Math.random() * 1200, falls: true, landed: false, hue: Math.random() * 6.283, trail: [], ph: Math.random() * 100 });
+    meteorLastEggAt = now;
   }
   if (!meteors.length && !meteorsShown) return;
   c.clearRect(0, 0, W, H); meteorsShown = meteors.length > 0;
-  meteors = meteors.filter(m => now - m.t0 < m.dur + 900);
+  meteors = meteors.filter(m => now - m.t0 < m.dur + METEOR_AFTER_MS);
+  const at = (m, e) => { const q = 1 - e; return [q * q * m.x0 + 2 * q * e * m.cx + e * e * m.x1, q * q * m.y0 + 2 * q * e * m.cy + e * e * m.y1]; };
   for (const m of meteors) {
-    const u = Math.min(1, (now - m.t0) / m.dur), e = m.falls ? u * u : u, hx = m.x0 + (m.x1 - m.x0) * e, hy = m.y0 + (m.y1 - m.y0) * e;
-    const tl = Math.min(e, 0.28), tx = m.x0 + (m.x1 - m.x0) * (e - tl), ty = m.y0 + (m.y1 - m.y0) * (e - tl);
-    const fade = u < 1 ? 1 : Math.max(0, 1 - (now - m.t0 - m.dur) / (m.falls ? 900 : 250));
-    c.save();
-    if (!m.falls) { c.beginPath(); c.rect(0, 0, W, H); c.arc(gx, gy, R, 0, 6.283, true); c.clip('evenodd'); } // (passing shooting stars go behind the globe)
-    if (u < 1 || m.falls) {
-      const g = c.createLinearGradient(tx, ty, hx, hy); g.addColorStop(0, 'rgba(255,240,220,0)'); g.addColorStop(1, `rgba(255,248,235,${0.9 * fade})`);
-      c.strokeStyle = g; c.lineWidth = 1.4 * dpr; c.lineCap = 'round'; c.beginPath(); c.moveTo(tx, ty); c.lineTo(hx, hy); c.stroke();
-      c.fillStyle = `rgba(255,255,255,${fade})`; c.shadowColor = 'rgba(255,200,140,0.9)'; c.shadowBlur = 6 * dpr; c.beginPath(); c.arc(hx, hy, 1.4 * dpr, 0, 6.283); c.fill(); c.shadowBlur = 0;
+    // SLOW AND TURBULENT: it drifts in, quickening only a little toward the end, shaken side to side by a restless
+    // wobble; behind it, a trail of glowing strata — where it has been — that hangs in the sky and slowly fades, cooling
+    // from gold through amber to a deep ember red as it goes
+    const u = Math.min(1, (now - m.t0) / m.dur), e = Math.pow(u, 1.35);
+    const sh = 0.5 + 0.5 * Math.sin(now / 220 + m.hue);
+    if (u < 1) {
+      const [bx, by] = at(m, e), [nx, ny] = at(m, Math.min(1, e + 0.01)), dl = Math.hypot(nx - bx, ny - by) || 1, px = -(ny - by) / dl, py = (nx - bx) / dl;
+      const tt = (now - m.t0) / 1000 + m.ph, damp = 1 - Math.pow(u, 3); // (the shake settles as it comes down)
+      const wob = (Math.sin(tt * 3.1) * 3.0 + Math.sin(tt * 7.3 + 1.3) * 1.3 + Math.sin(tt * 13.9) * 0.35) * dpr * damp; // (a slow sway with a finer shiver in it — turbulent, not jagged)
+      m.trail.push([bx + px * wob, by + py * wob, now]);
     }
-    if (m.falls && u >= 1) { // the landing: a soft flash, and the light appears there
-      const k = (now - m.t0 - m.dur) / 900, fr = (4 + 26 * k) * dpr;
-      c.strokeStyle = `rgba(255,220,170,${0.8 * (1 - k)})`; c.lineWidth = 1.2 * dpr; c.beginPath(); c.arc(m.x1, m.y1, fr, 0, 6.283); c.stroke();
+    // the strata: each bit of the path glows for a while after the head has passed, thinning and cooling
+    const tr = m.trail;
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    for (let i = 1; i < tr.length; i++) {
+      const age = (now - tr[i][2]) / STRATA_MS; if (age >= 1) continue;
+      const f = 1 - age, w = (0.4 + 3.2 * Math.pow(f, 2.2)) * dpr;
+      const r = 255, g = Math.round(80 + 165 * Math.pow(f, 3) + 15 * sh * f), b = Math.round(25 + 190 * Math.pow(f, 6));
+      c.strokeStyle = `rgba(${r},${Math.min(255, g)},${Math.min(255, b)},${(0.85 * Math.pow(f, 1.4)).toFixed(3)})`; c.lineWidth = w;
+      c.shadowColor = `rgba(255,${120 + Math.round(60 * f)},40,${(0.6 * f).toFixed(3)})`; c.shadowBlur = 6 * dpr * f;
+      c.beginPath(); c.moveTo(tr[i - 1][0], tr[i - 1][1]); c.lineTo(tr[i][0], tr[i][1]); c.stroke();
+    }
+    c.shadowBlur = 0;
+    if (u < 1 && tr.length) { // the head: a hot white-gold core in a soft amber glow
+      const [hx, hy] = tr[tr.length - 1];
+      const gl = c.createRadialGradient(hx, hy, 0, hx, hy, 12 * dpr); gl.addColorStop(0, `rgba(255,${215 + Math.round(25 * sh)},160,0.7)`); gl.addColorStop(0.4, 'rgba(255,160,50,0.25)'); gl.addColorStop(1, 'rgba(255,120,30,0)');
+      c.fillStyle = gl; c.beginPath(); c.arc(hx, hy, 12 * dpr, 0, 6.283); c.fill();
+      c.fillStyle = 'rgba(255,250,235,1)'; c.beginPath(); c.arc(hx, hy, 1.5 * dpr, 0, 6.283); c.fill();
+    }
+    if (u >= 1) { // THE IMPACT: a wide soft wash of amber light spreading out over the globe from where it struck, and a
+      // fainter ring running ahead of it — then the light appears there
+      const k = Math.min(1, (now - m.t0 - m.dur) / IMPACT_MS), ek = 1 - Math.pow(1 - k, 2);
+      const big = (8 + R / dpr * 0.85 * ek) * dpr, fall = Math.pow(1 - k, 1.6);
+      const wash = c.createRadialGradient(m.x1, m.y1, 0, m.x1, m.y1, big);
+      wash.addColorStop(0, `rgba(255,232,185,${(0.55 * fall).toFixed(3)})`); wash.addColorStop(0.25, `rgba(255,170,70,${(0.32 * fall).toFixed(3)})`); wash.addColorStop(0.7, `rgba(240,110,30,${(0.12 * fall).toFixed(3)})`); wash.addColorStop(1, 'rgba(220,90,20,0)');
+      c.fillStyle = wash; c.beginPath(); c.arc(m.x1, m.y1, big, 0, 6.283); c.fill();
+      c.strokeStyle = `rgba(255,205,140,${(0.35 * fall).toFixed(3)})`; c.lineWidth = 1.2 * dpr; c.beginPath(); c.arc(m.x1, m.y1, big * 0.92, 0, 6.283); c.stroke();
       if (!m.landed) { m.landed = true; const ll = lonLatAtScreenPoint(m.x1 / dpr, m.y1 / dpr); if (ll) landEgg(ll[0], ll[1]); }
     }
-    c.restore();
   }
 }
 // PAN GLOW: on the open map in dark mode, dragging it about makes the routes pulse too, as spinning the docked
@@ -3846,7 +3872,7 @@ function drawEvents(lw, pr) {
     const items = []; const seenG = new Set();
     for (const { ev, from, to, key } of pts) {
       const g = groupKeyOf(ev);
-      if (from && !seenG.has(g)) { seenG.add(g); const p = projection(from); if (p) items.push({ id: 's|' + g, g, s: 1, x: p[0] * k, y: p[1] * k, pick: g === selG, ll: from }); }
+      if (from && !ev.egg && !seenG.has(g)) { seenG.add(g); const p = projection(from); if (p) items.push({ id: 's|' + g, g, s: 1, x: p[0] * k, y: p[1] * k, pick: g === selG, ll: from }); }
       if (to && !(drawn.get(key) < 1)) { const p = projection(to); if (p) items.push({ id: 'r|' + key, g, s: 0, x: p[0] * k, y: p[1] * k, pick: isSelectedLight(ev), self: isSelfSend(ev), ll: to }); }
     }
     // join any two within bJoin of each other into one cluster (one light's own two ends alone don't make a row)
@@ -3926,7 +3952,7 @@ function drawEvents(lw, pr) {
   // the selected route is drawn last, so no other route crosses over it
   const routeOrder = [...pts].sort((a, b) => (dk ? a.key === tickerOpenKey : isSelectedLight(a.ev)) - (dk ? b.key === tickerOpenKey : isSelectedLight(b.ev)));
   for (const { ev, from, to, key } of routeOrder) {
-    if (!(from && to) || isSelfSend(ev)) continue; // a self-send has no trip to draw
+    if (!(from && to) || isSelfSend(ev) || ev.egg) continue; // a self-send has no trip to draw (nor a shooting star's light: it fell from the sky)
     const ipR = ipOf(key); if (ipR <= 0) continue; // first load: not popped up yet
     ctx.globalAlpha = ipR < 1 ? d3.easeCubicOut(ipR) : 1;
     const sel = dk ? key === tickerOpenKey : isSelectedLight(ev); // docked: the light picked in the ticker
@@ -3944,7 +3970,7 @@ function drawEvents(lw, pr) {
     const pg = gRt > 0.02 ? gRt * spinPulse(key, T) : 0;
     if (pg > 0.02) {
       const gRGB = sel ? SELECTED_GLOW_RGB : document.documentElement.classList.contains('dark') ? SPIN_GLOW_DARK_RGB : SPIN_GLOW_RGB;
-      const thin = document.documentElement.classList.contains('dark') ? 0.45 : 1; // (dark mode: the pulse swells the line far less — a fine glow)
+      const thin = document.documentElement.classList.contains('dark') ? 0.72 : 1; // (dark mode: the pulse swells the line far less — a fine glow)
       ctx.strokeStyle = `rgba(${gRGB},${SPIN_GLOW_STRENGTH * 0.12 * pg})`; ctx.lineWidth = lw((2 + 3.5 * pg) * thin); ctx.stroke(); // outer, wider and fainter
       ctx.strokeStyle = `rgba(${gRGB},${SPIN_GLOW_STRENGTH * 0.24 * pg})`; ctx.lineWidth = lw((1.2 + 1.8 * pg) * thin); ctx.stroke();
     }
@@ -3986,12 +4012,22 @@ function drawEvents(lw, pr) {
   const isPicked = (q) => (dk ? q.key === tickerOpenKey : isSelectedLight(q.ev)) || groupKeyOf(q.ev) === selCircle;
   const ptsOrdered = [...pts].sort((a, b) => isPicked(a) - isPicked(b));
   const circleDraws = [];
+  // A SHOOTING STAR'S LIGHT: a small four-pointed star in amber, glowing, slowly breathing — not a square
+  const drawEggStar = (p, side, sel) => {
+    const R1 = side * 0.95, R0 = side * 0.26, tw = 0.85 + 0.15 * Math.sin(performance.now() / 700 + p[0]);
+    ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(-rotationGamma * Math.PI / 180);
+    ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = -Math.PI / 2 + i * Math.PI / 4, rr = (i % 2 ? R0 : R1 * tw); i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath();
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R1); g.addColorStop(0, 'rgba(255,248,225,1)'); g.addColorStop(0.35, 'rgba(255,196,90,1)'); g.addColorStop(1, 'rgba(232,110,30,0.95)');
+    ctx.shadowColor = 'rgba(255,150,50,0.9)'; ctx.shadowBlur = GLOW * 0.9; ctx.fillStyle = g; ctx.fill(); ctx.shadowBlur = 0;
+    if (sel) { ctx.beginPath(); ctx.arc(0, 0, R1 * 1.25, 0, Math.PI * 2); ctx.strokeStyle = SELECTED_ROUTE_COLOR; ctx.lineWidth = lw(1.2); ctx.stroke(); }
+    ctx.restore();
+  };
   for (const { ev, from, to, key } of ptsOrdered) {
     const sel = dk ? key === tickerOpenKey : isSelectedLight(ev);
     const g = groupKeyOf(ev);
     // (sender circles are drawn after every square — a received square landing on its own sender used to cover the
     // circle, so the routes looked to branch out of the square)
-    if (from && !drawnCircle.has(g)) { drawnCircle.add(g); circleDraws.push(() => {
+    if (from && !ev.egg && !drawnCircle.has(g)) { drawnCircle.add(g); circleDraws.push(() => {
       const p0 = projection(from), p = p0 && offP('s|' + g, p0); // nudged aside if crowded
       const sel = g === selCircle;
       const ks = 1, fp = 0, eb = sel ? 0 : barOf('s|' + g); // eb: 0 = full icon … 1 = its cluster bar
@@ -4044,6 +4080,7 @@ function drawEvents(lw, pr) {
         ctx.strokeStyle = `rgba(${LIGHT_GREEN_RGB},${0.45 * (1 - ia)})`; ctx.lineWidth = lw(dk ? 0.7 : 1.1); ctx.stroke();
       }
       ctx.globalAlpha = ia < 1 ? d3.easeCubicOut(Math.min(1, ia * 1.6)) : 1;
+      if (p && ev.egg) { drawEggStar(p, pr(SQ * ks), sel); ctx.globalAlpha = 1; continue; } // (a shooting star's light: its own little star)
       if (p) {
         const side = pr(SQ * ks);
         if (isSelfSend(ev)) { // self-send: a filled sage circle with a lime edge
@@ -7375,6 +7412,12 @@ function lightImage(w, h, paint) {
 function addLightImages(map) {
   const S = 2; // drawn at 2x, registered with pixelRatio 2
   const add = (name, img) => { if (map.hasImage(name)) map.updateImage(name, img); else map.addImage(name, img, { pixelRatio: S }); }; // (updated in place when dark mode switches)
+  add('light-egg', lightImage(44, 44, (c, cx, cy) => { // (a shooting star's light: the little amber star)
+    const R1 = 8 * S, R0 = 2.2 * S; c.beginPath();
+    for (let i = 0; i < 8; i++) { const a = -Math.PI / 2 + i * Math.PI / 4, rr = i % 2 ? R0 : R1; i ? c.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr) : c.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } c.closePath();
+    const g = c.createRadialGradient(cx, cy, 0, cx, cy, R1); g.addColorStop(0, 'rgba(255,248,225,1)'); g.addColorStop(0.35, 'rgba(255,196,90,1)'); g.addColorStop(1, 'rgba(232,110,30,0.95)');
+    c.shadowColor = 'rgba(255,150,50,0.9)'; c.shadowBlur = 6 * S; c.fillStyle = g; c.fill();
+  }));
   add('light-sent', lightImage(40, 40, (c, cx, cy) => {
     const r = 3.9 * S, g = c.createRadialGradient(cx, cy, 0, cx, cy, r);
     g.addColorStop(0, LIGHT_FILL_STOPS[0]); g.addColorStop(0.45, LIGHT_FILL_STOPS[1]); g.addColorStop(1, LIGHT_FILL_STOPS[2]);
@@ -7660,14 +7703,14 @@ function syncLights3D() {
     for (const ev of events) {
       const key = evKey(ev), group = groupKeyOf(ev);
       const s = lightLonLat(ev, 'sent'), r = lightLonLat(ev, 'received');
-      if (s && r && !isSelfSend(ev)) {
+      if (s && r && !isSelfSend(ev) && !ev.egg) {
         // street route out of the sender's city (if fetched), then a straight
         // Mercator line to the destination, taking the short way across the 180° line
         routes.push({ type: 'Feature', properties: { key, group }, geometry: { type: 'LineString', coordinates: groundRoute(s, r) } }); // (sea lanes / meanders)
       }
-      if (s && !circles.has(group)) circles.set(group, { key, s }); // one sent circle per sender group
+      if (s && !ev.egg && !circles.has(group)) circles.set(group, { key, s }); // one sent circle per sender group (a shooting star has none)
       if (!ev.downloadedAt) inFlight.add(group);
-      if (r) markers.push({ type: 'Feature', properties: { key, group, part: 'received', icon: isSelfSend(ev) ? 'light-self' : 'light-received', selIcon: isSelfSend(ev) ? 'light-sel-sent' : 'light-sel-received', z: 1 }, geometry: { type: 'Point', coordinates: r } });
+      if (r) markers.push({ type: 'Feature', properties: { key, group, part: 'received', icon: ev.egg ? 'light-egg' : isSelfSend(ev) ? 'light-self' : 'light-received', selIcon: isSelfSend(ev) ? 'light-sel-sent' : 'light-sel-received', z: 1 }, geometry: { type: 'Point', coordinates: r } });
     }
     for (const [group, { key, s }] of circles) {
       if (inFlight.has(group)) markers.push({ type: 'Feature', properties: { key, group, part: 'inflight', icon: 'light-inflight', z: 0 }, geometry: { type: 'Point', coordinates: s } });

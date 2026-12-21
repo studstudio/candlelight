@@ -3691,7 +3691,7 @@ function drawEvents(lw, pr) {
   spinGlowNow = spinG; // the sun and moon halos pulse with it too (not with a pan)
   panGlowNow = updatePanGlow(dk); // (dark mode only: the open map dragged about)
   const glow = Math.max(spinG, panGlowNow); // (the stars follow this; each route takes the pan's pulse with its own lag)
-  drawStars(glow);
+  drawStars(Math.max(glow, (projAnim || gammaAnim) ? 0.32 : 0)); // (the globe turning itself to a picked light: a few stars come out too)
   const drawn = new Map(); // key -> 0..1 how much of the route has drawn out (new routes grow from the sender)
   for (const { ev, from, to, key } of pts) if (from && to && !isSelfSend(ev)) drawn.set(key, routeDrawProgress(key));
   // routes entirely off screen are skipped (zoomed in, most of them are): a route's

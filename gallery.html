@@ -7039,6 +7039,7 @@ function autoExitCheck() {
 function exit3D() {
   if (!in3D) return;
   in3D = false;
+  if (typeof endTrip === 'function') endTrip();
   document.body.classList.remove('in3d');
   syncFlatMapToMapLibre();
   document.getElementById('terrainMap').classList.remove('active');
@@ -11063,10 +11064,18 @@ async function destLine(lat, lon) { // "Sunny, 39°, 9:15AM" at the destination 
 // within FLIGHT_RETARGET_MS of the last take-off waits until then, and only the latest one goes)
 const FLIGHT_RETARGET_MS = 1200;
 let flightStartedAt = 0, flightPendingT = 0;
+// (a trip is 3D only: leaving 3D — or arriving in it — ends any trip under way, and puts the card back)
+function endTrip() {
+  clearTimeout(flightPendingT); transportRun++;
+  const snap = document.getElementById('flightSnap'); if (snap) snap.classList.remove('on', 'melt');
+  const hud = document.getElementById('transitHud'); if (hud) hud.classList.remove('on', 'veiled');
+  cardEl.classList.remove('inTransit');
+}
 function transport3D(ll, z, off, km, sx, sy) {
+  if (!in3D || !terrainMapInstance) return; // (never on the flat map)
   const since = performance.now() - flightStartedAt;
   clearTimeout(flightPendingT);
-  if (since < FLIGHT_RETARGET_MS) { flightPendingT = setTimeout(() => transport3D(ll, z, off, km, sx, sy), FLIGHT_RETARGET_MS - since); return; }
+  if (since < FLIGHT_RETARGET_MS) { flightPendingT = setTimeout(() => { if (in3D) transport3D(ll, z, off, km, sx, sy); }, FLIGHT_RETARGET_MS - since); return; }
   flightStartedAt = performance.now();
   const m = terrainMapInstance, run = ++transportRun;
   const ev = selectedKey && events.find(e => evKey(e) === selectedKey);
@@ -11098,7 +11107,8 @@ function transport3D(ll, z, off, km, sx, sy) {
     let okN = 0; const t1 = performance.now();
     const wait = () => {
       if (run !== transportRun) return;
-      okN = in3D && m.areTilesLoaded() && !m.isMoving() ? okN + 1 : 0;
+      if (!in3D) { endTrip(); return; }
+      okN = m.areTilesLoaded() && !m.isMoving() ? okN + 1 : 0;
       if (okN < 3 && performance.now() - t1 < 7000) { setTimeout(wait, 110); return; }
       landedAt = performance.now();
     };

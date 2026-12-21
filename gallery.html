@@ -1779,7 +1779,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   body.in3d .ecGroup, body.in3d #ecCredit { background-color: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 1px var(--lightgreen); } /* (with the thin outline, as when tapped) */
   body.in3d .ecGroup, body.in3d #ecCredit, body.in3d .ecGroup * { text-shadow: 0 0 3px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.4); }
   body.in3d .ecGroup.tapped { background-color: rgba(255, 255, 255, 0.24); }
-  html:not(.dark) body.in3d .ecGroup, html:not(.dark) body.in3d #ecCredit { box-shadow: inset 0 0 0 1px rgba(242, 228, 200, 0.85); } /* (daytime: a beige edge, not lime) */
+  html:not(.dark) body.in3d .ecGroup, html:not(.dark) body.in3d #ecCredit, html:not(.dark) body.in3d .ecGroup.tapped { box-shadow: inset 0 0 0 1px rgba(242, 228, 200, 0.85); background-color: transparent; } /* (daytime: clear boxes — no white wash — with a beige edge, not lime) */
   .ecGroup.tapped, #ecDestList .ecRoute.tapped { box-shadow: inset 0 0 0 1px var(--lightgreen); background-color: rgba(255, 255, 255, 0.14); transition: none; }
   .ecGroup { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; } /* the place boxes take taps (the rest of the card lets them fall through) */
   .ecRoute span.txt { overflow-wrap: anywhere; }
@@ -1954,6 +1954,19 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   }
   #backBtn.visible { display: flex; }
   #backBtn svg { display: block; }
+  /* THE BACK BUTTON LOOKS LIKE THE SUN: the same soft, glowing disc — pale yellow with a cream halo by day (light
+     mode), deep amber with a warm glow in dark mode */
+  #backBtn .sunDisc { display: block; width: 24px; height: 24px; border-radius: 50%; transition: opacity 0.5s ease;
+    background: radial-gradient(circle, #fffbe6 0%, #fff0b4 30%, #ffde6e 62%, rgba(255, 214, 90, 0.85) 82%, rgba(255, 220, 120, 0) 100%);
+    box-shadow: 0 0 10px 5px rgba(255, 246, 226, 0.85), 0 0 22px 10px rgba(255, 238, 200, 0.35); }
+  html.dark #backBtn .sunDisc { background: radial-gradient(circle, #ffd696 0%, #ffb050 35%, #eb8228 68%, rgba(220, 110, 30, 0.7) 86%, rgba(220, 100, 20, 0) 100%);
+    box-shadow: 0 0 10px 4px rgba(255, 150, 40, 0.38), 0 0 24px 10px rgba(240, 120, 30, 0.14); }
+  /* IN FLIGHT: a little see-through globe takes the back button's place, flying the route (a thin ring round it
+     fills as the destination loads); once there it fades and the sun comes back */
+  #tripMini { position: absolute; left: 14px; top: 14px; width: 36px; height: 36px; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 0.4s ease; }
+  #tripMini.on { opacity: 0.85; }
+  #backBtn.tripHide .sunDisc { opacity: 0; }
+  #transitHud .thBar { display: none !important; }
   /* strip MapLibre's own attribution/logo chrome down to something minimal
      and on-theme rather than its default styling */
   /* the 3D map's credits: tiny plain text, nothing to tap — taps pass straight through to the map (an accidental
@@ -2023,11 +2036,9 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
       <button id="toggleBuildingsBtn" class="layerToggle active" aria-pressed="true">buildings</button>
     </div>
     <button id="backBtn" aria-label="back to overview">
-      <svg viewBox="0 0 32 32" width="30" height="30">
-        <!-- a plain beige disc with a fine ocean-blue rim -->
-        <circle cx="16" cy="16" r="14.5" fill="#fdd48d"/>
-      </svg>
+      <i class="sunDisc"></i>
     </button>
+    <canvas id="tripMini" aria-hidden="true"></canvas>
     <div id="eventCard" role="dialog" aria-label="light details">
       <div id="ecMedia">
         <div id="ecImgWrap"><img id="ecImg" alt=""><span id="ecNoImg">no image</span><canvas id="ecShow" width="128" height="96"></canvas></div>
@@ -11185,24 +11196,28 @@ let flightStartedAt = 0, flightPendingT = 0;
 // THE TRIP STRIP's picture: the flat map seen from above the route, the camera gliding from where you are to the
 // destination (rising a little mid-way to take more in), the route drawn through it and a small light at the
 // middle marking where you are. Outlines only, on a small canvas — light work, nothing to fetch
-function tripStripDrawer(cv, a, b) {
-  const W = 220, H = 30, dpr = window.devicePixelRatio || 1;
+function tripStripDrawer(cv, a, b, W = 220, H = 30, round = false) {
+  const dpr = window.devicePixelRatio || 1;
   if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
   const c = cv.getContext('2d'), gi = d3.geoInterpolate(a, b), dist = d3.geoDistance(a, b);
   const css = getComputedStyle(document.documentElement), ocean = css.getPropertyValue('--ocean').trim() || '#23414f', landC = css.getPropertyValue('--land').trim() || '#17130f';
   const pj = d3.geoOrthographic().clipAngle(90).translate([W / 2, H / 2]), pth = d3.geoPath(pj, c);
   const route = { type: 'LineString', coordinates: d3.range(0, 1.0001, 1 / 48).map(gi) };
-  return (t) => {
+  return (t, prog) => {
     const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2, here = gi(e);
     const spanDeg = Math.max(3, Math.min(40, dist * 180 / Math.PI * 0.35)) * (1 + 0.8 * Math.sin(Math.PI * e)); // (how much the strip takes in across)
     pj.rotate([-here[0], -here[1]]).scale(W / 2 / Math.sin(Math.min(80, spanDeg) * Math.PI / 360));
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    if (round) { c.save(); c.beginPath(); c.arc(W / 2, H / 2, W / 2 - 2.5, 0, 6.283); c.clip(); } // (a little round window)
     c.fillStyle = ocean; c.fillRect(0, 0, W, H);
     if (land) { c.beginPath(); pth(land); c.fillStyle = landC; c.fill(); }
     c.beginPath(); pth(route); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.55)`; c.lineWidth = 1; c.stroke();
     c.beginPath(); pth({ type: 'LineString', coordinates: d3.range(0, e + 1e-6, Math.max(e / 24, 1e-3)).map(gi).concat([here]) }); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},1)`; c.lineWidth = 1.6; c.stroke();
     const end = pj(b); if (end) { c.beginPath(); c.arc(end[0], end[1], 2.2, 0, 6.283); c.fillStyle = `rgba(${SAGE_RGB},1)`; c.fill(); }
-    c.beginPath(); c.arc(W / 2, H / 2, 2.4, 0, 6.283); c.fillStyle = '#fff'; c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.9)`; c.shadowBlur = 6; c.fill(); c.shadowBlur = 0;
+    c.beginPath(); c.arc(W / 2, H / 2, round ? 1.8 : 2.4, 0, 6.283); c.fillStyle = '#fff'; c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.9)`; c.shadowBlur = 6; c.fill(); c.shadowBlur = 0;
+    if (round) { c.restore(); // (the loading ring round the edge)
+      c.beginPath(); c.arc(W / 2, H / 2, W / 2 - 1.2, 0, 6.283); c.strokeStyle = 'rgba(240, 230, 210, 0.22)'; c.lineWidth = 1.2; c.stroke();
+      if (prog > 0) { c.beginPath(); c.arc(W / 2, H / 2, W / 2 - 1.2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, prog)); c.strokeStyle = `rgba(${SEL_YEL},0.95)`; c.stroke(); } }
   };
 }
 // (a trip is 3D only: leaving 3D — or arriving in it — ends any trip under way, and puts the card back)
@@ -11211,6 +11226,7 @@ function endTrip() {
   const snap = document.getElementById('flightSnap'); if (snap) snap.classList.remove('on', 'melt');
   const hud = document.getElementById('transitHud'); if (hud) hud.classList.remove('on', 'veiled');
   cardEl.classList.remove('inTransit');
+  { const mini = document.getElementById('tripMini'); if (mini) mini.classList.remove('on'); backBtn.classList.remove('tripHide'); }
 }
 function transport3D(ll, z, off, km, sx, sy) {
   if (!in3D || !terrainMapInstance) return; // (never on the flat map)
@@ -11232,7 +11248,9 @@ function transport3D(ll, z, off, km, sx, sy) {
   const [h1, h2, h3] = hud.children, bar = hud.querySelector('.thClip'), strip = hud.querySelector('.thBar canvas');
   const name = ev ? placeName(cardAnchor && cardAnchor.part === 'sent' ? ev.sentGeo : (ev.downloadGeo || ev.sentGeo)) || '' : '';
   h1.textContent = ''; h2.textContent = ''; h3.textContent = ''; bar.style.width = '0px';
-  const drawStrip = tripStripDrawer(strip, [from.lng, from.lat], [ll[0], ll[1]]); let stripAt = 0;
+  const mini = document.getElementById('tripMini'); mini.width = 36 * (window.devicePixelRatio || 1); mini.height = mini.width;
+  const drawStrip = tripStripDrawer(mini, [from.lng, from.lat], [ll[0], ll[1]], 36, 36, true); let stripAt = 0;
+  mini.classList.add('on'); backBtn.classList.add('tripHide'); // (the little globe takes the sun's place)
   let snap = document.getElementById('flightSnap');
   if (!snap) { snap = document.createElement('canvas'); snap.id = 'flightSnap'; document.querySelector('main').appendChild(snap); }
   const holdNow = !snap.classList.contains('on'); // (a re-route mid-trip keeps the still already up)
@@ -11272,12 +11290,13 @@ function transport3D(ll, z, off, km, sx, sy) {
     // progress: creeps toward most of the way while the tiles come in, then fills once they have
     const p = landedAt ? Math.min(1, 0.9 + (performance.now() - landedAt) / 300 * 0.1) : 0.9 * (1 - Math.exp(-el / 1600));
     bar.style.width = (220 * p).toFixed(1) + 'px';
-    if (performance.now() - stripAt > 30) { stripAt = performance.now(); drawStrip(Math.min(1, el / 2600)); } // (the journey plays in the strip, ~30 fps)
+    if (performance.now() - stripAt > 30) { stripAt = performance.now(); drawStrip(Math.min(1, el / 2600), p); } // (the journey plays in the strip, ~30 fps)
     if (!(landedAt && p >= 1 && u >= 1)) { requestAnimationFrame(tick); return; }
     // arrived: the still dissolves (softening, drifting on) and the new place comes through; the readout goes with it
     setTimeout(() => {
       if (run !== transportRun) return;
       snap.classList.add('melt'); snap.classList.remove('on'); hud.classList.add('out'); hud.classList.remove('on');
+      setTimeout(() => { if (run !== transportRun) return; mini.classList.remove('on'); backBtn.classList.remove('tripHide'); }, 500); // (the globe fades; the sun comes back)
       setTimeout(() => { if (run === transportRun) hud.classList.remove('veiled'); }, 900);
       if (hadCard) setTimeout(() => {
         cardEl.classList.remove('inTransit');

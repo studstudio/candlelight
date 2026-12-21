@@ -3131,17 +3131,20 @@ function spinDockedTo(lonLat) {
   wake();
 }
 let pickMode = (() => { let v = null; try { v = localStorage.getItem('pickMode'); } catch (e) {} return v === 'spin' ? 'spin' : 'centre'; })(); // 'centre' (default) | 'spin'
+// DARK MODE IS CALM: the map's own moves to a picked light (docked turns, the open map's glide) take about twice as
+// long, on a soft sine ease — no rush at the start, no snap at the end
+const isDarkCalm = () => document.documentElement.classList.contains('dark');
 function turnDockedTo(lonLat) { if (pickMode === 'spin') spinDockedTo(lonLat); else centreProjectionOn(lonLat); }
 function stepGammaAnim(now) {
   if (!gammaAnim) return;
   if (swipe || twist) { gammaAnim = null; return; } // a finger on the map takes over
-  const u = Math.min(1, (now - gammaAnim.t0) / SPIN_TO_MS);
-  rotationGamma = gammaAnim.from + (gammaAnim.to - gammaAnim.from) * d3.easeCubicInOut(u);
+  const dk = isDarkCalm(), u = Math.min(1, (now - gammaAnim.t0) / (SPIN_TO_MS * (dk ? 2.1 : 1)));
+  rotationGamma = gammaAnim.from + (gammaAnim.to - gammaAnim.from) * (dk ? d3.easeSinInOut(u) : d3.easeCubicInOut(u));
   if (u >= 1) gammaAnim = null;
 }
 function stepProjAnim(now) {
   if (!projAnim) return;
-  const u = Math.min(1, (now - projAnim.t0) / CENTRE_MS), e = d3.easeCubicInOut(u);
+  const dk = isDarkCalm(), u = Math.min(1, (now - projAnim.t0) / (CENTRE_MS * (dk ? 2.1 : 1))), e = dk ? d3.easeSinInOut(u) : d3.easeCubicInOut(u);
   projection.rotate(projAnim.from.map((v, i) => v + (projAnim.to[i] - v) * e));
   if (u >= 1) projAnim = null;
 }
@@ -11039,7 +11042,7 @@ function panMapToLight(ll, sx, sy) {
     const z = Math.max(terrainMapInstance.getZoom(), DEBUG_DISABLE_ZOOM_FLOOR ? 0 : computeZoomFloor(ll[1]));
     const from = terrainMapInstance.getCenter(), km = d3.geoDistance([from.lng, from.lat], ll) * 6371;
     if (km > TRANSPORT_KM) { transport3D(ll, z, off, km, sx, sy); return; } // (a long way: a proper flight)
-    try { terrainMapInstance.easeTo({ center: ll, zoom: z, offset: off, duration: 1100 }); terrainMapInstance.once('moveend', () => updateZoomFloor(true)); } catch (e) {} return;
+    try { terrainMapInstance.easeTo(Object.assign({ center: ll, zoom: z, offset: off, duration: 1100 }, isDarkCalm() ? { duration: 2200, easing: (t) => -(Math.cos(Math.PI * t) - 1) / 2 } : {})); terrainMapInstance.once('moveend', () => updateZoomFloor(true)); } catch (e) {} return;
   }
   const base = projection(ll); if (!base) return;
   const k = transform.k, rad = rotationGamma * Math.PI / 180;
@@ -11048,7 +11051,8 @@ function panMapToLight(ll, sx, sy) {
   const ry = dx * Math.sin(rad) + dy * Math.cos(rad) + discCenter.y;
   const rect = canvas.getBoundingClientRect();
   const target = d3.zoomIdentity.translate((sx ?? rect.width / 2) - k * rx, (sy ?? rect.height * 0.42) - k * ry).scale(k); // default: a little above centre, clear of the bars
-  d3.select(canvas).interrupt().transition().duration(1100).ease(d3.easeCubicInOut).call(zoomBehavior.transform, target);
+  const calm = isDarkCalm();
+  d3.select(canvas).interrupt().transition().duration(calm ? 2300 : 1100).ease(calm ? d3.easeSinInOut : d3.easeCubicInOut).call(zoomBehavior.transform, target);
 }
 // ============================================================
 // TRANSPORT (3D): a long hop between lights is a short flight, made into a moment —

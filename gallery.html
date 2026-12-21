@@ -3289,7 +3289,7 @@ function flowUnits(T, tempo, x, seed, unitsPerSec, tickUnits) {
 // strokes the great-circle path as a dashed laser; pattern = alternating on/off lengths in units
 // 3D ROUTE LOOK (a test toggle): 'ground' — on the terrain, along the sea lanes and meandering overland (default);
 // 'low' — those same routes lifted into a gentle low hump (ships, not planes); 'air' — plain arcs high through the sky
-let route3dMode = (() => { try { const v = localStorage.getItem('route3dMode'); return ['ground', 'low', 'air'].includes(v) ? v : 'ground'; } catch (e) { return 'ground'; } })();
+let route3dMode = (() => { try { const v = localStorage.getItem('route3dMode.v2'); return ['ground', 'low', 'air'].includes(v) ? v : 'ground'; } catch (e) { return 'ground'; } })();
 let routeArcs = route3dMode !== 'ground', routeLow = route3dMode === 'low'; // (both the low and the high ones are drawn as lifted ribbons)
 let routeTrace = null; // set while a route's animated style draws: traces its line bent onto nudged icons
 function drawBeam({ from, to, pattern, unit, offsetUnit, offsetUnits, wpx, alpha, rgba, lw, dk, GLOW, alphaAt, glowMul }) {
@@ -3339,7 +3339,7 @@ const ROUTE_STYLES = {
   // "air" (plain arcs up through the sky, fading with distance)
   const b2 = document.createElement('button'); b2.id = 'route3dBtn';
   const lab2 = () => { b2.textContent = '3d: ' + route3dMode + ' ▸'; requestAnimationFrame(() => { if (btn.offsetWidth) b2.style.left = (btn.offsetLeft + btn.offsetWidth + 6) + 'px'; }); };
-  b2.addEventListener('click', (e) => { e.stopPropagation(); route3dMode = { ground: 'low', low: 'air', air: 'ground' }[route3dMode]; routeArcs = route3dMode !== 'ground'; routeLow = route3dMode === 'low'; try { localStorage.setItem('route3dMode', route3dMode); } catch (er) {} lab2(); applyRouteMode3D(); wake(); });
+  b2.addEventListener('click', (e) => { e.stopPropagation(); route3dMode = { ground: 'low', low: 'air', air: 'ground' }[route3dMode]; routeArcs = route3dMode !== 'ground'; routeLow = route3dMode === 'low'; try { localStorage.setItem('route3dMode.v2', route3dMode); } catch (er) {} lab2(); applyRouteMode3D(); wake(); });
   btn.addEventListener('click', () => lab2());
   lab2(); document.querySelector('main').appendChild(b2);
 })();
@@ -6462,10 +6462,12 @@ function initTerrainMap() {
   // TILES AFTER A FLIGHT: after a long programmatic move the map sometimes stops asking for the tiles where it
   // landed until the camera is touched again. So once a move ends, if tiles are still missing, the camera is
   // nudged by a hair (the same thing a touch does) a few times while they come in
+  // (not 'only if tiles are missing': when the map has stopped asking, nothing is pending, so it reports every tile
+  // loaded. Every move the page makes itself gets the nudges; a move you make with a finger doesn't need them)
   terrainMapInstance.on('moveend', (e) => {
-    const m = terrainMapInstance; if (!in3D || (e && e.kickTiles)) return;
-    for (const ms of [80, 700, 1800]) setTimeout(() => {
-      if (!in3D || m.isMoving() || m.areTilesLoaded()) return;
+    const m = terrainMapInstance; if (!in3D || (e && (e.kickTiles || e.originalEvent))) return;
+    for (const ms of [60, 450, 1200, 2500]) setTimeout(() => {
+      if (!in3D || m.isMoving()) return;
       m.jumpTo({ center: m.getCenter(), zoom: m.getZoom() + 1e-6 }, { kickTiles: true }); m.triggerRepaint();
     }, ms);
   });
@@ -6995,7 +6997,7 @@ const LIGHT_ICON_SIZE = ['interpolate', ['exponential', 1.6], ['zoom'], 3, 0.7, 
 // variants (glow width, blur, selected width) get their own stops
 // (no thinner than ~1.4px: on the 3D globe lines are painted into the terrain's texture, and hairlines broke up into jaggy dashes when the map was tilted)
 const lightLineW = (m) => ['interpolate', ['exponential', 1.6], ['zoom'], 3, 1.4 * m, 6, 1.6 * m, 10, 2.0 * m, 14, 2.8 * m, 18, 3.4 * m];
-const LIGHT_LINE_W = lightLineW(0.82); // (a little finer than the floor above)
+const LIGHT_LINE_W = lightLineW(1); // (no finer: below ~1.4 px the draped line breaks into jaggy dashes when tilted)
 const MARKER_LAYOUT = {
   'icon-size': LIGHT_ICON_SIZE,
   'icon-pitch-alignment': 'map', 'icon-rotation-alignment': 'map', // lie flat on the terrain
@@ -7142,7 +7144,7 @@ const arcLayer = {
     gl.useProgram(this.prog); const L = this.loc;
     gl.uniformMatrix4fv(L.u_matrix, false, matrix);
     gl.uniform2f(L.u_vp, gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2);
-    gl.uniform1f(L.u_w, 0.9 * dpr); // (a fine line, about the ground routes' width)
+    gl.uniform1f(L.u_w, 1.15 * dpr); // (about the ground routes' width: any finer and it breaks up into jaggy dashes)
     gl.uniform2f(L.u_center, c.x, c.y);
     gl.uniform1f(L.u_scale, Math.max(300, cv.clientHeight) / (512 * Math.pow(2, map.getZoom())));
     { const rgb = (t) => t.split(',').map(v => +v / 255); gl.uniform3f(L.u_col, ...rgb(LIGHT_GREEN_RGB)); gl.uniform3f(L.u_selCol, ...rgb(SEL_YEL)); } // (the page's palette: lime by day, reddish amber from dark mode)
@@ -7155,8 +7157,10 @@ const arcLayer = {
     gl.enableVertexAttribArray(L.a_sel); gl.vertexAttribPointer(L.a_sel, 1, gl.FLOAT, false, F, 40);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -64); // (pulled toward the camera a touch: lying close over the ground, the ribbon no longer flickers in and out of it as dashes)
     for (const s of [-1, 0, 1]) { gl.uniform1f(L.u_shift, s); gl.drawArrays(gl.TRIANGLE_STRIP, 0, arcState.count); } // (the world copies either side)
     for (const a of ['a_pos', 'a_prev', 'a_next', 'a_side', 'a_sel']) gl.disableVertexAttribArray(L[a]);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
   },
 };
 // where a route's point at t (0..1) is on screen (css px in the map), for taps and route-anchored cards
@@ -7196,7 +7200,7 @@ function addLightLayers3D() {
   map.addSource('lights-markers', { type: 'geojson', data: empty });
   map.addLayer({ id: 'lights-routes-glow', type: 'line', source: 'lights-routes',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': `rgb(${LIGHT_GREEN_RGB})`, 'line-width': lightLineW(2.5), 'line-blur': lightLineW(1.9), 'line-opacity': 0.2 } });
+    paint: { 'line-color': `rgb(${LIGHT_GREEN_RGB})`, 'line-width': lightLineW(3), 'line-blur': lightLineW(2.2), 'line-opacity': 0.2 } });
   map.addLayer({ id: 'lights-routes', type: 'line', source: 'lights-routes',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': `rgb(${LIGHT_GREEN_RGB})`, 'line-width': LIGHT_LINE_W, 'line-blur': 0.6, 'line-opacity': 0.6 } });

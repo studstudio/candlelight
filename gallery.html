@@ -11703,11 +11703,12 @@ function drawBars(now) {
   }
 
   // HIGHLIGHTED: a teeny dot under the arrival's tick, and from it a hair-thin line slanting back up to the dot where
-  // that light was sent from — running on off the edge when that's scrolled out of view (scroll and it's there)
+  // that light was sent from — running on off the edge when that's scrolled out of view (scroll and it's there). Not
+  // arrived yet: just its send's dot, lit in the highlight colour
   c.save(); c.beginPath(); c.rect(X0 - 0.5, y3 - 2, W, BARS_H + 8); c.clip();
   for (const key of selSet) {
     const r = tlPos.get(key + '|r'), sd = tlPos.get(key + '|s'), col = `rgba(${SEL_YEL},`;
-    if (!r) continue; // (not arrived yet: nothing to mark here)
+    if (!r) { if (sd) { c.fillStyle = col + (0.95 * sd[1]) + ')'; c.beginPath(); c.arc(sd[0], y3 + BARS_H / 2, 1.5, 0, Math.PI * 2); c.fill(); } continue; } // (not arrived yet: its send dot on the track lit up — though not a scrub step)
     const ux = r[0], uy = y3 + BARS_H + 2.2;
     c.fillStyle = col + (0.95 * r[1]) + ')'; c.beginPath(); c.arc(ux, uy, 1, 0, Math.PI * 2); c.fill();
     if (sd) { c.strokeStyle = col + (0.75 * Math.min(r[1], sd[1])) + ')'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(ux, uy); c.lineTo(sd[0], y3 + BARS_H / 2); c.stroke(); }

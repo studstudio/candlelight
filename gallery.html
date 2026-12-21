@@ -2967,12 +2967,13 @@ function drawMoon(c, p, r, towardAngle) {
   const dkM = document.documentElement.classList.contains('dark'); // (dark mode: a much tighter halo — on the dark page it reads far further out)
   const hR = r * ((dkM ? 2.4 : 3.2) + 0.6 * Math.max(0, mg - 1) / 0.4) * (1 + 0.12 * sp);
   c.save(); c.globalAlpha = Math.min(1, mg);
-  const glow = c.createRadialGradient(p[0], p[1], r * (dkM ? 0.4 : 0.6), p[0], p[1], hR); // (dark: from well inside the soft moon, so glow and moon run into each other)
+  const g0 = r * (dkM ? 0.4 : 0.6), glow = c.createRadialGradient(p[0], p[1], dkM ? 0 : g0, p[0], p[1], hR); // (dark: from the very centre — a gradient starting at a ring left the disc inside it unpainted, showing as a circle within the moon)
   const thin = Math.max(0, 1 - 2 * Math.min(k, 1 - k)); // 1 at new/full, 0 at half: slivers get a stronger halo (only when crescent)
   const hb = k < 0.5 ? 1 + 0.25 * thin : 1;
   if (dkM) { // (dark: a soft falloff with no edge you can see — it just thins away)
+    const f0 = g0 / hR; // (the falloff begins where it did, out from the solid middle)
     for (const [at, al] of [[0, 0.42], [0.12, 0.3], [0.28, 0.17], [0.48, 0.08], [0.68, 0.03], [0.85, 0.008], [1, 0]])
-      glow.addColorStop(at, `rgba(240, 246, 255, ${Math.min(0.85, al * hb)})`);
+      glow.addColorStop(f0 + at * (1 - f0), `rgba(240, 246, 255, ${Math.min(0.85, al * hb)})`);
   } else {
   glow.addColorStop(0,   `rgba(255, 255, 255, ${Math.min(0.85, 0.50 * hb)})`);
   glow.addColorStop(0.4, `rgba(240, 246, 255, ${0.16 * hb})`);

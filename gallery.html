@@ -3528,12 +3528,13 @@ function updateSpinGlow() {
 const STAR_N = 1800; // (mostly single pixels, some a little bigger, a few big ones)
 let starList = null, starCv = null, starCtx = null, starShown = false;
 const STAR_W_HIST = [], STAR_W_LAG = new Float32Array(8);
-let starOmega = 0, starGamma = null, starAt = 0, starVis = 0, starsFlowing = 0, starAct = 0; // the spin (rad/s, eased); how visible the stars are; still drifting?
+let starOmega = 0, starGamma = null, starAt = 0, starVis = 0, starsFlowing = 0, starAct = 0, starCome = 0; // the spin (rad/s, eased); how visible the stars are; still drifting?
 function drawStars(glow) {
   if (!starCv) { starCv = document.getElementById('stars'); if (!starCv) return; starCtx = starCv.getContext('2d'); }
   // (they come out with the pulse, and fade away slowly after it, rather than all going out at once)
   starAct += (glow - starAct) * 0.08; // (how lively the spin is right now: the twinkle follows this, not the lingering)
-  { const dtV = starAt ? Math.min(100, performance.now() - starAt) : 16.7; starVis = glow > starVis ? starVis + (glow - starVis) * (1 - Math.exp(-dtV / 400)) : starVis + (glow - starVis) * (1 - Math.exp(-dtV / 14000)) /* (they linger a long while after the spin: ~10x as long as before) */; if (starVis < 0.005) starVis = 0; glow = starVis; }
+  starCome = glow > starCome ? starCome + (glow - starCome) * 0.06 : starCome * 0.99985; // (how far the sky has come out: rises with the spin, falls only very slowly — stars that are out stay out)
+  { const dtV = starAt ? Math.min(100, performance.now() - starAt) : 16.7; starVis = glow > starVis ? starVis + (glow - starVis) * (1 - Math.exp(-dtV / 400)) : starVis + (glow - starVis) * (1 - Math.exp(-dtV / 32000)) /* (they linger a long while after the spin) */; if (starVis < 0.005) starVis = 0; glow = starVis; }
   const on = glow > 0.01 && document.documentElement.classList.contains('dark') && !in3D;
   if (!on && !starShown) return;
   const W = starCv.clientWidth, H = starCv.clientHeight, dpr = window.devicePixelRatio || 1, PW = Math.round(W * dpr), PH = Math.round(H * dpr);
@@ -3551,7 +3552,7 @@ function drawStars(glow) {
       const dens = 0.55 * vn(x * 1000, y * 1000, 260) + 0.45 * vn(x * 1000 + 77, y * 1000 + 31, 90); // (soft patches at two sizes)
       if (r() > 0.42 + 0.58 * dens + 0.2 * y) continue; // (never empty anywhere — just thinner; a little fuller toward the bottom)
       const b = r(), sz = r();
-      starList.push({ x, y, lagB: (r() * 8) | 0, th: r() * 0.4, amt: 0.35 + r() * 0.95, b: 0.3 + 0.7 * Math.pow(b, 1.6), size: sz > 0.962 ? 3 : sz > 0.86 ? 2 : 1, ...(r() < 0.55 ? (() => { // about half of them twinkle with their neighbours: a patch of sky brightens together, now here, now there
+      starList.push({ x, y, lagB: (r() * 8) | 0, th: r() * 0.4, amt: 0.08 + Math.pow(r(), 1.6) * 1.7, b: 0.3 + 0.7 * Math.pow(b, 1.6), size: sz > 0.962 ? 3 : sz > 0.86 ? 2 : 1, ...(r() < 0.55 ? (() => { // about half of them twinkle with their neighbours: a patch of sky brightens together, now here, now there
         const q = vn(x * 1000 + 401, y * 1000 + 913, 70); return { w: 2 * Math.PI / (2 + q * 3.5), ph: q * 40 + r() * 0.9 }; })() : { w: 2 * Math.PI / (1.6 + r() * 4.4), ph: r() * 6.283 }), /* (each brightens every ~1.6–6 s) */ on: r() * 0.5, warm: r() < 0.22 });
     }
   }
@@ -3563,20 +3564,20 @@ function drawStars(glow) {
   { let dg = starGamma == null ? 0 : rotationGamma - starGamma; dg = ((dg + 540) % 360) - 180; starGamma = rotationGamma;
     const w = dg * Math.PI / 180 / Math.max(1, dt) * 1000; starOmega += (w - starOmega) * (1 - Math.exp(-dt / 200));
     // (each star feels it after its own delay, 0–0.35 s: they never move as one)
-    STAR_W_HIST.push([now, starOmega]); while (STAR_W_HIST.length > 2 && now - STAR_W_HIST[1][0] > 420) STAR_W_HIST.shift();
-    for (let b = 0; b < 8; b++) { const tq = now - b * 50; let v = STAR_W_HIST[0][1]; for (let i2 = STAR_W_HIST.length - 1; i2 >= 0; i2--) if (STAR_W_HIST[i2][0] <= tq) { v = STAR_W_HIST[i2][1]; break; } STAR_W_LAG[b] = v; } }
+    STAR_W_HIST.push([now, starOmega]); while (STAR_W_HIST.length > 2 && now - STAR_W_HIST[1][0] > 700) STAR_W_HIST.shift();
+    for (let b = 0; b < 8; b++) { const tq = now - b * 90; let v = STAR_W_HIST[0][1]; for (let i2 = STAR_W_HIST.length - 1; i2 >= 0; i2--) if (STAR_W_HIST[i2][0] <= tq) { v = STAR_W_HIST[i2][1]; break; } STAR_W_LAG[b] = v; } }
   const k = transform.k, cx0 = (transform.x + k * discCenter.x) * dpr, cy0 = (transform.y + k * discCenter.y) * dpr, R = k * discRadius * dpr;
   const gainA = 1 - Math.exp(-dt / 450), coastA = 1 - Math.exp(-dt / 1800), sdt = dt / 1000; let moving = 0;
   for (const st of starList) {
     { const d = Math.hypot(st.x * PW - cx0, st.y * PH - cy0), out = Math.max(0, (d - R) / R), f = 1 / (1 + Math.pow(out / 0.4, 2)); // (a gentle falloff, no edge)
-      const tgt = STAR_W_LAG[st.lagB] * 0.033 * st.amt * f, av = st.av || 0; // (at most about a thirtieth of the globe's own turn)
+      const Wl = STAR_W_LAG[st.lagB], tgt = Wl * 0.033 * st.amt * f * Math.min(1, Math.pow(Math.abs(Wl) / 4.5, 0.8)), /* (a slow turn barely stirs them; a fast spin carries them as before) */ av = st.av || 0; // (at most about a thirtieth of the globe's own turn)
       st.av = av + (tgt - av) * (Math.abs(tgt) >= Math.abs(av) ? gainA : coastA); // (picked up quickly; lost slowly)
       if (Math.abs(st.av) < 1e-5) st.av = 0; else { st.ang = (st.ang || 0) + st.av * sdt; moving = 1; } }
     const tw = 0.5 + 0.5 * Math.sin(t * st.w + st.ph), pk0 = Math.max(0, tw - st.on) / (1 - st.on);
     // (twinkling while the globe spins; once it stops, the sky goes almost still — each star holds a steady light, with
     // only the faintest breath left in it)
     const live = Math.min(1, starAct * 1.4), steady = 0.42 + 0.08 * (tw - 0.5) * 2, pk = pk0 * live + steady * (1 - live);
-    const come = Math.max(0, Math.min(1, (glow - st.th) / 0.25)); // (each star comes out at its own point as the sky brightens: never all at once)
+    const come = Math.max(0, Math.min(1, (starCome - st.th) / 0.25)); // (each star comes out at its own point as the sky brightens: never all at once)
     const a = Math.min(1, glow * st.b * pk * pk * 1.9) * come * come;
     if (a < 0.03) continue;
     const col = st.warm ? '255,220,180' : '236,240,255';
@@ -10587,7 +10588,7 @@ function isIdle(now) {
     && !projAnim && !gammaAnim
     && !(moonIntroActive() || glowIntroActive()) // keep drawing smoothly while the moon and sun settle in
     && Math.abs(spinVelocity) <= 0.01
-    && starVis < 0.03 && !starsFlowing // (stars still fading / drifting: keep it smooth)
+    && starAct < 0.03 && !starsFlowing // (stars twinkling / drifting: keep it smooth — once they're just holding their light, slow frames are fine)
     && now >= introUntil // the first-load pop-ups run smoothly
     && now - lastActivity > IDLE_AFTER_MS;
 }

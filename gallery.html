@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#fdd48d">
+<script>/* dark mode before the first paint (no flash of the light page on a refresh) */
+try { if (localStorage.getItem('gallery.dark.v1') === '1') { document.documentElement.classList.add('dark'); document.querySelector('meta[name="theme-color"]').setAttribute('content', '#17130f'); } } catch (e) {}
+</script>
 <title>candlelight — gallery · MapTiler 3D satellite</title>
 <script>
 // GIF: a cycle as one animated GIF, so press-and-hold can save it to Photos (on the card and in the photo

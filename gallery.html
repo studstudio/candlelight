@@ -1532,8 +1532,12 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #flightSnap.on { opacity: 1; }
   #flightSnap.melt { opacity: 0; --rv: 130%; transition: --rv 1.15s cubic-bezier(.55, 0, .25, 1), opacity 0.25s ease 1s; }
   #transitHud.veiled { text-shadow: 0 0 6px rgba(0, 0, 0, 0.75), 0 1px 3px rgba(0, 0, 0, 0.6); } /* (readable over the map as it is) */
-  #transitHud .thBar { width: 120px; height: 1px; margin: 10px auto 0; background: rgba(240, 230, 210, 0.18); overflow: hidden; }
-  #transitHud .thBar i { display: block; height: 100%; background: currentColor; transform-origin: 0 50%; transform: scaleX(0); }
+  /* THE TRIP STRIP: in place of a loading line, a thin window onto the flat map flying the route — it opens out from
+     the left as the destination loads, the journey playing inside it */
+  #transitHud .thBar { width: 220px; height: 30px; margin: 12px auto 0; position: relative; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(240, 230, 210, 0.14); }
+  #transitHud .thBar .thClip { position: absolute; left: 0; top: 0; bottom: 0; width: 0; overflow: hidden; border-radius: 2px;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); }
+  #transitHud .thBar canvas { position: absolute; left: 0; top: 0; width: 220px; height: 30px; display: block; }
   #transitHud:not(.veiled) .thBar { display: none; }
   #flightVeil { position: absolute; inset: 0; z-index: 3; background: #17130f; opacity: 0; pointer-events: none; transition: opacity 0.35s ease; }
   #flightVeil.on { opacity: 1; } #flightVeil.lift { opacity: 0; transition-duration: 0.7s; }
@@ -11192,6 +11196,29 @@ async function destLine(lat, lon) { // "Sunny, 39°, 9:15AM" at the destination 
 // within FLIGHT_RETARGET_MS of the last take-off waits until then, and only the latest one goes)
 const FLIGHT_RETARGET_MS = 1200;
 let flightStartedAt = 0, flightPendingT = 0;
+// THE TRIP STRIP's picture: the flat map seen from above the route, the camera gliding from where you are to the
+// destination (rising a little mid-way to take more in), the route drawn through it and a small light at the
+// middle marking where you are. Outlines only, on a small canvas — light work, nothing to fetch
+function tripStripDrawer(cv, a, b) {
+  const W = 220, H = 30, dpr = window.devicePixelRatio || 1;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const c = cv.getContext('2d'), gi = d3.geoInterpolate(a, b), dist = d3.geoDistance(a, b);
+  const css = getComputedStyle(document.documentElement), ocean = css.getPropertyValue('--ocean').trim() || '#23414f', landC = css.getPropertyValue('--land').trim() || '#17130f';
+  const pj = d3.geoOrthographic().clipAngle(90).translate([W / 2, H / 2]), pth = d3.geoPath(pj, c);
+  const route = { type: 'LineString', coordinates: d3.range(0, 1.0001, 1 / 48).map(gi) };
+  return (t) => {
+    const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2, here = gi(e);
+    const spanDeg = Math.max(3, Math.min(40, dist * 180 / Math.PI * 0.35)) * (1 + 0.8 * Math.sin(Math.PI * e)); // (how much the strip takes in across)
+    pj.rotate([-here[0], -here[1]]).scale(W / 2 / Math.sin(Math.min(80, spanDeg) * Math.PI / 360));
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    c.fillStyle = ocean; c.fillRect(0, 0, W, H);
+    if (land) { c.beginPath(); pth(land); c.fillStyle = landC; c.fill(); }
+    c.beginPath(); pth(route); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.55)`; c.lineWidth = 1; c.stroke();
+    c.beginPath(); pth({ type: 'LineString', coordinates: d3.range(0, e + 1e-6, Math.max(e / 24, 1e-3)).map(gi).concat([here]) }); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},1)`; c.lineWidth = 1.6; c.stroke();
+    const end = pj(b); if (end) { c.beginPath(); c.arc(end[0], end[1], 2.2, 0, 6.283); c.fillStyle = `rgba(${SAGE_RGB},1)`; c.fill(); }
+    c.beginPath(); c.arc(W / 2, H / 2, 2.4, 0, 6.283); c.fillStyle = '#fff'; c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.9)`; c.shadowBlur = 6; c.fill(); c.shadowBlur = 0;
+  };
+}
 // (a trip is 3D only: leaving 3D — or arriving in it — ends any trip under way, and puts the card back)
 function endTrip() {
   clearTimeout(flightPendingT); transportRun++;
@@ -11213,11 +11240,13 @@ function transport3D(ll, z, off, km, sx, sy) {
   // progress line over it; underneath, the map jumps straight to the destination and fetches only that; once its
   // tiles are in, the still dissolves away and the new place materialises under it
   let hud = document.getElementById('transitHud');
-  if (!hud) { hud = document.createElement('div'); hud.id = 'transitHud'; hud.innerHTML = '<div class="th1"></div><div class="th2"></div><div class="th3"></div><div class="thBar"><i></i></div>'; document.querySelector('main').appendChild(hud); }
-  if (!hud.querySelector('.thBar')) hud.insertAdjacentHTML('beforeend', '<div class="thBar"><i></i></div>');
-  const [h1, h2, h3] = hud.children, bar = hud.querySelector('.thBar i');
+  if (!hud) { hud = document.createElement('div'); hud.id = 'transitHud'; hud.innerHTML = '<div class="th1"></div><div class="th2"></div><div class="th3"></div><div class="thBar"><div class="thClip"><canvas></canvas></div></div>'; document.querySelector('main').appendChild(hud); }
+  { const old = hud.querySelector('.thBar'); if (old && !old.querySelector('canvas')) old.remove(); }
+  if (!hud.querySelector('.thBar')) hud.insertAdjacentHTML('beforeend', '<div class="thBar"><div class="thClip"><canvas></canvas></div></div>');
+  const [h1, h2, h3] = hud.children, bar = hud.querySelector('.thClip'), strip = hud.querySelector('.thBar canvas');
   const name = ev ? placeName(cardAnchor && cardAnchor.part === 'sent' ? ev.sentGeo : (ev.downloadGeo || ev.sentGeo)) || '' : '';
-  h1.textContent = ''; h2.textContent = ''; h3.textContent = ''; bar.style.transform = 'scaleX(0)';
+  h1.textContent = ''; h2.textContent = ''; h3.textContent = ''; bar.style.width = '0px';
+  const drawStrip = tripStripDrawer(strip, [from.lng, from.lat], [ll[0], ll[1]]); let stripAt = 0;
   let snap = document.getElementById('flightSnap');
   if (!snap) { snap = document.createElement('canvas'); snap.id = 'flightSnap'; document.querySelector('main').appendChild(snap); }
   const holdNow = !snap.classList.contains('on'); // (a re-route mid-trip keeps the still already up)
@@ -11256,7 +11285,8 @@ function transport3D(ll, z, off, km, sx, sy) {
     h3.textContent = Math.round(mi * e).toLocaleString() + ' mi' + (u > 0.6 && line3 ? '  ·  ' + line3 : '');
     // progress: creeps toward most of the way while the tiles come in, then fills once they have
     const p = landedAt ? Math.min(1, 0.9 + (performance.now() - landedAt) / 300 * 0.1) : 0.9 * (1 - Math.exp(-el / 1600));
-    bar.style.transform = `scaleX(${p.toFixed(3)})`;
+    bar.style.width = (220 * p).toFixed(1) + 'px';
+    if (performance.now() - stripAt > 30) { stripAt = performance.now(); drawStrip(Math.min(1, el / 2600)); } // (the journey plays in the strip, ~30 fps)
     if (!(landedAt && p >= 1 && u >= 1)) { requestAnimationFrame(tick); return; }
     // arrived: the still dissolves (softening, drifting on) and the new place comes through; the readout goes with it
     setTimeout(() => {

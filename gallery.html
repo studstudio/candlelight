@@ -3541,7 +3541,7 @@ function drawStars(glow) {
   starAct += (glow - starAct) * 0.08; // (how lively the spin is right now: the twinkle follows this, not the lingering)
   starCome = glow > starCome ? starCome + (glow - starCome) * 0.06 : starCome * 0.99985; // (how far the sky has come out: rises with the spin, falls only very slowly — stars that are out stay out)
   { const dtV = starAt ? Math.min(100, performance.now() - starAt) : 16.7; starVis = glow > starVis ? starVis + (glow - starVis) * (1 - Math.exp(-dtV / 400)) : starVis + (glow - starVis) * (1 - Math.exp(-dtV / 32000)) /* (they linger a long while after the spin) */; if (starVis < 0.005) starVis = 0; glow = starVis; }
-  const on = glow > 0.01 && document.documentElement.classList.contains('dark') && !in3D;
+  const on = glow > 0.01 && document.documentElement.classList.contains('dark') && !in3D && docked; // (docked only: the open map fills the view)
   if (!on && !starShown) return;
   const W = starCv.clientWidth, H = starCv.clientHeight, dpr = window.devicePixelRatio || 1, PW = Math.round(W * dpr), PH = Math.round(H * dpr);
   if (starCv.width !== PW || starCv.height !== PH) { starCv.width = PW; starCv.height = PH; }

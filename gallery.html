@@ -1516,6 +1516,15 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #transitHud.on { opacity: 1; } #transitHud.out { opacity: 0; transition-duration: 0.8s; }
   /* IN FLIGHT: the 3D map goes under one plain dark sheet while it travels and the tiles where it lands come in,
      and the flight's readout is the thing to look at */
+  /* THE TRIP (see transport3D): the view you were on, held still and dimmed, drifting gently while the destination
+     loads underneath; it dissolves away (softening as it goes) once the new place is ready */
+  #flightSnap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; background: #17130f;
+    filter: brightness(0.5) saturate(0.7) blur(1px); transform: scale(1); transition: opacity 0.35s ease, filter 0.35s ease, transform 6s linear; }
+  #flightSnap.on { opacity: 1; transform: scale(1.05); }
+  #flightSnap.melt { opacity: 0; filter: brightness(0.6) saturate(0.7) blur(10px); transform: scale(1.09); transition: opacity 0.9s ease, filter 0.9s ease, transform 0.9s ease-out; }
+  #transitHud .thBar { width: 120px; height: 1px; margin: 10px auto 0; background: rgba(240, 230, 210, 0.18); overflow: hidden; }
+  #transitHud .thBar i { display: block; height: 100%; background: currentColor; transform-origin: 0 50%; transform: scaleX(0); }
+  #transitHud:not(.veiled) .thBar { display: none; }
   #flightVeil { position: absolute; inset: 0; z-index: 3; background: #17130f; opacity: 0; pointer-events: none; transition: opacity 0.35s ease; }
   #flightVeil.on { opacity: 1; } #flightVeil.lift { opacity: 0; transition-duration: 0.7s; }
   #transitHud.veiled { top: 40%; color: #b5fb00; } html.dark #transitHud.veiled { color: #fa9820; }
@@ -6623,6 +6632,18 @@ function initTerrainMap() {
   // nudged by a hair (the same thing a touch does) a few times while they come in
   // (not 'only if tiles are missing': when the map has stopped asking, nothing is pending, so it reports every tile
   // loaded. Every move the page makes itself gets the nudges; a move you make with a finger doesn't need them)
+  // STUCK TILES: a tile that failed (a dropped connection, a busy server) is never asked for again, and stays a dark
+  // hole until the page is reloaded. So when a tile fails, that source is refreshed a moment later (at most every
+  // 6 s), which asks again for whatever is missing
+  { const lastRefresh = {}, pend = {};
+    terrainMapInstance.on('error', (e) => {
+      const id = e && (e.sourceId || (e.source && e.source.id)); if (!id || pend[id]) return;
+      pend[id] = setTimeout(() => {
+        pend[id] = 0; const m = terrainMapInstance; if (!m || performance.now() - (lastRefresh[id] || 0) < 6000) return; lastRefresh[id] = performance.now();
+        try { if (typeof m.refreshTiles === 'function') m.refreshTiles(id); else { const src = m.getSource(id); if (src && src.setTiles && src.tiles) src.setTiles(src.tiles.slice()); } } catch (er) {}
+      }, 1500);
+    });
+  }
   terrainMapInstance.on('moveend', (e) => {
     const m = terrainMapInstance; if (!in3D || (e && (e.kickTiles || e.originalEvent))) return;
     for (const ms of [60, 450, 1200, 2500]) setTimeout(() => {
@@ -11048,49 +11069,69 @@ function transport3D(ll, z, off, km, sx, sy) {
   if (since < FLIGHT_RETARGET_MS) { flightPendingT = setTimeout(() => transport3D(ll, z, off, km, sx, sy), FLIGHT_RETARGET_MS - since); return; }
   flightStartedAt = performance.now();
   const m = terrainMapInstance, run = ++transportRun;
-  const dur = Math.max(1900, Math.min(3600, 1500 + km * 0.32));
   const ev = selectedKey && events.find(e => evKey(e) === selectedKey);
   const from = m.getCenter();
-  // (the flight happens under a plain dark sheet with the readout on it — see #flightVeil)
-  enteredAt = performance.now() + dur; // (flyTo arcs out mid-flight: the zoom-out exit check stays quiet until it lands)
-  // (level: no climbing out and diving back in — the same height the whole way)
-  try { m.easeTo({ center: ll, zoom: z, offset: off, duration: dur, easing: (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, essential: true }); m.once('moveend', () => updateZoomFloor(true)); } catch (e) { return; }
-  // the readout
+  // NO FLYING: an animated flight made the map fetch every place in between, and the destination still came in late.
+  // Instead the view you're on is held as a still picture (dimmed, gently drifting) with the trip's readout and a
+  // progress line over it; underneath, the map jumps straight to the destination and fetches only that; once its
+  // tiles are in, the still dissolves away and the new place materialises under it
   let hud = document.getElementById('transitHud');
-  if (!hud) { hud = document.createElement('div'); hud.id = 'transitHud'; hud.innerHTML = '<div class="th1"></div><div class="th2"></div><div class="th3"></div>'; document.querySelector('main').appendChild(hud); }
-  const [h1, h2, h3] = hud.children, name = ev ? placeName(cardAnchor && cardAnchor.part === 'sent' ? ev.sentGeo : (ev.downloadGeo || ev.sentGeo)) || '' : '';
-  h1.textContent = ''; h2.textContent = ''; h3.textContent = '';
-  let veil = document.getElementById('flightVeil');
-  if (!veil) { veil = document.createElement('div'); veil.id = 'flightVeil'; document.querySelector('main').appendChild(veil); }
-  veil.classList.remove('lift'); veil.classList.add('on'); hud.classList.add('veiled');
-  hud.classList.remove('out'); void hud.offsetWidth; hud.classList.add('on');
+  if (!hud) { hud = document.createElement('div'); hud.id = 'transitHud'; hud.innerHTML = '<div class="th1"></div><div class="th2"></div><div class="th3"></div><div class="thBar"><i></i></div>'; document.querySelector('main').appendChild(hud); }
+  if (!hud.querySelector('.thBar')) hud.insertAdjacentHTML('beforeend', '<div class="thBar"><i></i></div>');
+  const [h1, h2, h3] = hud.children, bar = hud.querySelector('.thBar i');
+  const name = ev ? placeName(cardAnchor && cardAnchor.part === 'sent' ? ev.sentGeo : (ev.downloadGeo || ev.sentGeo)) || '' : '';
+  h1.textContent = ''; h2.textContent = ''; h3.textContent = ''; bar.style.transform = 'scaleX(0)';
+  let snap = document.getElementById('flightSnap');
+  if (!snap) { snap = document.createElement('canvas'); snap.id = 'flightSnap'; document.querySelector('main').appendChild(snap); }
+  const holdNow = !snap.classList.contains('on'); // (a re-route mid-trip keeps the still already up)
+  hud.classList.add('veiled'); hud.classList.remove('out'); void hud.offsetWidth; hud.classList.add('on');
+  // the card isn't up during the trip: it opens, the usual way, once the new place is showing
+  const key = selectedKey, hadCard = ev && cardEl.classList.contains('open'); if (hadCard) cardEl.classList.add('inTransit');
   let line3 = ''; destLine(ll[1], ll[0]).then(t => { if (run === transportRun) line3 = t; });
-  const t0 = performance.now(), mi = km * 0.621371;
+  const t0 = performance.now(), mi = km * 0.621371; let landedAt = 0;
+  const go = () => {
+    if (run !== transportRun) return;
+    enteredAt = performance.now() + 12000; // (the jump isn't a zoom-out to leave 3D on)
+    try { m.jumpTo({ center: ll, zoom: z, offset: off }); updateZoomFloor(true); } catch (e) {}
+    // ready once the tiles there are in — read twice in a row (the nudges after the jump can start a few more), or
+    // after 7 s regardless
+    let okN = 0; const t1 = performance.now();
+    const wait = () => {
+      if (run !== transportRun) return;
+      okN = in3D && m.areTilesLoaded() && !m.isMoving() ? okN + 1 : 0;
+      if (okN < 3 && performance.now() - t1 < 7000) { setTimeout(wait, 110); return; }
+      landedAt = performance.now();
+    };
+    setTimeout(wait, 300);
+  };
+  if (holdNow) { // the view as it is now, caught right after the map draws it
+    let done = false; const catchIt = () => { if (done) return; done = true;
+      try { const cv = m.getCanvas(); snap.width = cv.width; snap.height = cv.height; snap.getContext('2d').drawImage(cv, 0, 0); } catch (e) {}
+      snap.classList.remove('melt'); snap.classList.add('on'); go(); };
+    m.once('render', catchIt); m.triggerRepaint(); setTimeout(catchIt, 200);
+  } else go();
   const tick = () => {
     if (run !== transportRun) return;
-    const u = Math.min(1, (performance.now() - t0) / dur), e = d3.easeCubicInOut(u);
+    const el = performance.now() - t0, u = Math.min(1, el / 1500), e = d3.easeCubicInOut(u);
     h1.textContent = name.slice(0, Math.ceil(name.length * Math.min(1, u * 1.8)));
     h2.textContent = formatLatLon(from.lng + (ll[0] - from.lng) * e, from.lat + (ll[1] - from.lat) * e);
     h3.textContent = Math.round(mi * e).toLocaleString() + ' mi' + (u > 0.6 && line3 ? '  ·  ' + line3 : '');
-    if (u < 1) requestAnimationFrame(tick);
-    else { // landed: the sheet lifts once the tiles here are in (or after a few seconds regardless), the readout with it
-      const t1 = performance.now(), lift = () => {
-        if (run !== transportRun) return;
-        if (in3D && terrainMapInstance && !terrainMapInstance.areTilesLoaded() && performance.now() - t1 < 4000) { setTimeout(lift, 120); return; }
-        setTimeout(() => { if (run !== transportRun) return; veil.classList.add('lift'); veil.classList.remove('on'); hud.classList.add('out'); hud.classList.remove('on'); setTimeout(() => { if (run === transportRun) hud.classList.remove('veiled'); }, 800); }, 350);
-      };
-      setTimeout(lift, 150);
-    }
+    // progress: creeps toward most of the way while the tiles come in, then fills once they have
+    const p = landedAt ? Math.min(1, 0.9 + (performance.now() - landedAt) / 300 * 0.1) : 0.9 * (1 - Math.exp(-el / 1600));
+    bar.style.transform = `scaleX(${p.toFixed(3)})`;
+    if (!(landedAt && p >= 1 && u >= 1)) { requestAnimationFrame(tick); return; }
+    // arrived: the still dissolves (softening, drifting on) and the new place comes through; the readout goes with it
+    setTimeout(() => {
+      if (run !== transportRun) return;
+      snap.classList.add('melt'); snap.classList.remove('on'); hud.classList.add('out'); hud.classList.remove('on');
+      setTimeout(() => { if (run === transportRun) hud.classList.remove('veiled'); }, 900);
+      if (hadCard) setTimeout(() => {
+        cardEl.classList.remove('inTransit');
+        if (run === transportRun && selectedKey === key && cardEl.classList.contains('open')) { lastCardPos = ''; positionCard(); startReveal(); }
+      }, 450);
+    }, 120);
   };
   requestAnimationFrame(tick);
-  // the card isn't up during the flight: it opens, the usual way, once the light has arrived on screen
-  if (ev && cardEl.classList.contains('open')) {
-    cardEl.classList.add('inTransit'); const key = selectedKey;
-    setTimeout(() => {
-      cardEl.classList.remove('inTransit');
-      if (run === transportRun && selectedKey === key && cardEl.classList.contains('open')) { lastCardPos = ''; positionCard(); startReveal(); }
-    }, dur + 40);
-  }
 }
 // open a light's card and glide the map to it, setting the light a little off centre — alternately
 // left and right of middle — so its card (which picks its own side as usual) fits fully on screen

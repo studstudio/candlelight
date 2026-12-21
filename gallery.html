@@ -3512,28 +3512,38 @@ function updateSpinGlow() {
 // STARS: dark mode only — a field of small stars on the page around the globe. They're not there when all is still:
 // as the routes pulse (spinning the docked globe, or dragging the open map) they sparkle in and out, each at its
 // own slow rate, brighter the stronger the pulse
-const STAR_N = 520; // (many, and tiny: a real night sky)
+const STAR_N = 900; // (each a single screen pixel, most of them faint: only a scatter of them is lit at any moment)
 let starList = null, starCv = null, starCtx = null, starShown = false;
 function drawStars(glow) {
   if (!starCv) { starCv = document.getElementById('stars'); if (!starCv) return; starCtx = starCv.getContext('2d'); }
   const on = glow > 0.01 && document.documentElement.classList.contains('dark') && !in3D;
   if (!on && !starShown) return;
-  const W = starCv.clientWidth, H = starCv.clientHeight, dpr = window.devicePixelRatio || 1;
-  if (starCv.width !== Math.round(W * dpr) || starCv.height !== Math.round(H * dpr)) { starCv.width = Math.round(W * dpr); starCv.height = Math.round(H * dpr); }
-  const c = starCtx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  const W = starCv.clientWidth, H = starCv.clientHeight, dpr = window.devicePixelRatio || 1, PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+  if (starCv.width !== PW || starCv.height !== PH) { starCv.width = PW; starCv.height = PH; }
+  const c = starCtx; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, PW, PH); // (drawn in device pixels: a star is one real pixel)
   starShown = on; if (!on) return;
-  if (!starList) { let h = 7; const r = () => (h = (h * 16807) % 2147483647) / 2147483647;
-    starList = Array.from({ length: STAR_N }, () => ({ x: r(), y: r(), s: 0.3 + Math.pow(r(), 4) * 0.5, w: 2 * Math.PI / (2.5 + r() * 5), ph: r() * 6.283, warm: r() < 0.25 })); }
+  if (!starList) { // a real sky is uneven: a faint band across it, a few clumps, the rest scattered thin; mostly dim stars, a few bright
+    let h = 7; const r = () => (h = (h * 16807) % 2147483647) / 2147483647, gs = () => (r() + r() + r() - 1.5) / 1.5;
+    const clumps = Array.from({ length: 5 }, () => [r(), r(), 0.03 + r() * 0.05]);
+    starList = Array.from({ length: STAR_N }, () => {
+      const u = r(); let x, y;
+      if (u < 0.42) { const t = r(); x = t; y = 0.15 + t * 0.6 + gs() * 0.1; } // the band, corner to corner
+      else if (u < 0.58) { const k = clumps[(r() * clumps.length) | 0]; x = k[0] + gs() * k[2]; y = k[1] + gs() * k[2]; }
+      else { x = r(); y = r(); }
+      const b = Math.pow(r(), 2.6); // brightness: most faint
+      return { x, y, b: 0.25 + 0.75 * b, big: b > 0.93, w: 2 * Math.PI / (3 + r() * 7), ph: r() * 6.283, on: r(), warm: r() < 0.2 };
+    }).filter(st => st.x >= 0 && st.x <= 1 && st.y >= 0 && st.y <= 1);
+  }
   const t = performance.now() / 1000;
   for (const st of starList) {
-    const tw = 0.5 + 0.5 * Math.sin(t * st.w + st.ph), a = Math.min(1, glow * tw * tw * 1.3); // (peaked: a sparkle, not a steady glow)
-    if (a < 0.02) continue;
-    const x = st.x * W, y = st.y * H, col = st.warm ? '255,214,170' : '236,240,255';
-    c.fillStyle = `rgba(${col},${a.toFixed(3)})`; c.beginPath(); c.arc(x, y, st.s, 0, 6.283); c.fill();
-    if (st.s > 0.55 && a > 0.45) { // the few brightest: a faint little four-point glint
-      const L = st.s * 3 * a; c.strokeStyle = `rgba(${col},${(0.45 * a).toFixed(3)})`; c.lineWidth = 0.3;
-      c.beginPath(); c.moveTo(x - L, y); c.lineTo(x + L, y); c.moveTo(x, y - L); c.lineTo(x, y + L); c.stroke();
-    }
+    // each star is only out part of the time (sharp peaks), so a changing few show at once
+    const tw = 0.5 + 0.5 * Math.sin(t * st.w + st.ph), pk = Math.max(0, tw - 0.35 - 0.3 * st.on) / (0.65 - 0.3 * st.on);
+    const a = Math.min(1, glow * st.b * pk * pk * 2.2);
+    if (a < 0.03) continue;
+    c.fillStyle = st.warm ? `rgba(255,220,180,${a.toFixed(3)})` : `rgba(236,240,255,${a.toFixed(3)})`;
+    const x = Math.round(st.x * PW), y = Math.round(st.y * PH);
+    c.fillRect(x, y, 1, 1);
+    if (st.big && a > 0.4) { c.fillStyle = st.warm ? `rgba(255,220,180,${(a * 0.35).toFixed(3)})` : `rgba(236,240,255,${(a * 0.35).toFixed(3)})`; c.fillRect(x - 1, y, 3, 1); c.fillRect(x, y - 1, 1, 3); } // (the brightest: a hair of spread)
   }
 }
 // PAN GLOW: on the open map in dark mode, dragging it about makes the routes pulse too, as spinning the docked

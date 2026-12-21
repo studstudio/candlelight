@@ -6904,7 +6904,8 @@ function initTerrainMap() {
   { // DOUBLE TAP (3D): zooms out a step about the spot, like the flat map
     const m = terrainMapInstance, out = (x, y) => { if (!in3D) return; const ll = m.unproject([x, y]); m.easeTo({ zoom: m.getZoom() - 1, around: ll, duration: 380 }); };
     let lastTap = null, touchOutAt = 0;
-    m.on('dblclick', (e) => { if (performance.now() - touchOutAt > 600) out(e.point.x, e.point.y); }); // (a touch double tap already did it) const el = m.getCanvasContainer();
+    m.on('dblclick', (e) => { if (performance.now() - touchOutAt > 600) out(e.point.x, e.point.y); }); // (a touch double tap already did it)
+    const el = m.getCanvasContainer();
     el.addEventListener('touchend', (e) => {
       if (e.touches.length || e.changedTouches.length !== 1) { lastTap = null; return; }
       const t = e.changedTouches[0], r = el.getBoundingClientRect(), x = t.clientX - r.left, y = t.clientY - r.top, now = performance.now();
@@ -7270,8 +7271,7 @@ function updateZoomElevReadout() {
   const camAlt = estimateCameraAltitudeFt();
   camAltValEl.textContent = camAlt ? (camAlt.aboveTerrainFt / 5280).toFixed(2) : '–';
   try { const zr = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
-    updateZoomElevReadout.n = ((updateZoomElevReadout.n || 0) + 1) % 4;
-    zr('zrZoom', terrainMapInstance.getZoom().toFixed(2)); zr('zrCap', computeZoomFloor(c.lat).toFixed(2) + ' ' + '◐◓◑◒'[updateZoomElevReadout.n]); // (TEMPORARY heartbeat: turns on every update — still while frozen tells whether the updates stopped or the screen did)
+    zr('zrZoom', terrainMapInstance.getZoom().toFixed(2)); zr('zrCap', computeZoomFloor(c.lat).toFixed(2));
     zr('zrLat', Math.abs(c.lat).toFixed(2) + '°' + (c.lat >= 0 ? 'N' : 'S')); zr('zrLon', Math.abs(c.lng).toFixed(2) + '°' + (c.lng >= 0 ? 'E' : 'W')); } catch (e) {}
 }
 

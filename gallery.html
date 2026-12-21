@@ -262,6 +262,7 @@ async function makeCycleGif(sources, opts) {
     '#pvLookBtn{background:#1d1610;border:0;border-radius:4px;color:rgba(240,230,210,.7);width:40px;height:20px;display:grid;place-items:center;cursor:pointer;padding:0}' +
     '#pvLookBtn svg{width:14px;height:14px;transition:transform .2s}#pvLook.open #pvLookBtn svg{transform:rotate(180deg)}' +
     '#pvPanel{display:none;width:100%;box-sizing:border-box;margin-top:6px;background:#1d1610;border-radius:6px;padding:10px 12px;flex-direction:column;gap:8px}#pvLook.open #pvPanel{display:flex}' +
+    '#pvPanelFoot{display:none;width:100%;box-sizing:border-box;padding:8px 12px 2px}#pvLook.open #pvPanelFoot{display:block}' +
     '.pvTop{display:flex;align-items:center;gap:12px;color:#f5eedc}.pvTop i{font-style:normal;color:rgba(240,230,210,.55);margin-right:4px}' +
     '.pvGrid{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;row-gap:6px}.pvCell{display:flex;align-items:center;gap:6px;min-width:0}' +
     '.pvL{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pvBar{flex:0 0 26px;height:2px;background:rgba(240,224,190,.18);position:relative}' +
@@ -278,7 +279,7 @@ async function makeCycleGif(sources, opts) {
     '.pvChip{background:none;border:0;padding:2px 0;font:inherit;color:#f5eedc;cursor:pointer}.pvBoom{display:inline-flex;align-items:center;color:rgba(240,230,210,.3);padding:2px 4px;margin-left:-4px}.pvBoom.on{color:#f5eedc}.pvChip i{font-style:normal;color:rgba(240,230,210,.55);margin-right:4px}' +
     '.pvGrid .pvCell.pvEdit{gap:6px}.pvGrid .pvCell.pvEdit .pvL{flex:0 0 46%}.pvCell.pvEdit:not(.moved) .pvV{color:rgba(240,230,210,.45)}' +
     '.pvStage canvas.pvCycCv{width:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}#photoView .pvStage img.pvSave{position:absolute;inset:0;width:100%;height:100%;opacity:.001;z-index:2}' +
-    '#pvPanel.pvScrollBox{overflow-y:auto;overscroll-behavior-y:auto}' + /* (the settings scroll inside their own box, sized so the picture, the settings and the motion box all fit on screen; at its end a scroll carries on into the page, no bounce) */
+    '#pvPanel.pvScrollBox{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}' + /* (the settings scroll inside their own box, sized so the picture, the settings and the motion box all fit on screen) */
     '#pvStrip{display:flex;gap:4px;width:100%;max-width:420px;margin-top:4px;justify-content:center}#pvStrip canvas{flex:0 1 calc((100% - 36px) / 10);min-width:0;width:calc((100% - 36px) / 10);height:auto;image-rendering:auto;opacity:.45;outline:1px solid transparent;outline-offset:1px;cursor:pointer;transition:opacity .15s}#pvStrip canvas.on{opacity:.8;outline-color:rgba(245,238,220,.32)}#pvStrip.paused canvas.on{outline-style:dashed}' +
     '.pvCell.pvAnim{cursor:pointer;-webkit-tap-highlight-color:transparent}.pvCell.pvAnim input{pointer-events:none;opacity:1}.pvCell.pvAnim .pvL::after{content:" ∿";color:rgba(240,230,210,.45)}.pvCell.pvAnim .pvV{color:#f5eedc!important}' +
     '#pvMotionBody .pvDial.dis .pvL,#pvMotionBody .pvDial.dis .pvV{opacity:.35}#pvPanel{touch-action:pan-y}#pvPanel .pvCell[data-id] input{pointer-events:none}#pvMotionBody{touch-action:pan-y}#pvMotionBody .pvDial input{pointer-events:none}' +
@@ -473,7 +474,7 @@ async function makeCycleGif(sources, opts) {
         // clearing the height snapped the settings back to the top)
         panel.classList.add('pvScrollBox'); const keep = panel.scrollTop;
         const top = panel.getBoundingClientRect().top + window.scrollY, mo = document.getElementById('pvMotion');
-        const below = mo ? mo.offsetHeight + 14 : 0;
+        const ft = document.getElementById('pvPanelFoot'), below = (mo ? mo.offsetHeight + 14 : 0) + (ft ? ft.offsetHeight : 0);
         const h = Math.max(170, Math.round(window.innerHeight - top - below - 16)) + 'px';
         // (steady: Safari's bars shrinking and growing as you scroll change the window's height a little — that alone
         // doesn't resize the box; a real change does: the phone turned, the motion box opened, much more room)
@@ -781,6 +782,10 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
   // to change first. (try = just the settings, for your own photo.)
   h += '<div class="pvFoot pvFoot2"><span></span><a id="pvSend" target="_blank" rel="noopener">send</a></div>';
   panel.innerHTML = h;
+  // (reset / try / send sit just under the settings box, not inside it: a finger there scrolls the page, as anywhere
+  // else outside the box, instead of the box)
+  { let foot = document.getElementById('pvPanelFoot'); if (foot) foot.remove();
+    foot = document.createElement('div'); foot.id = 'pvPanelFoot'; panel.after(foot); panel.querySelectorAll('.pvFoot').forEach(f => foot.appendChild(f)); }
   const sym = panel.querySelector('#pvSym');
   panel.querySelector('#pvMore').addEventListener('click', () => { const r = panel.querySelector('#pvRest'), open = r.hidden; r.hidden = !open; panel.querySelector('#pvMore').classList.toggle('open', open); });
   const fill = (el) => el.style.setProperty('--p', ((+el.value - +el.min) / Math.max(1e-9, +el.max - +el.min) * 100).toFixed(1) + '%');
@@ -794,17 +799,17 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       const d = C.sliders.find(x => x.id === c.dataset.id), inp = c.querySelector('input'), val = st.sliders[d.id] ?? d.rest;
       inp.value = val; fill(inp); c.querySelector('.pvV').textContent = val; c.classList.toggle('moved', val !== d.rest);
     });
-    { const sendBtn = panel.querySelector('#pvSend');
+    { const sendBtn = document.getElementById('pvSend');
       if (sendBtn) {
         const pics = P ? (P.src || Array(P.n).fill(srcUrl)) : null; // a photo cycle's frames are all the one photo
         sendBtn.href = 'index.html#try=' + encodeURIComponent(JSON.stringify(fromEditor())) +
           (P ? '&cycle=' + encodeURIComponent(JSON.stringify({ anim: Object.fromEntries(Object.entries(P.anim).filter(([k]) => !animOff.has(byLabel[k]))), boom: P.boom, src: pics }))
              : '&photo=' + encodeURIComponent(srcUrl)) + '&send=1' + pvParentQ();
       } }
-    panel.querySelector('#pvTry').href = 'index.html#try=' + encodeURIComponent(JSON.stringify(fromEditor())) +
+    document.getElementById('pvTry').href = 'index.html#try=' + encodeURIComponent(JSON.stringify(fromEditor())) +
       (P ? '&cycle=' + encodeURIComponent(JSON.stringify({ anim: Object.fromEntries(Object.entries(P.anim).filter(([k]) => !animOff.has(byLabel[k]))), boom: P.boom, src: P.src || undefined })) : '') + pvParentQ(); // a cycle: the editor opens in cycle mode with this motion
     const changed = JSON.stringify(st) !== JSON.stringify(original) || !!(P && (P.retimed || P.boom !== P.boom0 || P.hold !== P.hold0)) || animOff.size > 0;
-    panel.querySelector('#pvUndo').classList.toggle('off', !changed);
+    document.getElementById('pvUndo').classList.toggle('off', !changed);
   };
   // RE-MAKE THE PHOTO: at most once per screen refresh, always with the latest settings. The editor draws,
   // and its canvas is copied straight onto a canvas laid over the photo (instant). The <img> underneath
@@ -939,7 +944,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
       if (offVals.has(id)) { const v = offVals.get(id); offVals.delete(id); cell.classList.remove('off'); setVal(inp, v); }
       else if (+inp.value !== +inp.min) { offVals.set(id, +inp.value); cell.classList.add('off'); setVal(inp, +inp.min); }
     };
-    panel.querySelector('#pvUndo').addEventListener('click', () => { offVals.clear(); panel.querySelectorAll('.pvCell[data-id].off').forEach(c => c.classList.remove('off')); });
+    document.getElementById('pvUndo').addEventListener('click', () => { offVals.clear(); panel.querySelectorAll('.pvCell[data-id].off').forEach(c => c.classList.remove('off')); });
     const cellsNow = () => [...panel.querySelectorAll('.pvCell[data-id]')].filter(c => c.offsetParent);
     const distTo = (r, x, y) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
     panel.addEventListener('pointerdown', (e) => {
@@ -974,7 +979,7 @@ function pvBuildControls(panel, im, look, ed, C, shownUrl, P, srcUrl) {
   if (P) panel.querySelector('#pvHold').addEventListener('click', () => { const steps = [0, 1000, 2000, 4000]; P.setHold(steps[(steps.indexOf(P.hold) + 1) % steps.length] ?? 0); sync(); });
   if (P) panel.querySelector('#pvBoom').addEventListener('click', () => { P.setBoom(!P.boom); sync(); if (!(window.__pvPrettyBoom && window.__pvPrettyBoom(P.boom)) && P.onEdit) P.onEdit(); });
   panel.querySelectorAll('.pvGrid .pvCell[data-id]').forEach(c => { const inp = c.querySelector('input'); inp.addEventListener('input', () => { st.sliders[c.dataset.id] = +inp.value; sync(); remake(); }); });
-  panel.querySelector('#pvUndo').addEventListener('click', (e) => {
+  document.getElementById('pvUndo').addEventListener('click', (e) => {
     e.preventDefault();
     Object.assign(st, JSON.parse(JSON.stringify(original))); st.sliders = JSON.parse(JSON.stringify(original.sliders));
     delete st.crop; // (and the crop back to how it was cut)
@@ -1860,6 +1865,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #ecDestList .dWin { overflow: hidden; position: relative;
     -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 5px, #000 calc(100% - 5px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 5px, #000 calc(100% - 5px), transparent 100%); }
   #ecDestList .dTrack { will-change: transform; }
+  #ecDestList .dPage { transition: opacity 0.42s ease; }
   #ecDestList .dMore { font-size: 8.5px; padding-left: 11px; }
   #eventCard.grouped #ecDestList { display: flex; }
   #eventCard.grouped #ecRecvGroup > .ecRoute, #eventCard.grouped #ecMeta { display: none; }
@@ -2950,20 +2956,14 @@ function drawSun(c, p, r) {
   // (each colour pushed further from grey — SUN_SAT — and a touch more opaque: more vibrant and saturated)
   const bodyOf = (pw) => { const body = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R2);
     for (const [at, v] of sunStopsNow()) { const L = 0.3 * v[0] + 0.59 * v[1] + 0.11 * v[2], sat = (x) => Math.round(Math.max(0, Math.min(255, L + (x - L) * SUN_SAT)));
-      const g = amber ? Math.round(sat(v[1]) * 0.66) : sat(v[1]), b = amber ? Math.round(sat(v[2]) * 0.22) : sat(v[2]); // (amber: the greens and blues drawn down)
+      // (light mode: the sun's thin outer edge leans warm-pink rather than yellow — see-through yellow over the blue sea
+      // mixed to green; a pinker edge over blue just softens to a warm grey-blue)
+      const edge = amber ? 0 : Math.max(0, Math.min(1, (at - 0.45) / 0.35));
+      const g = amber ? Math.round(sat(v[1]) * 0.66) : Math.round(sat(v[1]) * (1 - 0.3 * edge)), b = amber ? Math.round(sat(v[2]) * 0.22) : Math.round(Math.min(255, sat(v[2]) + 70 * edge)); // (amber: the greens and blues drawn down)
       body.addColorStop(at, `rgba(${sat(v[0])},${g},${b},${Math.pow(v[3], pw).toFixed(3)})`); }
     return body; };
   c.beginPath(); c.arc(p[0], p[1], R2, 0, Math.PI * 2);
-  if (amber) { c.fillStyle = bodyOf(1); c.fill(); }
-  else {
-    // (light mode: see-through yellow laid straight over the blue sea mixes to a muddy green. So a soft cream glow goes
-    // down under the sun first — its yellow fades into cream, and the cream into the blue, which only ever reads as a
-    // paler, warmer blue — never green)
-    const cr = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R2 * 1.7);
-    cr.addColorStop(0, 'rgba(255, 246, 226, 0.95)'); cr.addColorStop(0.45, 'rgba(255, 246, 226, 0.8)'); cr.addColorStop(0.75, 'rgba(255, 244, 228, 0.3)'); cr.addColorStop(1, 'rgba(255, 244, 228, 0)');
-    c.beginPath(); c.arc(p[0], p[1], R2 * 1.7, 0, Math.PI * 2); c.fillStyle = cr; c.fill();
-    c.beginPath(); c.arc(p[0], p[1], R2, 0, Math.PI * 2); c.fillStyle = bodyOf(1); c.fill();
-  }
+  c.fillStyle = bodyOf(1); c.fill();
   c.globalAlpha = 1;
 }
 
@@ -7980,24 +7980,24 @@ function renderGroupCard(rep) {
     return it;
   };
   if (list.length <= DEST_SHOW) { list.forEach(e => box.appendChild(item(e))); return; }
-  const win = document.createElement('div'), track = document.createElement('div'); win.className = 'dWin'; track.className = 'dTrack';
-  // (the first DEST_SHOW again at the end, so the loop round is seamless)
-  for (const e of list.concat(list.slice(0, DEST_SHOW))) track.appendChild(item(e));
-  win.appendChild(track); box.appendChild(win);
-  const more = document.createElement('div'); more.className = 'dt dMore'; more.textContent = '+' + (list.length - DEST_SHOW) + ' more'; box.appendChild(more);
-  requestAnimationFrame(() => {
-    const h = track.firstChild ? track.firstChild.offsetHeight + 1 : 0; if (!h) return;
-    win.style.height = (h * DEST_SHOW - 1) + 'px';
-    let i = 0;
-    destTickT = setInterval(() => {
-      if (!box.isConnected || box.dataset.sig !== sig) return clearInterval(destTickT);
-      if (win.matches(':hover') && !matchMedia('(hover: none)').matches) return; // (a mouse resting on it holds it still)
-      i++; track.style.transition = 'transform 0.9s cubic-bezier(.45,.05,.35,1)'; track.style.transform = 'translateY(' + (-h * i) + 'px)';
-      if (i === list.length) setTimeout(() => { if (box.dataset.sig !== sig) return; i = 0; track.style.transition = 'none'; track.style.transform = 'translateY(0)'; }, 950); // (round again, unseen)
-    }, DEST_TICK_MS);
-  });
+  // MORE THAN DEST_SHOW: no scrolling (a row sliding past the top got cut in half). They show a page of DEST_SHOW at a
+  // time, whole rows only, and every few seconds the page softly fades to the next — the box holding its height, so
+  // a short last page doesn't make the card jump
+  const page = document.createElement('div'); page.className = 'dPage'; box.appendChild(page);
+  const more = document.createElement('div'); more.className = 'dt dMore'; box.appendChild(more);
+  const pages = Math.ceil(list.length / DEST_SHOW); let pi = 0;
+  const show = () => { page.textContent = ''; list.slice(pi * DEST_SHOW, pi * DEST_SHOW + DEST_SHOW).forEach(e => page.appendChild(item(e)));
+    const a = pi * DEST_SHOW + 1, b = Math.min(list.length, pi * DEST_SHOW + DEST_SHOW); more.textContent = (a === b ? a : a + '–' + b) + ' of ' + list.length; };
+  show();
+  requestAnimationFrame(() => { const h = page.offsetHeight; if (h) page.style.minHeight = h + 'px'; });
+  destTickT = setInterval(() => {
+    if (!box.isConnected || box.dataset.sig !== sig) return clearInterval(destTickT);
+    if (page.matches(':hover') && !matchMedia('(hover: none)').matches) return; // (a mouse resting on it holds it still)
+    page.style.opacity = '0';
+    setTimeout(() => { if (box.dataset.sig !== sig) return; pi = (pi + 1) % pages; show(); page.style.opacity = '1'; }, 420);
+  }, DEST_TICK_MS);
 }
-const DEST_SHOW = 3, DEST_TICK_MS = 2800;
+const DEST_SHOW = 3, DEST_TICK_MS = 3600;
 let destTickT = 0;
 function renderCard() {
   const ev = events.find(e => evKey(e) === selectedKey);

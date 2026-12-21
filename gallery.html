@@ -3514,9 +3514,11 @@ function updateSpinGlow() {
 // own slow rate, brighter the stronger the pulse
 const STAR_N = 1500; // (mostly single pixels, some a little bigger, a few big ones)
 let starList = null, starCv = null, starCtx = null, starShown = false;
-let starOmega = 0, starGamma = null, starAt = 0; // the globe's spin (rad/s, eased) — stars near it are swept along in its wake
+let starOmega = 0, starGamma = null, starAt = 0, starPhi = 0, starPhiV = 0, starVis = 0; // the spin (rad/s, eased); the wake's drift (a soft spring); how visible the stars are
 function drawStars(glow) {
   if (!starCv) { starCv = document.getElementById('stars'); if (!starCv) return; starCtx = starCv.getContext('2d'); }
+  // (they come out with the pulse, and fade away slowly after it, rather than all going out at once)
+  { const dtV = starAt ? Math.min(100, performance.now() - starAt) : 16.7; starVis = glow > starVis ? starVis + (glow - starVis) * (1 - Math.exp(-dtV / 120)) : starVis + (glow - starVis) * (1 - Math.exp(-dtV / 1400)); if (starVis < 0.005) starVis = 0; glow = starVis; }
   const on = glow > 0.01 && document.documentElement.classList.contains('dark') && !in3D;
   if (!on && !starShown) return;
   const W = starCv.clientWidth, H = starCv.clientHeight, dpr = window.devicePixelRatio || 1, PW = Math.round(W * dpr), PH = Math.round(H * dpr);
@@ -3542,9 +3544,13 @@ function drawStars(glow) {
   // the rim, less further out) and settle back when it stops
   { const now = performance.now(), dt = starAt ? Math.min(100, now - starAt) : 16.7; starAt = now;
     let dg = starGamma == null ? 0 : rotationGamma - starGamma; dg = ((dg + 540) % 360) - 180; starGamma = rotationGamma;
-    const w = dg * Math.PI / 180 / Math.max(1, dt) * 1000; starOmega += (w - starOmega) * (1 - Math.exp(-dt / 380)); if (Math.abs(starOmega) < 1e-3) starOmega = 0; }
+    const w = dg * Math.PI / 180 / Math.max(1, dt) * 1000; starOmega += (w - starOmega) * (1 - Math.exp(-dt / 250));
+    // the drift follows the spin on a soft, well-damped spring: it gathers gently and, when the spin stops, settles
+    // back slowly with no jolt (a few hundredths of a radian at most — barely a nudge)
+    const tgt = Math.max(-0.035, Math.min(0.035, starOmega * 0.006)), sdt = dt / 1000, K = 9, D = 2 * Math.sqrt(K) * 1.05;
+    starPhiV += (K * (tgt - starPhi) - D * starPhiV) * sdt; starPhi += starPhiV * sdt; if (Math.abs(starPhi) < 1e-5 && Math.abs(starPhiV) < 1e-5) starPhi = starPhiV = 0; }
   const k = transform.k, cx0 = (transform.x + k * discCenter.x) * dpr, cy0 = (transform.y + k * discCenter.y) * dpr, R = k * discRadius * dpr;
-  const sweep = Math.max(-0.14, Math.min(0.14, starOmega * 0.03)); // (a slight drift, no streaks) // (rad of drag at the rim)
+  const sweep = starPhi; // (rad of drag at the rim)
   for (const st of starList) {
     const tw = 0.5 + 0.5 * Math.sin(t * st.w + st.ph), pk = Math.max(0, tw - st.on) / (1 - st.on);
     const a = Math.min(1, glow * st.b * pk * pk * 1.9);
@@ -3552,7 +3558,7 @@ function drawStars(glow) {
     const col = st.warm ? '255,220,180' : '236,240,255';
     let x = st.x * PW, y = st.y * PH;
     if (sweep) { const dx = x - cx0, dy = y - cy0, d = Math.hypot(dx, dy), out = (d - R) / R;
-      if (out > -0.05 && out < 1.2) { const f = Math.exp(-Math.max(0, out) / 0.35), an = sweep * f, cs = Math.cos(an), sn = Math.sin(an);
+      if (out > -0.05 && out < 4) { const f = 1 / (1 + Math.pow(Math.max(0, out) / 0.4, 2)), /* (a gentle falloff, no edge) */ an = sweep * f, cs = Math.cos(an), sn = Math.sin(an);
         x = cx0 + dx * cs - dy * sn; y = cy0 + dx * sn + dy * cs; } }
     x = Math.round(x); y = Math.round(y); // (drifted: they keep their brightness — only their place moves)
     c.fillStyle = `rgba(${col},${a.toFixed(3)})`;
@@ -10511,6 +10517,7 @@ function isIdle(now) {
     && !projAnim && !gammaAnim
     && !(moonIntroActive() || glowIntroActive()) // keep drawing smoothly while the moon and sun settle in
     && Math.abs(spinVelocity) <= 0.01
+    && starVis < 0.01 && Math.abs(starPhi) < 5e-4 // (stars still fading / settling: keep it smooth)
     && now >= introUntil // the first-load pop-ups run smoothly
     && now - lastActivity > IDLE_AFTER_MS;
 }

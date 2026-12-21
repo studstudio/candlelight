@@ -6694,6 +6694,31 @@ function initTerrainMap() {
   // the card in 3D stays a plain flat 2D card: it just slides along with its light on screen, in step with every
   // frame the map draws (it never tilts or turns itself)
   terrainMapInstance.on('render', () => { if (in3D) positionCard(); });
+  { // A PINCH HALF ON THE CARD (3D): the map only sees fingers that land on it, so with one finger on the card and one
+    // on the map it saw a single finger and the pinch did nothing. Such a pinch is followed here instead: zoom and
+    // turn about the point between the two fingers, as the map's own pinch does
+    const m = terrainMapInstance, onCard = (t) => cardEl.contains(t.target);
+    let mp = null;
+    const pts = (e) => [e.touches[0], e.touches[1]].map(t => [t.clientX, t.clientY]);
+    const rel = (q) => { const r = m.getContainer().getBoundingClientRect(); return [q[0] - r.left, q[1] - r.top]; };
+    document.addEventListener('touchstart', (e) => {
+      if (!in3D || e.touches.length !== 2) { if (e.touches.length !== 2) mp = null; return; }
+      const a = onCard(e.touches[0]), b = onCard(e.touches[1]); if (a === b) { mp = null; return; } // (both on the map: the map does it; both on the card: it's the card's)
+      const [p0, p1] = pts(e), mid = rel([(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2]);
+      mp = { d0: Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, a0: Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), z0: m.getZoom(), b0: m.getBearing(), ll: m.unproject(mid) };
+      if (e.cancelable) e.preventDefault();
+    }, { capture: true, passive: false });
+    document.addEventListener('touchmove', (e) => {
+      if (!mp || !in3D || e.touches.length !== 2) return;
+      if (e.cancelable) e.preventDefault();
+      const [p0, p1] = pts(e), mid = rel([(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2]);
+      const z = mp.z0 + Math.log2((Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1) / mp.d0), b = mp.b0 - (Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) - mp.a0) * 180 / Math.PI;
+      m.jumpTo({ zoom: Math.max(m.getMinZoom(), Math.min(m.getMaxZoom(), z)), bearing: b });
+      const q = m.project(mp.ll); m.panBy([q.x - mid[0], q.y - mid[1]], { animate: false }); // (the point the fingers hold stays under them)
+    }, { capture: true, passive: false });
+    const end = (e) => { if (mp && e.touches.length < 2) mp = null; };
+    document.addEventListener('touchend', end, { capture: true }); document.addEventListener('touchcancel', end, { capture: true });
+  }
   { // DOUBLE TAP (3D): zooms out a step about the spot, like the flat map
     const m = terrainMapInstance, out = (x, y) => { if (!in3D) return; const ll = m.unproject([x, y]); m.easeTo({ zoom: m.getZoom() - 1, around: ll, duration: 380 }); };
     let lastTap = null, touchOutAt = 0;

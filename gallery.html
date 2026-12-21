@@ -2934,7 +2934,7 @@ function drawSun(c, p, r) {
   // faint wide glow (blooms out on load)
   const sg = 1; // (no fade-in: the sun is simply there from the first frame — its slow bloom on load looked off)
   const sp = halfSpinPulse('sun'); // spinning: the halo swells and brightens in pulses, like the routes
-  const gR = r * (1.1 + 2.3 * sg) * (1 + 0.5 * sp); // grows from snug to its full 3.4 r
+  const gR = r * (1.1 + 2.3 * sg) * (1 + 0.5 * sp) * (document.documentElement.classList.contains('dark') ? 1 : 0.68); // grows from snug to its full 3.4 r (light mode: a tighter halo, ~2.3 r)
   c.save(); c.globalAlpha = sg;
   const glow = c.createRadialGradient(p[0], p[1], r * 0.5, p[0], p[1], gR), amber = document.documentElement.classList.contains('dark'); // (dark mode: a deep amber sun)
   // (a creamy, near-white warmth: a yellow wash laid thinly over the blue ocean reads as green)
@@ -2958,11 +2958,10 @@ function drawSun(c, p, r) {
   // (each colour pushed further from grey — SUN_SAT — and a touch more opaque: more vibrant and saturated)
   const bodyOf = (pw) => { const body = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R2);
     for (const [at, v] of sunStopsNow()) { const L = 0.3 * v[0] + 0.59 * v[1] + 0.11 * v[2], sat = (x) => Math.round(Math.max(0, Math.min(255, L + (x - L) * SUN_SAT)));
-      // (light mode: the sun's thin outer edge leans warm-pink rather than yellow — see-through yellow over the blue sea
-      // mixed to green; a pinker edge over blue just softens to a warm grey-blue)
-      const edge = amber ? 0 : Math.max(0, Math.min(1, (at - 0.45) / 0.35));
-      const g = amber ? Math.round(sat(v[1]) * 0.66) : Math.round(sat(v[1]) * (1 - 0.3 * edge)), b = amber ? Math.round(sat(v[2]) * 0.22) : Math.round(Math.min(255, sat(v[2]) + 70 * edge)); // (amber: the greens and blues drawn down)
-      body.addColorStop(at, `rgba(${sat(v[0])},${g},${b},${Math.pow(v[3], pw).toFixed(3)})`); }
+      const g = amber ? Math.round(sat(v[1]) * 0.66) : sat(v[1]), b = amber ? Math.round(sat(v[2]) * 0.22) : sat(v[2]); // (amber: the greens and blues drawn down)
+      // (light mode: the see-through outer edge drawn in tighter — a narrower fringe of faint yellow over the blue
+      // sea, where it mixed to green)
+      body.addColorStop(amber || at <= 0.5 ? at : 0.5 + (at - 0.5) * 0.55, `rgba(${sat(v[0])},${g},${b},${Math.pow(v[3], pw).toFixed(3)})`); }
     return body; };
   c.beginPath(); c.arc(p[0], p[1], R2, 0, Math.PI * 2);
   c.fillStyle = bodyOf(1); c.fill();

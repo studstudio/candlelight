@@ -2936,13 +2936,24 @@ function drawSun(c, p, r) {
     if (amber) { u.addColorStop(0, 'rgba(255, 214, 150, 1)'); u.addColorStop(0.45, 'rgba(255, 176, 80, 0.9)'); u.addColorStop(0.8, 'rgba(235, 130, 40, 0.35)'); u.addColorStop(1, 'rgba(220, 110, 30, 0)'); }
     else { u.addColorStop(0, 'rgba(255, 246, 228, 1)'); u.addColorStop(0.45, 'rgba(255, 240, 215, 0.9)'); u.addColorStop(0.8, 'rgba(255, 232, 205, 0.35)'); u.addColorStop(1, 'rgba(255, 228, 200, 0)'); }
     c.beginPath(); c.arc(p[0], p[1], R2, 0, Math.PI * 2); c.fillStyle = u; c.fill(); }
-  const body = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R2);
   // (each colour pushed further from grey — SUN_SAT — and a touch more opaque: more vibrant and saturated)
-  for (const [at, v] of sunStopsNow()) { const L = 0.3 * v[0] + 0.59 * v[1] + 0.11 * v[2], sat = (x) => Math.round(Math.max(0, Math.min(255, L + (x - L) * SUN_SAT)));
-    const g = amber ? Math.round(sat(v[1]) * 0.66) : sat(v[1]), b = amber ? Math.round(sat(v[2]) * 0.22) : sat(v[2]); // (amber: the greens and blues drawn down)
-    body.addColorStop(at, `rgba(${sat(v[0])},${g},${b},${v[3].toFixed(3)})`); }
+  const bodyOf = (pw) => { const body = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R2);
+    for (const [at, v] of sunStopsNow()) { const L = 0.3 * v[0] + 0.59 * v[1] + 0.11 * v[2], sat = (x) => Math.round(Math.max(0, Math.min(255, L + (x - L) * SUN_SAT)));
+      const g = amber ? Math.round(sat(v[1]) * 0.66) : sat(v[1]), b = amber ? Math.round(sat(v[2]) * 0.22) : sat(v[2]); // (amber: the greens and blues drawn down)
+      body.addColorStop(at, `rgba(${sat(v[0])},${g},${b},${Math.pow(v[3], pw).toFixed(3)})`); }
+    return body; };
   c.beginPath(); c.arc(p[0], p[1], R2, 0, Math.PI * 2);
-  c.fillStyle = body; c.fill(); c.globalAlpha = 1;
+  if (amber) { c.fillStyle = bodyOf(1); c.fill(); }
+  else {
+    // (light mode: see-through yellow laid straight over the blue sea mixes to a muddy green. So a soft cream glow goes
+    // down under the sun first — its yellow fades into cream, and the cream into the blue, which only ever reads as a
+    // paler, warmer blue — never green)
+    const cr = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], R2 * 1.7);
+    cr.addColorStop(0, 'rgba(255, 246, 226, 0.95)'); cr.addColorStop(0.45, 'rgba(255, 246, 226, 0.8)'); cr.addColorStop(0.75, 'rgba(255, 244, 228, 0.3)'); cr.addColorStop(1, 'rgba(255, 244, 228, 0)');
+    c.beginPath(); c.arc(p[0], p[1], R2 * 1.7, 0, Math.PI * 2); c.fillStyle = cr; c.fill();
+    c.beginPath(); c.arc(p[0], p[1], R2, 0, Math.PI * 2); c.fillStyle = bodyOf(1); c.fill();
+  }
+  c.globalAlpha = 1;
 }
 
 // MOON INTRO: on page load the moon shows full, then the shadow slides across like a slow eyelid
@@ -4295,35 +4306,26 @@ function enter3DCluster(mem) {
     // as far as the point where the row's icons start to come apart (then 3D takes it the rest of the way)
     let dm = Infinity; for (let i = 0; i < mem.length; i++) for (let j = i + 1; j < mem.length; j++) { const d = Math.hypot(mem[i].x - mem[j].x, mem[i].y - mem[j].y); if (d > 0.3) dm = Math.min(dm, d); }
     const k2 = Math.max(k * 2, Math.min(k * 3000, isFinite(dm) ? k * BAR_JOIN_PX * 1.1 / dm : k * 6));
-    dive = Math.min(2000, 800 + 220 * Math.log2(k2 / k)); // (a long dive takes a little longer)
+    dive = Math.min(3400, 2000 + 260 * Math.log2(k2 / k)); // (slow and even — and the 3D map is fetched meanwhile, so it's ready when the dive ends)
     const ux = mem.reduce((t, it) => t + it.x, 0) / mem.length / k, uy = mem.reduce((t, it) => t + it.y, 0) / mem.length / k;
     const g = rotationGamma * Math.PI / 180, dx = ux - discCenter.x, dy = uy - discCenter.y;
     const vx = discCenter.x + dx * Math.cos(g) - dy * Math.sin(g), vy = discCenter.y + dx * Math.sin(g) + dy * Math.cos(g);
     const r = canvas.getBoundingClientRect(), cxS = r.width / 2, cyS = r.height * 0.45; // (and brings the row to the middle as it goes)
     clusterHoldK = Math.max(clusterHoldK, k2 * 1.2); // (this dive mustn't trip the ordinary switch into 3D on its own)
     if (k2 > 38) zoomBehavior.scaleExtent([zoomBehavior.scaleExtent()[0], k2 * 1.3]);
-    d3.select(canvas).interrupt().transition().duration(dive).ease(d3.easeCubicIn).call(zoomBehavior.transform, d3.zoomIdentity.translate(cxS - k2 * vx, cyS - k2 * vy).scale(k2)); }
-  // a soft fade over the map while 3D gets ready behind it: the close-up's tiles are fetched first, then the view
-  // steps back a little and the fade lifts, and the camera drifts gently in onto tiles that are already there
-  const fadeEl = document.getElementById('transitionFade'), ink = document.getElementById('transitionCoords');
-  if (ink) ink.textContent = '';
-  transitioning = true; setTimeout(() => { fadeEl.style.transitionDuration = '420ms'; fadeEl.classList.add('active'); }, Math.max(300, dive - 420)); // (over the last of the dive)
-  const settle = (m, ms) => new Promise((res) => { let done = false; const f = () => { if (!done) { done = true; res(); } }; m.once('idle', f); setTimeout(f, ms); });
-  const lift = () => { fadeEl.style.transitionDuration = '700ms'; fadeEl.classList.remove('active'); setTimeout(() => { transitioning = false; }, 700); };
+    d3.select(canvas).interrupt().transition().duration(dive).ease(d3.easeSinInOut).call(zoomBehavior.transform, d3.zoomIdentity.translate(cxS - k2 * vx, cyS - k2 * vy).scale(k2)); }
+  loadMapLibre().catch(() => {}); // (fetched during the dive)
+  // NO DARK PAUSE: the flat map stays up through the whole dive while 3D is fetched; at the end 3D takes over in its
+  // usual crossfade and carries on in, gently, until each light stands on its own
+  transitioning = true;
   setTimeout(async () => {
     try {
-      await enter3D(lon, lat);
-      const m = terrainMapInstance; if (!in3D || !m) { lift(); return; }
-      enteredAt = performance.now() + 6000; // (none of this is a zoom-out to leave 3D on)
-      const zEnd = Math.max(m.getZoom(), z), zStart = Math.max(m.getZoom(), zEnd - 1.1);
-      m.jumpTo({ center: [lon, lat], zoom: zEnd, pitch: 55 }); await settle(m, 3500);   // the close-up's tiles, cached
-      m.jumpTo({ center: [lon, lat], zoom: zStart, pitch: 42 }); await settle(m, 1800); // where the drift starts from
-      if (!in3D) { lift(); return; }
-      lift();
-      enteredAt = performance.now() + 3000;
-      m.easeTo({ center: [lon, lat], zoom: zEnd, pitch: 55, duration: 2800, easing: (t) => -(Math.cos(Math.PI * t) - 1) / 2 }); // (a slow, even sine: no lurch at either end)
-    } catch (e) { lift(); }
-  }, dive + 50);
+      transitioning = false; await enter3D(lon, lat);
+      const m = terrainMapInstance; if (!in3D || !m) return;
+      enteredAt = performance.now() + 4000; // (none of this is a zoom-out to leave 3D on)
+      m.easeTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), z), pitch: 55, duration: 3000, easing: (t) => -(Math.cos(Math.PI * t) - 1) / 2 });
+    } catch (e) { transitioning = false; }
+  }, dive + 30);
   return true;
 }
 

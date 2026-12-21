@@ -4133,10 +4133,12 @@ let tap3DTimer = 0, dblAt = 0;
 // DOUBLE TAP ZOOMS OUT (not in): about the spot tapped, by half. (d3 runs this handler for a mouse double-click
 // and for its own touch double-tap alike.) Docked, the globe isn't zoomed at all.
 d3.select(canvas).on('dblclick.zoom', function (event) {
-  clearTimeout(tap3DTimer); dblAt = performance.now(); // (the first of the two taps doesn't go into 3D, nor the second)
   if (docked || in3D || transitioning) return;
   const t = event.changedTouches ? event.changedTouches[0] : event, r = canvas.getBoundingClientRect();
   const px = t.clientX - r.left, py = t.clientY - r.top, k0 = transform.k, k1 = Math.max(zoomBehavior.scaleExtent()[0], k0 / 2);
+  { const h = hitTestEvents(px, py); if (h && h.part !== 'route') return; } // (two quick taps on a light are that light's taps — its card, then 3D — not a zoom out)
+  if (cardEl.classList.contains('open') && cardEl.contains(document.elementFromPoint(t.clientX, t.clientY))) return;
+  clearTimeout(tap3DTimer); dblAt = performance.now(); // (the first of the two taps doesn't go into 3D, nor the second)
   const target = d3.zoomIdentity.translate(px - (px - transform.x) * k1 / k0, py - (py - transform.y) * k1 / k0).scale(k1);
   d3.select(canvas).interrupt().transition().duration(380).ease(d3.easeCubicOut).call(zoomBehavior.transform, target);
   wake();

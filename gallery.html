@@ -4396,6 +4396,7 @@ canvas.addEventListener('click', (e) => {
     if (peekEl && !peekEl.classList.contains('fading')) { if (canvasDownAt > peekOpenedAt) peekFadeNow(); return; }
     const mx = e.clientX - rect.left, my = e.clientY - rect.top;
     const hit = hitTestEvents(mx, my);
+    if (performance.now() - dblAt < 500) return; // (that tap was the second of a double tap, already handled: see ONE TAP INTO 3D)
     // DOUBLE TAP: two taps on open map (not on a light) close together in time and place → zoom out
     { const now = performance.now(), onLight = !!(hit && hit.part !== 'route'), lt = lastMapTap;
       lastMapTap = { t: now, x: mx, y: my, onLight };
@@ -4462,13 +4463,41 @@ canvas.addEventListener('click', (e) => {
   if (docked) {
     undockWithFade(lonlat[0], lonlat[1]);
   }
-  // (open map: a tap on empty map does nothing. Into 3D only by tapping an already selected light again — or by
-  // zooming in past the flat map's limit. Empty-map taps used to go into 3D, and the first tap of a double tap often
-  // did, before the second could cancel it)
+  // (open map: a tap on empty map goes into 3D — after a moment's wait for a possible second tap; that's done from
+  // the touches, see ONE TAP INTO 3D)
 });
 
 let canvasDownAt = 0;
 canvas.addEventListener('pointerdown', () => { canvasDownAt = performance.now(); }, true);
+// ONE TAP INTO 3D, TWO TAPS OUT — on the open map, from the fingers themselves (Safari often sends no click at all
+// for the second tap of a quick double, so clicks can't tell the two apart). A single tap on empty map (no card open,
+// not on a light) waits a third of a second: a second tap in that time makes it a double tap — zoom out — and the
+// 3D trip is called off; so does a pan or pinch starting in that time. Nothing else follows: into 3D there
+const TAP3D_WAIT_MS = 300;
+{ let st = null, pend = null;
+  const cancelPend = () => { if (pend) { clearTimeout(pend.timer); pend = null; } };
+  canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { st = null; cancelPend(); return; }
+    const r = canvas.getBoundingClientRect(), t = e.touches[0];
+    st = { x: t.clientX - r.left, y: t.clientY - r.top, t: performance.now(), moved: false,
+      second: !!(pend && Math.hypot(t.clientX - r.left - pend.x, t.clientY - r.top - pend.y) < 48),
+      eligible: !docked && !in3D && !transitioning && !cardEl.classList.contains('open') && !(peekEl && !peekEl.classList.contains('fading')) };
+    if (pend) { clearTimeout(pend.timer); } // (a finger down again: no 3D trip from the first tap, whatever this turns out to be)
+  }, { passive: true, capture: true });
+  canvas.addEventListener('touchmove', (e) => {
+    if (!st) return; const r = canvas.getBoundingClientRect(), t = e.touches[0];
+    if (e.touches.length !== 1 || Math.hypot(t.clientX - r.left - st.x, t.clientY - r.top - st.y) > 10) { st.moved = true; pend = null; }
+  }, { passive: true, capture: true });
+  canvas.addEventListener('touchend', (e) => {
+    const s0 = st; st = null; if (!s0 || s0.moved || e.touches.length || performance.now() - s0.t > 350) { pend = null; return; }
+    if (s0.second) { pend = null; dblAt = performance.now(); doubleTapOut(s0.x, s0.y); return; } // two taps: out
+    pend = null;
+    if (!s0.eligible || hitTestEvents(s0.x, s0.y)) return; // (lights, routes, an open card: the tap handler has them)
+    const ll = lonLatAtScreenPoint(s0.x, s0.y); if (!ll) return;
+    pend = { x: s0.x, y: s0.y, timer: setTimeout(() => { pend = null; if (!docked && !in3D && !transitioning && !cardEl.classList.contains('open')) enter3D(ll[0], ll[1]); }, TAP3D_WAIT_MS) };
+  }, { passive: true, capture: true });
+  canvas.addEventListener('touchcancel', () => { st = null; cancelPend(); }, { passive: true, capture: true });
+}
 // a cluster row too tight for the flat map: into 3D over the row's middle, then close in (and look down more
 // steeply) until its lights stand apart on screen, all of them still in view
 function enter3DCluster(mem) {

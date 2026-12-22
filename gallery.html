@@ -7032,6 +7032,9 @@ function initTerrainMap() {
       lastTap = { t: now, x, y };
     }, { passive: true });
   }
+  // BOOKMARK "nudge fix": these nudges are a workaround. The likely real cause: MapLibre cancels tile requests under
+  // way when the zoom changes (cancelPendingTileRequestsWhileZooming, on by default) and after a programmatic move
+  // sometimes doesn't ask again. Plan: turn that off, keep the failed-tile retry, then try without the nudges
   // TILES AFTER A FLIGHT: after a long programmatic move the map sometimes stops asking for the tiles where it
   // landed until the camera is touched again. So once a move ends, if tiles are still missing, the camera is
   // nudged by a hair (the same thing a touch does) a few times while they come in
@@ -7082,18 +7085,28 @@ function initTerrainMap() {
       const ev = selectedKey && events.find(x => evKey(x) === selectedKey), ll = ev && cardAnchor && cardAnchor.part !== 'route' ? lightLonLat(ev, cardAnchor.part) : null;
       const p = pair(e); g = { ...p, b0: m.getBearing(), z0: m.getZoom(), p0: m.getPitch(), around: ll ? { lng: ll[0], lat: ll[1] } : m.getCenter() };
       cardEl.__pinch = true; // (the photo's own one-finger pan stays out of it until every finger lifts)
-      try { m.dragPan.disable(); m.touchZoomRotate.disable(); } catch (er) {}
+      try { m.dragPan.disable(); m.touchZoomRotate.disable(); m.touchPitch.disable(); } catch (er) {} // (the map's own two-finger tilt too: it was left on, and fought this one's tilt frame by frame)
     }, { capture: true, passive: true });
     document.addEventListener('touchmove', (e) => {
       if (!g || e.touches.length < 2) return;
       e.preventDefault();
       const p = pair(e); let da = (p.ang - g.ang) * 180 / Math.PI; da = ((da + 540) % 360) - 180;
-      // tilt: both fingers sliding up or down together (as the map's own two-finger tilt)
-      const dya = p.ay - g.ay, dyb = p.by - g.by, tilt = Math.sign(dya) === Math.sign(dyb) && Math.min(Math.abs(dya), Math.abs(dyb)) > 8 ? (dya + dyb) / 2 : 0;
-      const pitch = Math.max(0, Math.min(m.getMaxPitch(), g.p0 - tilt * 0.45));
-      try { m.easeTo({ bearing: g.b0 - da, pitch, zoom: Math.max(m.getMinZoom(), g.z0 + Math.log2(p.dist / g.dist)), around: g.around, duration: 0 }); } catch (er) {}
+      const dya = p.ay - g.ay, dyb = p.by - g.by, dz = Math.log2(p.dist / g.dist);
+      // ONE GESTURE AT A TIME, decided once and then kept: both fingers sliding up or down together is a TILT (and only
+      // tilts — the slight wobble in the fingers' spacing and angle as they slide no longer jiggles the zoom and the turn),
+      // anything else is a PINCH / TWIST (and doesn't tilt). The tilt used to be re-judged every move against a
+      // threshold, so it flickered on and off — the pitch jumping back and forth: the jitter
+      if (!g.mode) {
+        if (Math.sign(dya) === Math.sign(dyb) && Math.min(Math.abs(dya), Math.abs(dyb)) > 8 && Math.abs(da) < 8 && Math.abs(dz) < 0.12) { g.mode = 'tilt'; g.ty0 = (dya + dyb) / 2; }
+        else if (Math.abs(da) > 6 || Math.abs(dz) > 0.08) { g.mode = 'pinch'; g.da0 = da; g.dz0 = dz; }
+        else return;
+      }
+      try {
+        if (g.mode === 'tilt') m.easeTo({ pitch: Math.max(0, Math.min(m.getMaxPitch(), g.p0 - ((dya + dyb) / 2 - g.ty0) * 0.45)), around: g.around, duration: 0 });
+        else m.easeTo({ bearing: g.b0 - (da - g.da0), zoom: Math.max(m.getMinZoom(), g.z0 + (dz - g.dz0)), around: g.around, duration: 0 });
+      } catch (er) {}
     }, { capture: true, passive: false });
-    const end = (e) => { if (!e.touches.length) cardEl.__pinch = false; if (!g || e.touches.length >= 2) return; g = null; try { m.dragPan.enable(); m.touchZoomRotate.enable(); } catch (er) {} };
+    const end = (e) => { if (!e.touches.length) cardEl.__pinch = false; if (!g || e.touches.length >= 2) return; g = null; try { m.dragPan.enable(); m.touchZoomRotate.enable(); m.touchPitch.enable(); } catch (er) {} };
     document.addEventListener('touchend', end, { capture: true, passive: true });
     document.addEventListener('touchcancel', end, { capture: true, passive: true });
   }

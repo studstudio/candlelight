@@ -11526,12 +11526,12 @@ function tripStripDrawer(cv, a, b, W = 220, H = 30, round = false) {
     pj.rotate([-here[0], -here[1]]).scale(round ? (W / 2 - 2.5) * (1.15 + 0.25 * (1 - Math.sin(Math.PI * e))) : W / 2 / Math.sin(Math.min(80, spanDeg) * Math.PI / 360)); // (the little globe: nearly a whole hemisphere in view, closing in a touch at each end)
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
     if (round) { c.save(); c.beginPath(); c.arc(W / 2, H / 2, W / 2 - 2.5, 0, 6.283); c.clip(); } // (a little round window)
-    c.fillStyle = ocean; c.fillRect(0, 0, W, H);
-    if (land) { c.beginPath(); pth(land); c.fillStyle = round ? 'rgba(255, 255, 255, 0.55)' : landC; c.fill(); } // (the little globe: pale see-through land)
-    c.beginPath(); pth(route); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.55)`; c.lineWidth = 1; c.stroke();
-    c.beginPath(); pth({ type: 'LineString', coordinates: d3.range(0, e + 1e-6, Math.max(e / 24, 1e-3)).map(gi).concat([here]) }); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},1)`; c.lineWidth = 1.6; c.stroke();
-    const end = pj(b); if (end) { c.beginPath(); c.arc(end[0], end[1], 2.2, 0, 6.283); c.fillStyle = `rgba(${SAGE_RGB},1)`; c.fill(); }
-    c.beginPath(); c.arc(W / 2, H / 2, round ? 1.8 : 2.4, 0, 6.283); c.fillStyle = '#fff'; c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.9)`; c.shadowBlur = 6; c.fill(); c.shadowBlur = 0;
+    if (!round) { c.fillStyle = ocean; c.fillRect(0, 0, W, H); } // (the little globe: no sea, see-through)
+    if (land) { c.beginPath(); pth(land); c.fillStyle = round ? 'rgba(255, 255, 255, 0.28)' : landC; c.fill(); } // (the little globe: faint see-through land)
+    if (!round) { c.beginPath(); pth(route); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.55)`; c.lineWidth = 1; c.stroke();
+    c.beginPath(); pth({ type: 'LineString', coordinates: d3.range(0, e + 1e-6, Math.max(e / 24, 1e-3)).map(gi).concat([here]) }); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},1)`; c.lineWidth = 1.6; c.stroke(); } // (the little globe: no line — just the white dot heading for the red one)
+    const end = pj(b); if (end) { c.beginPath(); c.arc(end[0], end[1], round ? 1.4 : 2.2, 0, 6.283); c.fillStyle = `rgba(${SAGE_RGB},1)`; c.fill(); }
+    c.beginPath(); c.arc(W / 2, H / 2, round ? 1.3 : 2.4, 0, 6.283); c.fillStyle = '#fff'; c.shadowColor = `rgba(${LIGHT_GREEN_RGB},0.9)`; c.shadowBlur = round ? 3 : 6; c.fill(); c.shadowBlur = 0;
     if (round) { c.restore(); // (the loading ring round the edge)
       c.beginPath(); c.arc(W / 2, H / 2, W / 2 - 1.2, 0, 6.283); c.strokeStyle = 'rgba(240, 230, 210, 0.22)'; c.lineWidth = 1.2; c.stroke();
       if (prog > 0) { c.beginPath(); c.arc(W / 2, H / 2, W / 2 - 1.2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, prog)); c.strokeStyle = `rgba(${SEL_YEL},0.95)`; c.stroke(); } }

@@ -6155,7 +6155,7 @@ const NIGHT_COLORS = {
     2250,'#353b34', 2600,'#3f4238', 3000,'#4a463b', 3450,'#585244',
     3900,'#67635a', 4300,'#73766d'],
   hillShadow:'#030914', hillHighlight:'#aab6b7', hillAccent:'#41535a', lake:'#0a3048', river:'#315d72',
-  sky:{'sky-color':'#02050d','sky-horizon-blend':0.34,'horizon-color':'#17283c','horizon-fog-blend':0.72,'fog-color':'#08111d','fog-ground-blend':0.72},
+  sky:{'sky-color':'#02050d','sky-horizon-blend':0.34,'horizon-color':'#17283c','horizon-fog-blend':0.72,'fog-color':'#142334','fog-ground-blend':0.72} /* (fog a mid night-blue, near the horizon's own colour, not near-black: over snow the far edge fades instead of cutting off hard) */,
   light:{anchor:'viewport',color:'#d9e7ff',intensity:0.18}
 };
 // ---- building colours by region ----
@@ -7153,7 +7153,7 @@ function computeZoomFloor0(lat) {
 // calling setMinZoom too often) without introducing a second value to
 // oscillate against.
 let lastZoomFloorApplyTime = 0;
-const ZOOM_FLOOR_THROTTLE_MS = 200;
+const ZOOM_FLOOR_THROTTLE_MS = 60; // (was 200: the clamp trailed a fast pan toward the pole by a beat)
 // Circuit breaker: if setMinZoom is somehow still being called in a tight
 // loop (a fixed repro at 79.56°N suggests there's a second cascade this
 // throttle alone isn't catching — possibly involving the weather layer's
@@ -7170,7 +7170,9 @@ function updateZoomFloor(force) {
   if (DEBUG_DISABLE_ZOOM_FLOOR || !terrainMapInstance) return;
   // (not mid-glide: raising the floor under a gliding camera snaps its zoom, which stops the glide dead a moment after
   // it starts — a card's place header "moved a smidgen and stopped". It's applied when the glide ends.)
-  if (!force && terrainMapInstance.isEasing && terrainMapInstance.isEasing()) return;
+  // (…unless the camera is already below where the floor is heading: then it's applied at once, even mid-glide — a
+  // fling toward a pole used to coast on past the ceiling, show the white beyond it, and only clamp when it stopped)
+  if (!force && terrainMapInstance.isEasing && terrainMapInstance.isEasing() && terrainMapInstance.getZoom() >= computeZoomFloor(terrainMapInstance.getCenter().lat)) return;
   const floor = Math.round(computeZoomFloor(terrainMapInstance.getCenter().lat) * 100) / 100;
   if (floor === lastAppliedZoomFloor) return; // nothing actually changed
   const now = performance.now();

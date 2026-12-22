@@ -7104,7 +7104,9 @@ function syncFlatMapToMapLibre() {
   // would see immediately and snap straight back into 3D: a flicker loop
   // that looks like an unwanted snap and interrupts whatever gesture is in
   // progress on the canvas underneath
-  const k = Math.max(0.25, Math.min(HANDOFF_K * 0.8, equivalentD3Zoom(terrainMapInstance.getZoom(), c.lat)));
+  // (and never inside the flat map's own zoom-in range near its limit HERE — the back button always lands far enough
+  // out that it takes a real zoom in, not a nudge, to go back into 3D)
+  let k = Math.max(0.25, Math.min(HANDOFF_K * 0.8, equivalentD3Zoom(terrainMapInstance.getZoom(), c.lat)));
   const base = projection([c.lng, c.lat]);
   if (!base) return;
   const rad = rotationGamma * Math.PI / 180;
@@ -7112,9 +7114,13 @@ function syncFlatMapToMapLibre() {
   const rx = dx * Math.cos(rad) - dy * Math.sin(rad) + discCenter.x;
   const ry = dx * Math.sin(rad) + dy * Math.cos(rad) + discCenter.y;
   const rect = canvas.getBoundingClientRect();
-  const tx = rect.width / 2 - k * rx, ty = rect.height / 2 - k * ry;
-  handoffGuardK = k * HANDOFF_REARM; // must zoom in a real step past here before 3D can take over again
-  d3.select(canvas).call(zoomBehavior.transform, d3.zoomIdentity.translate(tx, ty).scale(k));
+  const apply = () => { const tx = rect.width / 2 - k * rx, ty = rect.height / 2 - k * ry;
+    handoffGuardK = k * HANDOFF_REARM; // must zoom in a real step past here before 3D can take over again
+    d3.select(canvas).call(zoomBehavior.transform, d3.zoomIdentity.translate(tx, ty).scale(k)); };
+  apply();
+  // then the flat map is drawn there and its own limit for THIS view read (how much sea is showing sets it); if
+  // that left it inside the zoom-in range near the limit, it's set back out to a real step short of it
+  try { draw(); blueShareAt = 0; const lim = handoffK() / HANDOFF_REARM; if (k > lim) { k = Math.max(0.25, lim); apply(); } } catch (e) {}
 }
 
 // EXIT_ZOOM used to be a fixed threshold here (4.5) — removed. The exit

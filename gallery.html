@@ -11567,108 +11567,41 @@ function transport3D(ll, z, off, km, sx, sy) {
   const m = terrainMapInstance, run = ++transportRun;
   const ev = selectedKey && events.find(e => evKey(e) === selectedKey);
   const from = m.getCenter();
-  // NO FLYING: an animated flight made the map fetch every place in between, and the destination still came in late.
-  // Instead the view you're on is held as a still picture (dimmed, gently drifting) with the trip's readout and a
-  // progress line over it; underneath, the map jumps straight to the destination and fetches only that; once its
-  // tiles are in, the still dissolves away and the new place materialises under it
+  // THE FLIGHT (back to the original): the camera glides there, level, at the same height the whole way, with the
+  // trip's readout over it and the little globe in the sun's place showing the journey
+  const dur = Math.max(1900, Math.min(3600, 1500 + km * 0.32));
+  enteredAt = performance.now() + dur; // (the glide isn't a zoom-out to leave 3D on)
+  try { m.easeTo({ center: ll, zoom: z, offset: off, duration: dur, easing: (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, essential: true }); m.once('moveend', () => updateZoomFloor(true)); } catch (e) { return; }
   let hud = document.getElementById('transitHud');
-  if (!hud) { hud = document.createElement('div'); hud.id = 'transitHud'; hud.innerHTML = '<div class="th1"></div><div class="th2"></div><div class="th3"></div><div class="thBar"><div class="thClip"><canvas></canvas></div></div>'; document.querySelector('main').appendChild(hud); }
-  { const old = hud.querySelector('.thBar'); if (old && !old.querySelector('canvas')) old.remove(); }
-  if (!hud.querySelector('.thBar')) hud.insertAdjacentHTML('beforeend', '<div class="thBar"><div class="thClip"><canvas></canvas></div></div>');
-  const [h1, h2, h3] = hud.children, bar = hud.querySelector('.thClip'), strip = hud.querySelector('.thBar canvas');
+  if (!hud) { hud = document.createElement('div'); hud.id = 'transitHud'; hud.innerHTML = '<div class="th1"></div><div class="th2"></div><div class="th3"></div>'; document.querySelector('main').appendChild(hud); }
+  { const old = hud.querySelector('.thBar'); if (old) old.remove(); }
+  const [h1, h2, h3] = hud.children;
   const name = ev ? placeName(cardAnchor && cardAnchor.part === 'sent' ? ev.sentGeo : (ev.downloadGeo || ev.sentGeo)) || '' : '';
-  h1.textContent = ''; h2.textContent = ''; h3.textContent = ''; bar.style.width = '0px';
+  h1.textContent = ''; h2.textContent = ''; h3.textContent = '';
   const mini = document.getElementById('tripMini'); mini.width = 36 * (window.devicePixelRatio || 1); mini.height = mini.width;
   const drawStrip = tripStripDrawer(mini, [from.lng, from.lat], [ll[0], ll[1]], 36, 36, true); let stripAt = 0;
   mini.classList.add('on'); backBtn.classList.add('tripHide'); // (the little globe takes the sun's place)
-  let snap = document.getElementById('flightSnap');
-  if (!snap) { snap = document.createElement('canvas'); snap.id = 'flightSnap'; document.querySelector('main').appendChild(snap); }
-  const holdNow = !snap.classList.contains('on'); // (a re-route mid-trip keeps the still already up)
-  hud.classList.add('veiled'); hud.classList.remove('out'); void hud.offsetWidth; hud.classList.add('on');
-  // the card isn't up during the trip: it opens, the usual way, once the new place is showing
+  { const snap = document.getElementById('flightSnap'); if (snap) snap.classList.remove('on', 'melt'); }
+  hud.classList.add('veiled'); hud.classList.remove('out'); void hud.offsetWidth; hud.classList.add('on'); // ('veiled': the small rows beside the little globe, readable over the map)
+  // the card isn't up during the flight: it opens, the usual way, once the light has arrived on screen
   const key = selectedKey, hadCard = ev && cardEl.classList.contains('open'); if (hadCard) cardEl.classList.add('inTransit');
   let line3 = ''; destLine(ll[1], ll[0]).then(t => { if (run === transportRun) line3 = t; });
-  const t0 = performance.now(), mi = km * 0.621371; let landedAt = 0, openAt = 0; const OPEN_SETTLE_MS = 350;
-  const go = () => {
-    if (run !== transportRun) return;
-    enteredAt = performance.now() + 12000; // (the jump isn't a zoom-out to leave 3D on)
-    try { m.jumpTo({ center: ll, zoom: z, offset: off }); updateZoomFloor(true); } catch (e) {}
-    // ready once the tiles there are in — read twice in a row (the nudges after the jump can start a few more), or
-    // after 7 s regardless
-    let okN = 0; const t1 = performance.now();
-    const wait = () => {
-      if (run !== transportRun) return;
-      if (!in3D) { endTrip(); return; }
-      okN = m.areTilesLoaded() && !m.isMoving() ? okN + 1 : 0;
-      if (okN < 3 && performance.now() - t1 < 7000) { setTimeout(wait, 110); return; }
-      landedAt = performance.now();
-    };
-    setTimeout(wait, 300);
-  };
-  if (holdNow) { // the view as it is now, caught right after the map draws it
-    let done = false; const catchIt = () => { if (done) return; done = true;
-      try { const cv = m.getCanvas(); snap.width = cv.width; snap.height = cv.height; const sc = snap.getContext('2d'); sc.fillStyle = '#17130f'; sc.fillRect(0, 0, cv.width, cv.height); sc.drawImage(cv, 0, 0); } catch (e) {} // (on a plain dark ground, in case the still comes out empty)
-      snap.classList.remove('melt'); snap.classList.add('on'); go(); };
-    m.once('render', catchIt); m.triggerRepaint(); setTimeout(catchIt, 200);
-  } else go();
+  const t0 = performance.now(), mi = km * 0.621371;
   const tick = () => {
     if (run !== transportRun) return;
-    const el = performance.now() - t0, u = Math.min(1, el / 1500), e = d3.easeCubicInOut(u);
+    const u = Math.min(1, (performance.now() - t0) / dur), e = d3.easeCubicInOut(u);
     h1.textContent = name.slice(0, Math.ceil(name.length * Math.min(1, u * 1.8)));
     h2.textContent = formatLatLon(from.lng + (ll[0] - from.lng) * e, from.lat + (ll[1] - from.lat) * e);
     h3.textContent = Math.round(mi * e).toLocaleString() + ' mi' + (u > 0.6 && line3 ? '  ·  ' + line3 : '');
-    // progress: creeps toward most of the way while the tiles come in, then fills once they have
-    const p = landedAt ? Math.min(1, 0.9 + (performance.now() - landedAt) / 300 * 0.1) : 0.9 * (1 - Math.exp(-el / 1600));
-    bar.style.width = (220 * p).toFixed(1) + 'px';
-    if (performance.now() - stripAt > 30) { stripAt = performance.now(); drawStrip(Math.min(1, el / 2600), p); } // (the journey plays in the strip, ~30 fps)
-    // THE OPENING: SQUARES UNFOLDING. The still of the old view is taken away a little square at a time, cut out of
-    // it directly (no mask to repaint each frame), each square growing from its own middle. The centre one first, once
-    // the jump is made; then, while the tiles come in, the ring around it one square at a time on a slow beat — so
-    // there's always something quietly happening, however long the loading takes; then, once loaded, the rest unfold
-    // ring by ring outward in a steady rhythm
-    const now2 = performance.now();
-    const ready = landedAt && u >= 1 && now2 - landedAt >= OPEN_SETTLE_MS;
-    if (!tick.g && !snap.classList.contains('on')) { requestAnimationFrame(tick); return; } // (the still isn't up yet)
-    if (!tick.g) { // the grid, centred on the view's focus (50%, 46%)
-      const W = snap.width, H = snap.height, cs = Math.ceil(Math.min(W, H) / 7), fx = W * 0.5, fy = H * 0.46;
-      const ox = fx - cs / 2 - Math.ceil((fx - cs / 2) / cs) * cs, oy = fy - cs / 2 - Math.ceil((fy - cs / 2) / cs) * cs;
-      const cells = [];
-      for (let y = oy; y < H; y += cs) for (let x = ox; x < W; x += cs) {
-        const dx = (x + cs / 2 - fx) / cs, dy = (y + cs / 2 - fy) / cs, ring = Math.round(Math.max(Math.abs(dx), Math.abs(dy)));
-        cells.push({ x, y, ring, ang: Math.atan2(dy, dx), at: 0, done: false });
-      }
-      cells.sort((a, b) => a.ring - b.ring || a.ang - b.ang);
-      tick.g = { cells, cs, ctx: snap.getContext('2d'), beat: 0, rings: Math.max(...cells.map(c => c.ring)) };
-      snap.style.webkitMaskImage = 'none'; snap.style.maskImage = 'none';
-    }
-    const G = tick.g, CELL_MS = 300, LOAD_BEAT_MS = 340, RING_MS = 130, IN_RING_MS = 16;
-    if (landedAt || el > 500) { // (the centre square once the jump has been made)
-      const c0 = G.cells[0]; if (!c0.at) c0.at = now2;
-      if (!ready) { // loading: the first ring, one square per beat
-        if (now2 - G.beat > LOAD_BEAT_MS) { const nx = G.cells.find(c => !c.at && c.ring === 1); if (nx) { nx.at = now2; G.beat = now2; } }
-      } else {
-        if (!openAt) openAt = now2;
-        for (const c of G.cells) if (!c.at) { const t = openAt + Math.max(0, c.ring - 1) * RING_MS + (G.cells.indexOf(c) % 24) * IN_RING_MS * (c.ring === 1 ? 0.5 : 1); if (now2 >= t) c.at = t; }
-      }
-    }
-    for (const c of G.cells) { if (!c.at || c.done) continue; // each square grows open from its middle
-      const q = Math.min(1, (now2 - c.at) / CELL_MS), e = 1 - Math.pow(1 - q, 3), hw = (G.cs / 2 + 1) * e;
-      G.ctx.clearRect(Math.floor(c.x + G.cs / 2 - hw), Math.floor(c.y + G.cs / 2 - hw), Math.ceil(hw * 2), Math.ceil(hw * 2));
-      if (q >= 1) c.done = true; }
-    const allDone = G.cells.every(c => c.done);
-    if (!allDone) { if (openAt && !tick.hudGone && now2 - openAt > (G.rings * RING_MS) * 0.35) { tick.hudGone = true; hud.classList.add('out'); hud.classList.remove('on'); } requestAnimationFrame(tick); return; }
-    tick.g = null;
-    // fully open: the still goes, the readout with it
-    setTimeout(() => {
-      if (run !== transportRun) return;
-      snap.classList.remove('on'); snap.style.removeProperty('--rv'); snap.style.webkitMaskImage = ''; snap.style.maskImage = ''; hud.classList.add('out'); hud.classList.remove('on');
-      setTimeout(() => { if (run !== transportRun) return; mini.classList.remove('on'); backBtn.classList.remove('tripHide'); }, 500); // (the globe fades; the sun comes back)
-      setTimeout(() => { if (run === transportRun) hud.classList.remove('veiled'); }, 900);
-      if (hadCard) setTimeout(() => {
-        cardEl.classList.remove('inTransit');
-        if (run === transportRun && selectedKey === key && cardEl.classList.contains('open')) { lastCardPos = ''; positionCard(); startReveal(); }
-      }, 450);
-    }, 120);
+    if (performance.now() - stripAt > 30) { stripAt = performance.now(); drawStrip(u, u); } // (the journey on the little globe, ~30 fps)
+    if (u < 1) { requestAnimationFrame(tick); return; }
+    setTimeout(() => { if (run !== transportRun) return; hud.classList.add('out'); hud.classList.remove('on');
+      setTimeout(() => { if (run !== transportRun) return; mini.classList.remove('on'); backBtn.classList.remove('tripHide'); }, 500);
+      setTimeout(() => { if (run === transportRun) hud.classList.remove('veiled'); }, 900); }, 900); // (the readout and globe fade; the sun comes back)
+    if (hadCard) setTimeout(() => {
+      cardEl.classList.remove('inTransit');
+      if (run === transportRun && selectedKey === key && cardEl.classList.contains('open')) { lastCardPos = ''; positionCard(); startReveal(); }
+    }, 40);
   };
   requestAnimationFrame(tick);
 }

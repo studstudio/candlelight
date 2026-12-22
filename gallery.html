@@ -6785,6 +6785,15 @@ function initTerrainMap() {
     dragRotate: true,
     touchPitch: true,
     minZoom: DEBUG_DISABLE_ZOOM_FLOOR ? undefined : ZOOM_FLOOR_CURVE[0][1],
+    // THE CEILING, FRAME BY FRAME: every camera position the map takes — dragging, gliding after a fling, easing — is
+    // held to the ceiling curve as it's set, so a glide toward a pole carries on and the camera simply rides down along
+    // the curve (no overshoot into the white, no snap, no stopped glide). (Replaces MapLibre's own limit check: the
+    // zoom range and latitude limits it did are done here too)
+    transformConstrain: DEBUG_DISABLE_ZOOM_FLOOR ? null : (lngLat, zoom) => {
+      const lat = Math.max(-85.05, Math.min(85.05, lngLat.lat));
+      const z = Math.min(22, Math.max(zoom ?? 0, computeZoomFloor(lat)));
+      return { center: lat === lngLat.lat ? lngLat : new maplibregl.LngLat(lngLat.lng, lat), zoom: z };
+    },
   });
   // credits as plain words: every link in them turned into a bare span (no href left to follow, whatever is tapped)
   { const box = terrainMapInstance.getContainer();

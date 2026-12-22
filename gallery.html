@@ -1887,6 +1887,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   /* card photo size (dev aid): above test spots */
   #cardSizeBtn { bottom: 98px; }
   #edgeBtn { bottom: 208px; }
+  #sunBtn { position: absolute; left: 12px; bottom: 230px; z-index: 5; padding: 3px 7px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 8.5px; letter-spacing: 0.04em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
+  #sunMix { position: absolute; left: 112px; bottom: 228px; z-index: 5; width: 130px; height: 22px; margin: 0; accent-color: #f4b400; touch-action: none; }
   /* what picking a light does to the docked globe: re-centre on it, or spin it to the top */
   #pickModeBtn { bottom: 120px; }
   /* sample photos: little cycles or stills (dev aid) */
@@ -2013,7 +2015,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     border: 0; border-radius: 50%; background: rgba(29,22,16,0.55); color: var(--cream); font-size: 12px; line-height: 26px;
     text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   #app.toggles-hidden #togglesBtn { background: rgba(29,22,16,0.12); color: rgba(74,58,34,0.45); }
-  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #route3dBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #edgeBtn, #app.toggles-hidden #dullBtn, #app.toggles-hidden #bucketBtn, #app.toggles-hidden #recentBtn, #app.toggles-hidden #consoleBtn,
+  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #route3dBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #edgeBtn, #app.toggles-hidden #dullBtn, #app.toggles-hidden #bucketBtn, #app.toggles-hidden #recentBtn, #app.toggles-hidden #consoleBtn, #app.toggles-hidden #sunBtn, #app.toggles-hidden #sunMix,
   #app.toggles-hidden #spotsPanel, #app.toggles-hidden #layerToggles { display: none !important; }
 
   /* CARD TAPS: the card's text boxes, credit, settings tab and thumbnails don't catch touches themselves — touches
@@ -2937,11 +2939,12 @@ function sunStopsNow() {
   return SUN_VARIANTS[i].map(([p0, c0], k) => { const [p1, c1] = SUN_VARIANTS[i + 1][k];
     return [p0 + (p1 - p0) * e, c0.map((v, j) => v + (c1[j] - v) * e)]; });
 }
+let sunMix = (() => { try { const v = parseFloat(localStorage.getItem('sunMix.v1')); return isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; } catch (e) { return 1; } })(); // (see the sun dev slider)
 function drawSun(c, p, r) {
   // faint wide glow (blooms out on load)
   const sg = 1; // (no fade-in: the sun is simply there from the first frame — its slow bloom on load looked off)
   const sp = halfSpinPulse('sun'); // spinning: the halo swells and brightens in pulses, like the routes
-  const gR = r * (1.1 + 2.3 * sg) * (1 + 0.5 * sp) * (document.documentElement.classList.contains('dark') ? 1 : 0.68); // grows from snug to its full 3.4 r (light mode: a tighter halo, ~2.3 r)
+  const gR = r * (1.1 + 2.3 * sg) * (1 + 0.5 * sp) * (document.documentElement.classList.contains('dark') ? 1 : 1 - 0.32 * sunMix); // (sunMix: 0 the old sun, 1 the current) // grows from snug to its full 3.4 r (light mode: a tighter halo, ~2.3 r)
   c.save(); c.globalAlpha = sg;
   const glow = c.createRadialGradient(p[0], p[1], r * 0.5, p[0], p[1], gR), amber = document.documentElement.classList.contains('dark'); // (dark mode: a deep amber sun)
   // (a creamy, near-white warmth: a yellow wash laid thinly over the blue ocean reads as green)
@@ -2968,7 +2971,7 @@ function drawSun(c, p, r) {
       const g = amber ? Math.round(sat(v[1]) * 0.66) : sat(v[1]), b = amber ? Math.round(sat(v[2]) * 0.22) : sat(v[2]); // (amber: the greens and blues drawn down)
       // (light mode: the see-through outer edge drawn in tighter — a narrower fringe of faint yellow over the blue
       // sea, where it mixed to green)
-      body.addColorStop(amber || at <= 0.5 ? at : 0.5 + (at - 0.5) * 0.55, `rgba(${sat(v[0])},${g},${b},${Math.pow(v[3], pw).toFixed(3)})`); }
+      body.addColorStop(amber || at <= 0.5 ? at : 0.5 + (at - 0.5) * (1 - 0.45 * sunMix), `rgba(${sat(v[0])},${g},${b},${Math.pow(v[3], pw).toFixed(3)})`); }
     return body; };
   c.beginPath(); c.arc(p[0], p[1], R2, 0, Math.PI * 2);
   c.fillStyle = bodyOf(1); c.fill();
@@ -9028,6 +9031,18 @@ function photoTitle(ev) {
     if (selectedKey && cardEl.classList.contains('open')) { lastCardPos = ''; if (cardAnchor) cardAnchor.side = null; positionCard(); startReveal(); }
   });
   label(); document.querySelector('main').appendChild(btn);
+})();
+// TEMPORARY dev aid: the light-mode sun — the old one (wider halo, softer see-through edge) against the current
+// (tighter), with a slider in between to tune. 0 = old, 1 = current
+(function () {
+  const btn = document.createElement('button'); btn.id = 'sunBtn';
+  const sl = document.createElement('input'); sl.id = 'sunMix'; sl.type = 'range'; sl.min = 0; sl.max = 1; sl.step = 0.01;
+  const label = () => { btn.textContent = 'sun: ' + (sunMix >= 0.995 ? 'current' : sunMix <= 0.005 ? 'old' : sunMix.toFixed(2)) + ' ▸'; sl.value = sunMix; };
+  const set = (v) => { sunMix = Math.max(0, Math.min(1, v)); try { localStorage.setItem('sunMix.v1', String(sunMix)); } catch (e) {} label(); draw(); wake(); };
+  btn.addEventListener('click', (e) => { e.stopPropagation(); set(sunMix >= 0.5 ? 0 : 1); });
+  for (const ev of ['input', 'change']) sl.addEventListener(ev, (e) => { e.stopPropagation(); set(+sl.value); });
+  for (const ev of ['pointerdown', 'touchstart', 'click']) sl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  label(); document.querySelector('main').appendChild(btn); document.querySelector('main').appendChild(sl);
 })();
 // TEMPORARY dev aid: the docked globe's edge — a soft fade into the page, or solid
 (function () {

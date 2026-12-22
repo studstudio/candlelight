@@ -8391,7 +8391,11 @@ function positionCard() {
     const tTo = nearestRouteT(ev, cardAnchor.x, cardAnchor.y, true);
     if (tTo != null && Math.abs(tTo - cardAnchor.t) > 1e-7) cardAnchor.t += (tTo - cardAnchor.t) * 0.5;
   }
-  let pt = cardAnchor.part === 'route'
+  // (an icon's card whose icon has gone off screen rides its route instead — see TIED TO ITS ICON below)
+  const followRoute = in3D && cardAnchor.part !== 'route' && cardAnchor.follow;
+  if (followRoute) { const tTo = nearestRouteT(ev, cardAnchor.follow.x, cardAnchor.follow.y, true); if (tTo != null) cardAnchor.ft = cardAnchor.ft == null ? tTo : cardAnchor.ft + (tTo - cardAnchor.ft) * 0.5; }
+  let pt = followRoute && cardAnchor.ft != null ? routeScreenPoint(ev, cardAnchor.ft)
+    : cardAnchor.part === 'route'
     ? routeScreenPoint(ev, cardAnchor.t) // the spot on the route that was tapped, so the card travels with the map
     : in3D ? screenPointFor3D(ev, cardAnchor.part) : screenPointFor(lightGeo(ev, cardAnchor.part));
   if (!pt) pt = [cardAnchor.x, cardAnchor.y];
@@ -8465,7 +8469,16 @@ function positionCard() {
         if (p3 && p3[0] > -10 && p3[0] < cw + 10 && p3[1] > -10 && p3[1] < ch + 10) {
           const R0 = 16, fs = m.queryRenderedFeatures([[p3[0] - R0, p3[1] - R0], [p3[0] + R0, p3[1] + R0]], { layers: ['lights-markers', 'lights-markers-selected'].filter(id => m.getLayer(id)) });
           vis = fs.some(f => f.properties && f.properties.key === selectedKey);
-        } } catch (e) { vis = true; }
+        }
+        // PANNING ALONG ITS ROUTE: the icon gone, the card takes to the route — at the point on it nearest where the icon
+        // left the screen — and rides it as you pan, like a card opened from the route. Back to the icon when it returns
+        if (vis) { cardAnchor.follow = null; cardAnchor.ft = null; cardAnchor.lastVis = p3; }
+        else if (!cardAnchor.follow && cardAnchor.lastVis && !ev.egg && !isSelfSend(ev)) {
+          const Mg = 40; cardAnchor.follow = { x: Math.max(Mg, Math.min(cw - Mg, cardAnchor.lastVis[0])), y: Math.max(Mg, Math.min(ch - Mg, cardAnchor.lastVis[1])) }; cardAnchor.ft = null; }
+        if (!vis && cardAnchor.follow && cardAnchor.ft != null) { // (still shown while the route point it rides is on screen)
+          const rp = routeScreenPoint(ev, cardAnchor.ft); vis = !!rp && rp[0] > 0 && rp[0] < cw && rp[1] > 0 && rp[1] < ch; }
+        else if (!vis && cardAnchor.follow) vis = true; // (first frame of riding: its route point is worked out next)
+      } catch (e) { vis = true; }
       cardAnchor.vis = vis; }
     gone = cardAnchor.vis === false;
   }

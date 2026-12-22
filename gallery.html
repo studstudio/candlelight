@@ -3725,20 +3725,26 @@ function drawMeteors(cx0, cy0, R, dpr, off) {
       // no tail as such: its wake is a scatter of little glittering stars, shed as it goes, that twinkle and go out
       if (now - m.sparkAt > 22) { m.sparkAt = now; const og = onGlobe(hx, hy);
         for (let q = 0; q < 2; q++) m.sparks.push({ x: hx + (Math.random() - 0.5) * 9 * dpr, y: hy + (Math.random() - 0.5) * 9 * dpr, t: now, life: (og ? 700 : 1200) + Math.random() * (og ? 600 : 1100), // (a longer wake: they linger a little, like a meteor's train)
-           big: Math.random() < 0.18, ph: Math.random() * 6.283, w: 35 + Math.random() * 50, amp: Math.min(1, (now - m.t0) / 900), hue: (r => r < 0.62 ? 'w' : r < 0.76 ? 'y' : r < 0.86 ? 'g' : r < 0.94 ? 'o' : 'r')(Math.random()) }); } // (mostly white; some pale gold, the odd green, orange and red — a real meteor's colours)
-      // the head: a small hot core in a little amber glow
+           big: Math.random() < 0.18, ph: Math.random() * 6.283, w: 35 + Math.random() * 50, amp: Math.min(1, (now - m.t0) / 900), hue: (r => r < 0.62 ? 'w' : r < 0.76 ? 'y' : r < 0.86 ? 'g' : r < 0.94 ? 'o' : 'r')(Math.random()) }); } // (mostly white; some pale pink, the odd green, hot pink and red)
       const fin = Math.min(1, (now - m.t0) / 900);
       { // the streak: a hair-thin line of light just behind the head, gone almost as soon as it's drawn — the meteor's
-        // momentary trail, white going to red
+        // momentary trail, white going to hot pink
         const hs = m.hist, N = hs.length - 1; c.lineCap = 'round';
         for (let i = 0; i < N; i++) { const A2 = hs[N - i], B2 = hs[N - i - 1], f = 1 - (e - A2[1]) / 0.05; if (f <= 0) break;
           const [ax, ay] = pt(A2[0], rad(m, A2[1])), [bx, by] = pt(B2[0], rad(m, B2[1]));
-          c.strokeStyle = `rgba(255,${Math.round(120 + 130 * f * f)},${Math.round(90 + 160 * f * f * f)},${(0.45 * f * f * fin).toFixed(3)})`; c.lineWidth = (0.4 + 0.8 * f) * dpr;
+          c.strokeStyle = `rgba(255,${Math.round(70 + 180 * f * f)},${Math.round(140 + 110 * f * f * f)},${(0.5 * f * f * fin).toFixed(3)})`; c.lineWidth = (0.4 + 0.8 * f) * dpr;
           c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); } }
       c.globalAlpha = fin * fin; // (materialising out of the starfield: it fades in from nothing)
-      const gl = c.createRadialGradient(hx, hy, 0, hx, hy, 2.6 * dpr); gl.addColorStop(0, `rgba(250,${90 + Math.round(30 * tw)},45,0.65)`); gl.addColorStop(0.5, `rgba(${SAGE_RGB},0.25)`); gl.addColorStop(1, `rgba(${SAGE_RGB},0)`); // (red, like the lights' own icons)
-      c.fillStyle = gl; c.beginPath(); c.arc(hx, hy, 2.6 * dpr, 0, 6.283); c.fill();
-      c.fillStyle = 'rgba(255,190,160,1)'; c.fillRect(Math.round(hx) - 1, Math.round(hy) - 1, 2, 2); c.fillStyle = 'rgba(255,250,240,1)'; c.fillRect(Math.round(hx), Math.round(hy), 1, 1); // (a red-hot point with a white pinprick at its heart) c.globalAlpha = 1; // (a bright point, like the biggest stars)
+      // the head: hot pink and red, softly glowing — a wide faint vaporous haze, a smaller rosy glow inside it, and a
+      // hot pink point with a white pinprick at its heart
+      const haze = c.createRadialGradient(hx, hy, 0, hx, hy, 11 * dpr);
+      haze.addColorStop(0, `rgba(255,70,140,${(0.32 + 0.06 * tw).toFixed(3)})`); haze.addColorStop(0.35, 'rgba(235,40,90,0.14)'); haze.addColorStop(1, 'rgba(200,20,60,0)');
+      c.fillStyle = haze; c.beginPath(); c.arc(hx, hy, 11 * dpr, 0, 6.283); c.fill();
+      const gl = c.createRadialGradient(hx, hy, 0, hx, hy, 4 * dpr); gl.addColorStop(0, 'rgba(255,150,200,0.85)'); gl.addColorStop(0.5, 'rgba(255,60,130,0.35)'); gl.addColorStop(1, 'rgba(240,40,90,0)');
+      c.fillStyle = gl; c.beginPath(); c.arc(hx, hy, 4 * dpr, 0, 6.283); c.fill();
+      c.fillStyle = 'rgba(255,120,180,1)'; c.fillRect(Math.round(hx) - 1, Math.round(hy) - 1, 2, 2);
+      c.fillStyle = 'rgba(255,250,250,1)'; c.fillRect(Math.round(hx), Math.round(hy), 1, 1);
+      c.globalAlpha = 1;
     }
     // the glitters: like the stars — single device pixels, now and then a tiny sparkle — twinkling as they go out
     m.sparks = m.sparks.filter(sp => now - sp.t < sp.life);
@@ -3746,7 +3752,7 @@ function drawMeteors(cx0, cy0, R, dpr, off) {
       const a = 1 - (now - sp.t) / sp.life, k = 0.35 + 0.65 * Math.max(0, Math.sin((now - sp.t) / (sp.w || 55) + sp.ph)); // (twinkling on and off, each at its own pace)
       const al = 0.9 * Math.pow(a, 1.3) * k * (sp.amp ?? 1), x = Math.round(sp.x), y = Math.round(sp.y);
       const A = Math.min(1, al * 1.25); // (a touch brighter)
-      c.fillStyle = sp.hue === 'g' ? `rgba(${150 + Math.round(40 * a)},255,${120 + Math.round(40 * a)},${(A * 0.55).toFixed(3)})` : sp.hue === 'r' ? `rgba(255,${50 + Math.round(40 * a)},${30 + Math.round(20 * a)},${A.toFixed(3)})` : sp.hue === 'w' ? `rgba(${235 + Math.round(20 * a)},${240 + Math.round(15 * a)},255,${A.toFixed(3)})` : sp.hue === 'y' ? `rgba(255,${235 + Math.round(15 * a)},${180 + Math.round(40 * a)},${(A * 0.9).toFixed(3)})` : `rgba(255,${130 + Math.round(60 * a)},${40 + Math.round(50 * a)},${A.toFixed(3)})`; // (orange cooling deeper as it goes; red; white; the green ones fainter)
+      c.fillStyle = sp.hue === 'g' ? `rgba(${150 + Math.round(40 * a)},255,${120 + Math.round(40 * a)},${(A * 0.55).toFixed(3)})` : sp.hue === 'r' ? `rgba(255,${50 + Math.round(40 * a)},${30 + Math.round(20 * a)},${A.toFixed(3)})` : sp.hue === 'w' ? `rgba(${235 + Math.round(20 * a)},${240 + Math.round(15 * a)},255,${A.toFixed(3)})` : sp.hue === 'y' ? `rgba(255,${200 + Math.round(30 * a)},${225 + Math.round(20 * a)},${(A * 0.9).toFixed(3)})` : `rgba(255,${60 + Math.round(60 * a)},${130 + Math.round(50 * a)},${A.toFixed(3)})`; // (hot pink deepening as it goes; red; white; pale pink; the green ones fainter)
       if (sp.big) { c.fillRect(x - 1, y - 1, 2, 2); c.globalAlpha = 0.45; c.fillRect(x - 3, y - 0.5, 6, 1); c.fillRect(x - 0.5, y - 3, 1, 6); c.globalAlpha = 1; } // (now and then a little four-point sparkle)
       else c.fillRect(x, y, 1, 1);
     }

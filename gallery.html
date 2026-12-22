@@ -4544,6 +4544,11 @@ function enter3DCluster(mem) {
       const m = terrainMapInstance; if (!in3D || !m) return;
       enteredAt = performance.now() + 4000; // (none of this is a zoom-out to leave 3D on)
       m.easeTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), z), pitch: 55, duration: 3000, easing: (t) => -(Math.cos(Math.PI * t) - 1) / 2 });
+      // and once there, each of the row's lights shows its thumbnail beside it
+      const only = []; for (const it of mem) { const id = it.id || '';
+        if (id.startsWith('r|')) { const ev = events.find(e => evKey(e) === id.slice(2)); if (ev) only.push({ ev, part: 'received' }); }
+        else if (id.startsWith('s|')) { const ev = events.find(e => groupKeyOf(e) === id.slice(2)); if (ev) only.push({ ev, part: 'sent' }); } }
+      if (only.length) setTimeout(() => { if (in3D && !cardEl.classList.contains('open')) peekOpen(true, { only }); }, 3150);
     } catch (e) { transitioning = false; }
   }, dive + 30);
   return true;
@@ -7048,14 +7053,18 @@ function initTerrainMap() {
   // one stops whatever the map is doing, the hand-tracking included — cut off the next pan before it could start, so
   // a pan right after a zoom took a second to take hold. So no nudges within a few seconds of any touch, nor while a
   // finger is down)
-  let fingersOn = 0, lastTouchAt = 0;
-  { const cc = terrainMapInstance.getCanvasContainer(), tch = (e) => { fingersOn = e.touches.length; lastTouchAt = performance.now(); };
-    for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) cc.addEventListener(ev, tch, { passive: true, capture: true }); }
+  // (…but only skipping moves a finger started — tracked from their start, so the glide a pinch ends in counts too —
+  // and never while a finger is down. A move the PAGE makes still gets its nudges even if a tap set it off: skipping
+  // those, for any move soon after any touch, left tiles AND the lights unloaded after a tap into 3D)
+  let fingersOn = 0, userMove = false;
+  { const cc = terrainMapInstance.getCanvasContainer(), tch = (e) => { fingersOn = e.touches.length; };
+    for (const ev of ['touchstart', 'touchend', 'touchcancel']) cc.addEventListener(ev, tch, { passive: true, capture: true }); }
+  terrainMapInstance.on('movestart', (e) => { userMove = !!(e && e.originalEvent); });
   terrainMapInstance.on('moveend', (e) => {
     const m = terrainMapInstance; if (!in3D || (e && (e.kickTiles || e.originalEvent))) return;
-    if (fingersOn || performance.now() - lastTouchAt < 4000) return;
+    if (userMove) { userMove = false; return; }
     for (const ms of [60, 450, 1200, 2500]) setTimeout(() => {
-      if (!in3D || m.isMoving() || fingersOn || performance.now() - lastTouchAt < 4000) return;
+      if (!in3D || m.isMoving() || fingersOn) return;
       m.jumpTo({ center: m.getCenter(), zoom: m.getZoom() + 1e-6 }, { kickTiles: true }); m.triggerRepaint();
     }, ms);
   });
@@ -8794,7 +8803,7 @@ function peekOpen(again, opt) { // opt: { only: [lights] (just these, at their s
   const vw = innerWidth, barsTop = barsCv.getBoundingClientRect().top, GAP = 10; let TW = 64, TH = 48;
   const seenRank = new Map(peekViewed.map((x, i) => [x.key, i]));
   const items = [], seenPic = new Set();
-  if (opt && opt.only) for (const ev of opt.only) { const pt = peekScreenPoint(ev, 'sent'); if (pt && pt[0] >= 4 && pt[0] <= vw - 4 && pt[1] >= 4 && pt[1] <= barsTop - 4) items.push({ ev, part: 'sent', x: pt[0], y: pt[1], seen: null }); }
+  if (opt && opt.only) for (const o of opt.only) { const ev = o.ev || o, part = o.part || 'sent'; const pt = peekScreenPoint(ev, part); if (pt && pt[0] >= 4 && pt[0] <= vw - 4 && pt[1] >= 4 && pt[1] <= barsTop - 4) items.push({ ev, part, x: pt[0], y: pt[1], seen: null }); } // (a light, or { ev, part })
   else
   // MULTI-PHOTO SENDS: a sender who sent several photos from one place gets ONE stacked thumbnail at their
   // sent circle — the photos piled with the edges of the ones behind showing, cycling to the front in turn

@@ -7011,10 +7011,18 @@ function initTerrainMap() {
       }, 1500);
     });
   }
+  // (NEVER after a finger: a pinch ends in a glide whose end carries no finger event, and the nudges after it — each
+  // one stops whatever the map is doing, the hand-tracking included — cut off the next pan before it could start, so
+  // a pan right after a zoom took a second to take hold. So no nudges within a few seconds of any touch, nor while a
+  // finger is down)
+  let fingersOn = 0, lastTouchAt = 0;
+  { const cc = terrainMapInstance.getCanvasContainer(), tch = (e) => { fingersOn = e.touches.length; lastTouchAt = performance.now(); };
+    for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) cc.addEventListener(ev, tch, { passive: true, capture: true }); }
   terrainMapInstance.on('moveend', (e) => {
     const m = terrainMapInstance; if (!in3D || (e && (e.kickTiles || e.originalEvent))) return;
+    if (fingersOn || performance.now() - lastTouchAt < 4000) return;
     for (const ms of [60, 450, 1200, 2500]) setTimeout(() => {
-      if (!in3D || m.isMoving()) return;
+      if (!in3D || m.isMoving() || fingersOn || performance.now() - lastTouchAt < 4000) return;
       m.jumpTo({ center: m.getCenter(), zoom: m.getZoom() + 1e-6 }, { kickTiles: true }); m.triggerRepaint();
     }, ms);
   });

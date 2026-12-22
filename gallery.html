@@ -1726,7 +1726,8 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     pointer-events: none; /* taps fall through to the map, which closes the card */
     font-family: 'SF Mono', 'Menlo', 'Courier New', monospace; font-weight: 300; letter-spacing: 0.02em;
   }
-  #eventCard.open { opacity: 1; visibility: visible; scale: calc(1 - 0.45 * var(--far, 0)); } /* (far off on a tilted 3D map: smaller, never faded) */ /* text appears instantly, no fade either way */
+  #eventCard.open { opacity: 1; visibility: visible; scale: calc(1 - 0.45 * var(--far, 0)); }
+  #eventCard.open.iconGone { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.2s ease, visibility 0s linear 0.2s; } /* (its icon is off screen or behind the globe: so is the card) */ /* (far off on a tilted 3D map: smaller, never faded) */ /* text appears instantly, no fade either way */
   #eventCard.open.fadeout { opacity: 0; transition: opacity 0.9s ease; } /* …except going back into the dock: it fades away with the page */
   #ecImgWrap {
     position: relative; display: flex; pointer-events: none;
@@ -8452,6 +8453,23 @@ function positionCard() {
       far = Math.max(0, Math.min(1, (r - base) / 2.1)); far = far * far * (3 - 2 * far);
     }
   }
+  // TIED TO ITS ICON: in 3D, when the light's own icon isn't on screen — panned off, behind the globe, past the
+  // horizon — the card isn't either. (Checked a few times a second against what the map actually drew there; it
+  // comes back when the icon does.) Route-anchored cards follow their route as before
+  let gone = false;
+  if (in3D && terrainMapInstance && cardAnchor.part !== 'route') {
+    const now = performance.now();
+    if (!cardAnchor.visAt || now - cardAnchor.visAt > 150) { cardAnchor.visAt = now;
+      let vis = false;
+      try { const m = terrainMapInstance, cw = m.getContainer().clientWidth, ch = m.getContainer().clientHeight, p3 = screenPointFor3D(ev, cardAnchor.part);
+        if (p3 && p3[0] > -10 && p3[0] < cw + 10 && p3[1] > -10 && p3[1] < ch + 10) {
+          const R0 = 16, fs = m.queryRenderedFeatures([[p3[0] - R0, p3[1] - R0], [p3[0] + R0, p3[1] + R0]], { layers: ['lights-markers', 'lights-markers-selected'].filter(id => m.getLayer(id)) });
+          vis = fs.some(f => f.properties && f.properties.key === selectedKey);
+        } } catch (e) { vis = true; }
+      cardAnchor.vis = vis; }
+    gone = cardAnchor.vis === false;
+  }
+  cardEl.classList.toggle('iconGone', gone);
   const fk = far.toFixed(2);
   if (cardEl.dataset.far !== fk) {
     cardEl.dataset.far = fk; cardEl.style.setProperty('--far', fk);

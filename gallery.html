@@ -6867,9 +6867,10 @@ function initTerrainMap() {
     // held to the ceiling curve as it's set, so a glide toward a pole carries on and the camera simply rides down along
     // the curve (no overshoot into the white, no snap, no stopped glide). (Replaces MapLibre's own limit check: the
     // zoom range and latitude limits it did are done here too)
+    centerClampedToGround: !centerSteady, // (see the pivot dev aid: 'steady' keeps the pivot height from jumping about as terrain tiles swap)
     transformConstrain: DEBUG_DISABLE_ZOOM_FLOOR ? null : (lngLat, zoom) => {
       const lat = Math.max(-85.05, Math.min(85.05, lngLat.lat));
-      const z = Math.min(22, Math.max(zoom ?? 0, ceilLive ? computeZoomFloor(lat) : (lastAppliedZoomFloor ?? 0))); // (ceilLive off: the old way — only the floor last set by updateZoomFloor; for testing which feels smoother)
+      const z = Math.min(22, Math.max(zoom ?? 0, computeZoomFloor(lat)));
       return { center: lat === lngLat.lat ? lngLat : new maplibregl.LngLat(lngLat.lng, lat), zoom: z };
     },
   });
@@ -7064,6 +7065,18 @@ function initTerrainMap() {
   { const cc = terrainMapInstance.getCanvasContainer(), tch = (e) => { fingersOn = e.touches.length; };
     for (const ev of ['touchstart', 'touchend', 'touchcancel']) cc.addEventListener(ev, tch, { passive: true, capture: true }); }
   terrainMapInstance.on('movestart', (e) => { userMove = !!(e && e.originalEvent); });
+  // THE STEADY PIVOT: with the camera's pivot not glued to the ground every frame, it's set here — once a move has
+  // settled, eased over half a second to the ground's height under the middle of the view — so it's right for the
+  // next turn or tilt, but never jumps mid-gesture as finer or coarser terrain tiles come and go
+  { let pv = null;
+    terrainMapInstance.on('moveend', () => { if (!centerSteady || !in3D) return; const m = terrainMapInstance;
+      let to = null; try { to = m.queryTerrainElevation(m.getCenter()); } catch (e) {} if (to == null || !isFinite(to)) return;
+      let from = 0; try { from = m.getCenterElevation(); } catch (e) { return; }
+      if (Math.abs(to - from) < 2) return;
+      cancelAnimationFrame(pv); const t0 = performance.now();
+      const step = () => { if (m.isMoving()) return; const u = Math.min(1, (performance.now() - t0) / 500), e = u * u * (3 - 2 * u);
+        try { m.setCenterElevation(from + (to - from) * e); } catch (er) { return; } if (u < 1) pv = requestAnimationFrame(step); };
+      pv = requestAnimationFrame(step); }); }
   terrainMapInstance.on('moveend', (e) => {
     const m = terrainMapInstance; if (!in3D || (e && (e.kickTiles || e.originalEvent))) return;
     if (userMove) { userMove = false; return; }
@@ -9055,13 +9068,15 @@ function photoTitle(ev) {
   });
   label(); document.querySelector('main').appendChild(btn);
 })();
-// TEMPORARY dev aid: the 3D ceiling held frame by frame (live) or the old way (set a few times a second) — to tell
-// whether the frame-by-frame hold is what makes zooming out jittery
-let ceilLive = (() => { try { return localStorage.getItem('ceilLive.v1') !== '0'; } catch (e) { return true; } })();
+// TEMPORARY dev aid: how the 3D camera's pivot height is kept — 'steady' (the fix being tried: set only between moves,
+// eased) or 'ground' (MapLibre's default: re-read from the terrain every frame — when zooming out the terrain swaps to
+// coarser tiles and that height jumps about, which may be the zoom-out jitter)
+let centerSteady = (() => { try { return localStorage.getItem('centerSteady.v1') !== '0'; } catch (e) { return true; } })();
 (function () {
   const btn = document.createElement('button'); btn.id = 'ceilBtn';
-  const label = () => { btn.textContent = 'ceiling: ' + (ceilLive ? 'live' : 'old') + ' ▸'; };
-  btn.addEventListener('click', (e) => { e.stopPropagation(); ceilLive = !ceilLive; try { localStorage.setItem('ceilLive.v1', ceilLive ? '1' : '0'); } catch (er) {} label(); });
+  const label = () => { btn.textContent = 'pivot: ' + (centerSteady ? 'steady' : 'ground') + ' ▸'; };
+  btn.addEventListener('click', (e) => { e.stopPropagation(); centerSteady = !centerSteady; try { localStorage.setItem('centerSteady.v1', centerSteady ? '1' : '0'); } catch (er) {}
+    try { if (terrainMapInstance) terrainMapInstance.setCenterClampedToGround(!centerSteady); } catch (er) {} label(); });
   label(); document.querySelector('main').appendChild(btn);
 })();
 // TEMPORARY dev aid: the light-mode sun — the old one (wider halo, softer see-through edge) against the current

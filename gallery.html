@@ -7149,7 +7149,7 @@ function initTerrainMap() {
   const readouts = [safe(updateLocationReadout), safe(updateZoomElevReadout)];
   terrainMapInstance.on('move', () => { for (const f of readouts) f(); });
   terrainMapInstance.on('move', safe(() => updateZoomFloor(false)));
-  setInterval(() => { if (in3D && !document.hidden) for (const f of readouts) f(); }, 400);
+  setInterval(() => { if (in3D && !document.hidden) { for (const f of readouts) f(); if (cardEl.classList.contains('open')) { try { positionCard(); } catch (e) {} } } }, 400); // (and the card's on-screen check, so it comes back without waiting for a move)
   return terrainMapInstance;
 }
 
@@ -7247,6 +7247,7 @@ const ZOOM_FLOOR_CURVE = [
   [83.5, 7.87], [83.75, 8.14], [84.3, 8.81], [84.6, 9.74], [84.8, 10.5],
   [84.9, 11.39], [85, 13.13],
 ].sort((a, b) => a[0] - b[0]);
+let enter3DAt = 0; // (when 3D last opened)
 let lastAppliedZoomFloor = null;
 const ZOOM_FLOOR_LIFT = 0.15; // (the whole ceiling a touch lower, so the pale line at the horizon stays out of view; per-point tuning goes in the curve)
 
@@ -7476,6 +7477,7 @@ async function enter3DInner(lon, lat) {
   if (zoom > eqZ + 0.05) glide2DZoomTo(equivalentD3Zoom(zoom, lat), 600);
   zoomHistory = [{ t: performance.now(), z: zoom }];
   document.body.classList.add('in3d'); // (see-through card boxes, etc.)
+  enter3DAt = performance.now();
   enteredAt = performance.now(); // stamped after loadMapLibre() resolves, so the grace period covers actual settling time, not library-fetch time
   map3d.jumpTo({ center: [lon, lat], zoom, pitch: 70, bearing: -rotationGamma }); // (opens tilted 70°)
   // (coming in from dark mode: the 3D map opens in its night mode too — as if its night button were pressed)
@@ -8536,7 +8538,7 @@ function positionCard() {
   // horizon — the card isn't either. (Checked a few times a second against what the map actually drew there; it
   // comes back when the icon does.) Route-anchored cards follow their route as before
   let gone = false;
-  if (in3D && terrainMapInstance && cardAnchor.part !== 'route') {
+  if (in3D && terrainMapInstance && cardAnchor.part !== 'route' && lightLayersReady && performance.now() - enter3DAt > 1500) { // (not judged in 3D's first moments: its icons aren't drawn yet, and a card coming in from the flat map was hidden as 'gone' until the next move)
     const now = performance.now();
     if (!cardAnchor.visAt || now - cardAnchor.visAt > 150) { cardAnchor.visAt = now;
       let vis = false;

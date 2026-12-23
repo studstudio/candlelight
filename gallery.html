@@ -8531,7 +8531,7 @@ function positionCard() {
           vis = fs.some(f => f.properties && f.properties.key === selectedKey);
         }
         // PANNING ALONG ITS ROUTE: the icon gone, the card takes to the route — at the point on it nearest the upper middle of
-        // left the screen — and rides it as you pan, like a card opened from the route. Back to the icon when it returns
+        // the screen — and rides it as you pan, like a card opened from the route. Back to the icon when it returns
         if (vis) { cardAnchor.follow = null; cardAnchor.ft = null; cardAnchor.lastVis = p3; }
         else if (!cardAnchor.follow && cardAnchor.lastVis && !ev.egg && !isSelfSend(ev)) {
           cardAnchor.follow = { x: cw / 2, y: ch * 0.36 }; cardAnchor.ft = null; } // (the route point nearest the upper middle of the screen — the card hangs down from it, so it stays on screen whichever way the camera faces; nearest where the icon left put it at the very edge, its photo off the bottom)

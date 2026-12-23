@@ -9073,11 +9073,11 @@ function photoTitle(ev) {
 // TEMPORARY dev aid: how the 3D camera's pivot height is kept — 'steady' (the fix being tried: set only between moves,
 // eased) or 'ground' (MapLibre's default: re-read from the terrain every frame — when zooming out the terrain swaps to
 // coarser tiles and that height jumps about, which may be the zoom-out jitter)
-let centerSteady = (() => { try { return localStorage.getItem('centerSteady.v1') !== '0'; } catch (e) { return true; } })();
+let centerSteady = (() => { try { return localStorage.getItem('centerSteady.v2') === '1'; } catch (e) { return false; } })(); // (back to 'ground' by default: 'steady' made zooming in on a light veer off sideways — with the pivot off the ground, zooming toward a point on the terrain drifts)
 (function () {
   const btn = document.createElement('button'); btn.id = 'ceilBtn';
   const label = () => { btn.textContent = 'pivot: ' + (centerSteady ? 'steady' : 'ground') + ' ▸'; };
-  btn.addEventListener('click', (e) => { e.stopPropagation(); centerSteady = !centerSteady; try { localStorage.setItem('centerSteady.v1', centerSteady ? '1' : '0'); } catch (er) {}
+  btn.addEventListener('click', (e) => { e.stopPropagation(); centerSteady = !centerSteady; try { localStorage.setItem('centerSteady.v2', centerSteady ? '1' : '0'); } catch (er) {}
     try { if (terrainMapInstance) terrainMapInstance.setCenterClampedToGround(!centerSteady); } catch (er) {} label(); });
   label(); document.querySelector('main').appendChild(btn);
 })();

@@ -1554,6 +1554,9 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #transitHud .th2 { font-size: 11px; letter-spacing: 0.1em; opacity: 0.85; margin-top: 4px; }
   #transitHud .th3 { font-size: 10px; letter-spacing: 0.08em; opacity: 0.75; margin-top: 3px; }
   #eventCard.inTransit { opacity: 0 !important; pointer-events: none !important; }
+  #flightShow { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; opacity: 0; transition: opacity 0.25s ease; will-change: transform; background: #111; box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
+  #flightShow.on { opacity: 1; } #flightShow.out { opacity: 0; transition: opacity 0.4s ease; }
+  #flightShow img { display: block; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
   #transitThumb .pk { position: fixed; width: 52px; height: 39px; border-radius: 3px; overflow: hidden; z-index: 29; background: #000;
     box-shadow: 0 4px 10px rgba(20, 14, 8, 0.35); transform: scale(0.6); opacity: 0; transition: transform 0.6s cubic-bezier(.22,1,.36,1), opacity 0.5s ease; }
   #transitThumb .pk.in { transform: scale(1); opacity: 1; }
@@ -11666,6 +11669,7 @@ function endTrip() {
   const snap = document.getElementById('flightSnap'); if (snap) snap.classList.remove('on', 'melt');
   const hud = document.getElementById('transitHud'); if (hud) hud.classList.remove('on', 'veiled');
   cardEl.classList.remove('inTransit');
+  { const fs = document.getElementById('flightShow'); if (fs) fs.remove(); }
   { const mini = document.getElementById('tripMini'); if (mini) mini.classList.remove('on'); backBtn.classList.remove('tripHide'); }
 }
 function transport3D(ll, z, off, km, sx, sy) {
@@ -11675,6 +11679,7 @@ function transport3D(ll, z, off, km, sx, sy) {
   if (since < FLIGHT_RETARGET_MS) { flightPendingT = setTimeout(() => { if (in3D) transport3D(ll, z, off, km, sx, sy); }, FLIGHT_RETARGET_MS - since); return; }
   flightStartedAt = performance.now();
   const m = terrainMapInstance, run = ++transportRun;
+  { const old = document.getElementById('flightShow'); if (old) old.remove(); } // (a re-routed flight: the last one's slideshow goes)
   const ev = selectedKey && events.find(e => evKey(e) === selectedKey);
   const from = m.getCenter();
   // THE FLIGHT (back to the original): the camera glides there, level, at the same height the whole way, with the
@@ -11697,6 +11702,37 @@ function transport3D(ll, z, off, km, sx, sy) {
   const key = selectedKey, hadCard = ev && cardEl.classList.contains('open'); if (hadCard) cardEl.classList.add('inTransit');
   let line3 = ''; destLine(ll[1], ll[0]).then(t => { if (run === transportRun) line3 = t; });
   const t0 = performance.now(), mi = km * 0.621371;
+  // THE SLIDESHOW: while it flies, a little picture comes out of the minimap and travels across to where the card's
+  // photo will be, flicking through the photos of lights the flight passes over on the way (in the order it passes
+  // them) — the last frame always the destination light's own photo, landing exactly in the card's photo spot as the
+  // card comes up around it. The photos are fetched before take-off; one not ready in time is just skipped
+  let show = null;
+  if (hadCard) try {
+    const A = [from.lng, from.lat], B = [ll[0], ll[1]], D = d3.geoDistance(A, B) || 1e-9;
+    const geoI = d3.geoInterpolate(A, B), N = 48, path = d3.range(N + 1).map(i => geoI(i / N));
+    const cands = [], seenPic = new Set([evImageUrl(ev)]);
+    for (const e2 of events) { if (e2 === ev) continue; const u2 = evImageUrl(e2); if (!u2 || seenPic.has(u2)) continue;
+      for (const part of ['received', 'sent']) { const p2 = lightLonLat(e2, part); if (!p2) continue;
+        let bi = 0, bd = Infinity; for (let i = 0; i <= N; i++) { const d = d3.geoDistance(p2, path[i]); if (d < bd) { bd = d; bi = i; } }
+        if (bd < Math.max(0.012, D * 0.12)) { cands.push({ u: u2, t: bi / N, d: bd }); seenPic.add(u2); break; } } }
+    const n = Math.max(3, Math.min(10, Math.round(dur / 330)));
+    cands.sort((a2, b2) => a2.t - b2.t);
+    let pick = cands; if (pick.length > n - 1) { const step = pick.length / (n - 1); pick = d3.range(n - 1).map(i => pick[Math.floor(i * step)]); }
+    if (pick.length < n - 1) { const recent = events.slice().sort(newestFirst).map(evImageUrl).filter(u2 => u2 && !seenPic.has(u2)); for (const u2 of recent) { if (pick.length >= n - 1) break; pick.push({ u: u2 }); seenPic.add(u2); } }
+    const urls = pick.map(x => x.u).concat([evImageUrl(ev)]).filter(Boolean);
+    if (urls.length >= 2) {
+      const imgs = urls.map(u2 => { const im = new Image(); im.decoding = 'async'; im.src = u2; return im; });
+      const el2 = document.createElement('div'); el2.id = 'flightShow'; const im0 = document.createElement('img'); el2.appendChild(im0); document.body.appendChild(el2);
+      const mr = mini.getBoundingClientRect(), cr = m.getContainer().getBoundingClientRect();
+      const lx = cr.left + cr.width / 2 + (off ? off[0] : 0), ly = cr.top + cr.height / 2 + (off ? off[1] : 0);
+      const W1 = cardCssW || 200, H1 = cardCssH || 150;
+      show = { el: el2, im: im0, imgs, shown: -1,
+        a: { x: mr.left + mr.width / 2 - 14, y: mr.top + mr.height / 2 - 10, w: 28, h: 20 }, // (out of the minimap)
+        b: { x: lx + (lx > cr.left + cr.width / 2 ? -W1 - 18 : 18), y: ly + 18, w: W1, h: H1 } }; // (the card photo's likely spot: corrected on landing)
+    }
+  } catch (er) { show = null; }
+  const placeShow = (r, sh2 = show) => { const el3 = sh2.el; el3.style.transform = `translate(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px)`; el3.style.width = r.w.toFixed(1) + 'px'; el3.style.height = r.h.toFixed(1) + 'px'; };
+  const lerpR = (a2, b2, t) => ({ x: a2.x + (b2.x - a2.x) * t, y: a2.y + (b2.y - a2.y) * t, w: a2.w + (b2.w - a2.w) * t, h: a2.h + (b2.h - a2.h) * t });
   const tick = () => {
     if (run !== transportRun) return;
     const u = Math.min(1, (performance.now() - t0) / dur), e = d3.easeCubicInOut(u);
@@ -11704,11 +11740,25 @@ function transport3D(ll, z, off, km, sx, sy) {
     h2.textContent = formatLatLon(from.lng + (ll[0] - from.lng) * e, from.lat + (ll[1] - from.lat) * e);
     h3.textContent = Math.round(mi * e).toLocaleString() + ' mi' + (u > 0.6 && line3 ? '  ·  ' + line3 : '');
     if (performance.now() - stripAt > 30) { stripAt = performance.now(); drawStrip(u, u); } // (the journey on the little globe, ~30 fps)
+    if (show) { // the slideshow: frame by frame (a photo not yet loaded is skipped), travelling and growing toward the card's spot
+      const k = Math.min(show.imgs.length - 1, Math.floor(Math.min(0.999, u * 1.06) * show.imgs.length));
+      if (k !== show.shown) { for (let j = k; j >= 0; j--) { const im = show.imgs[j]; if (j === show.imgs.length - 1 || (im.complete && im.naturalWidth)) { if (show.im.src !== im.src) show.im.src = im.src; break; } } show.shown = k; }
+      const q = Math.min(1, u / 0.96), eq = q * q * (3 - 2 * q); placeShow(lerpR(show.a, show.b, eq)); show.el.classList.add('on');
+    }
     if (u < 1) { requestAnimationFrame(tick); return; }
     setTimeout(() => { if (run !== transportRun) return; hud.classList.add('out'); hud.classList.remove('on');
       setTimeout(() => { if (run !== transportRun) return; mini.classList.remove('on'); backBtn.classList.remove('tripHide'); }, 500);
       setTimeout(() => { if (run === transportRun) hud.classList.remove('veiled'); }, 900); }, 900); // (the readout and globe fade; the sun comes back)
-    if (hadCard) setTimeout(() => {
+    if (hadCard && show) { // landing: the card is laid out (still unseen), the picture settles exactly onto its photo spot, then the card comes up around it and the picture fades away
+      const sh = show; show = null;
+      if (run === transportRun && selectedKey === key && cardEl.classList.contains('open')) { lastCardPos = ''; positionCard(); }
+      const r = imgWrap.getBoundingClientRect(), from2 = { x: sh.b.x, y: sh.b.y, w: sh.b.w, h: sh.b.h }, to2 = { x: r.left, y: r.top, w: r.width || sh.b.w, h: r.height || sh.b.h }, s0 = performance.now();
+      { const last = sh.imgs[sh.imgs.length - 1]; if (sh.im.src !== last.src) sh.im.src = last.src; }
+      const settle = () => { if (run !== transportRun) { sh.el.remove(); return; } const q = Math.min(1, (performance.now() - s0) / 320), eq = 1 - Math.pow(1 - q, 3); placeShow(lerpR(from2, to2, eq), sh); if (q < 1) { requestAnimationFrame(settle); return; }
+        cardEl.classList.remove('inTransit'); if (selectedKey === key && cardEl.classList.contains('open')) { lastCardPos = ''; positionCard(); startReveal(); }
+        setTimeout(() => { sh.el.classList.add('out'); setTimeout(() => sh.el.remove(), 450); }, 250); };
+      requestAnimationFrame(settle);
+    } else if (hadCard) setTimeout(() => {
       cardEl.classList.remove('inTransit');
       if (run === transportRun && selectedKey === key && cardEl.classList.contains('open')) { lastCardPos = ''; positionCard(); startReveal(); }
     }, 40);

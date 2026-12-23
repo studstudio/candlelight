@@ -8530,11 +8530,11 @@ function positionCard() {
           const R0 = 16, fs = m.queryRenderedFeatures([[p3[0] - R0, p3[1] - R0], [p3[0] + R0, p3[1] + R0]], { layers: ['lights-markers', 'lights-markers-selected'].filter(id => m.getLayer(id)) });
           vis = fs.some(f => f.properties && f.properties.key === selectedKey);
         }
-        // PANNING ALONG ITS ROUTE: the icon gone, the card takes to the route — at the point on it nearest where the icon
+        // PANNING ALONG ITS ROUTE: the icon gone, the card takes to the route — at the point on it nearest the upper middle of
         // left the screen — and rides it as you pan, like a card opened from the route. Back to the icon when it returns
         if (vis) { cardAnchor.follow = null; cardAnchor.ft = null; cardAnchor.lastVis = p3; }
         else if (!cardAnchor.follow && cardAnchor.lastVis && !ev.egg && !isSelfSend(ev)) {
-          const Mg = 40; cardAnchor.follow = { x: Math.max(Mg, Math.min(cw - Mg, cardAnchor.lastVis[0])), y: Math.max(Mg, Math.min(ch - Mg, cardAnchor.lastVis[1])) }; cardAnchor.ft = null; }
+          cardAnchor.follow = { x: cw / 2, y: ch * 0.36 }; cardAnchor.ft = null; } // (the route point nearest the upper middle of the screen — the card hangs down from it, so it stays on screen whichever way the camera faces; nearest where the icon left put it at the very edge, its photo off the bottom)
         if (!vis && cardAnchor.follow && cardAnchor.ft != null) { // (still shown while the route point it rides is on screen)
           const rp = routeScreenPoint(ev, cardAnchor.ft); vis = !!rp && rp[0] > 0 && rp[0] < cw && rp[1] > 0 && rp[1] < ch; }
         else if (!vis && cardAnchor.follow) vis = true; // (first frame of riding: its route point is worked out next)

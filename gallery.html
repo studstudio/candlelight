@@ -8548,14 +8548,23 @@ function positionCard() {
           const gk = groupKeyOf(ev); // (a sender's circle is ONE marker for all its lights, keyed to just one of them — so for the sent end it's matched by sender, not by this light's own key: else a grouped card from a circle tap counted its icon as gone and hid at once)
           vis = fs.some(f => f.properties && (f.properties.key === selectedKey || (cardAnchor.part !== 'received' && f.properties.group === gk)));
         }
-        // PANNING ALONG ITS ROUTE: the icon gone, the card takes to the route — at the point on it nearest the upper middle of
-        // the screen — and rides it as you pan, like a card opened from the route. Back to the icon when it returns
-        if (vis) { cardAnchor.follow = null; cardAnchor.ft = null; cardAnchor.lastVis = p3; }
-        else if (!cardAnchor.follow && cardAnchor.lastVis && !ev.egg && !isSelfSend(ev)) {
-          cardAnchor.follow = { x: cw / 2, y: ch * 0.36 }; cardAnchor.ft = null; } // (the route point nearest the upper middle of the screen — the card hangs down from it, so it stays on screen whichever way the camera faces; nearest where the icon left put it at the very edge, its photo off the bottom)
-        if (!vis && cardAnchor.follow && cardAnchor.ft != null) { // (still shown while the route point it rides is on screen)
-          const rp = routeScreenPoint(ev, cardAnchor.ft); vis = !!rp && rp[0] > 0 && rp[0] < cw && rp[1] > 0 && rp[1] < ch; }
-        else if (!vis && cardAnchor.follow) vis = true; // (first frame of riding: its route point is worked out next)
+        // STEADY, NOT FLICKERING: one check isn't trusted — zoomed out, with both ends in view, the icon could drop out of a
+        // single reading and the card jumped onto its route (toward the other end) and back. So it's only judged gone
+        // after three misses in a row (~half a second) and back after two sightings
+        const onScr = !!(p3 && p3[0] > 0 && p3[0] < cw && p3[1] > 0 && p3[1] < ch);
+        if (vis) { cardAnchor.miss = 0; cardAnchor.seen = (cardAnchor.seen || 0) + 1; } else { cardAnchor.seen = 0; cardAnchor.miss = (cardAnchor.miss || 0) + 1; }
+        const wasGone = cardAnchor.vis === false || !!cardAnchor.follow;
+        const isGone = wasGone ? cardAnchor.seen < 2 : cardAnchor.miss >= 3;
+        if (!isGone) { vis = true; cardAnchor.follow = null; cardAnchor.ft = null; if (p3) cardAnchor.lastVis = p3; }
+        else {
+          vis = false;
+          // PANNING ALONG ITS ROUTE: the icon panned off the screen (not just hidden behind the globe while its spot is still
+          // on screen), the card takes to the route — at the point on it nearest the upper middle of the screen, so it hangs
+          // down in view whichever way the camera faces — and rides it as you pan. Back to the icon when it returns
+          if (!cardAnchor.follow && !onScr && cardAnchor.lastVis && !ev.egg && !isSelfSend(ev)) { cardAnchor.follow = { x: cw / 2, y: ch * 0.36 }; cardAnchor.ft = null; }
+          if (cardAnchor.follow && cardAnchor.ft != null) { const rp = routeScreenPoint(ev, cardAnchor.ft); vis = !!rp && rp[0] > 0 && rp[0] < cw && rp[1] > 0 && rp[1] < ch; }
+          else if (cardAnchor.follow) vis = true; // (first moment of riding: its route point is worked out next)
+        }
       } catch (e) { vis = true; }
       cardAnchor.vis = vis; }
     gone = cardAnchor.vis === false;

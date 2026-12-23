@@ -1887,6 +1887,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   /* card photo size (dev aid): above test spots */
   #cardSizeBtn { bottom: 98px; }
   #edgeBtn { bottom: 208px; }
+  #ceilBtn { position: absolute; left: 12px; bottom: 252px; z-index: 5; padding: 3px 7px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 8.5px; letter-spacing: 0.04em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
   #sunBtn { position: absolute; left: 12px; bottom: 230px; z-index: 5; padding: 3px 7px; background: rgba(29,22,16,0.55); color: var(--cream); border: 0; border-radius: 999px; font-size: 8.5px; letter-spacing: 0.04em; font-family: 'SF Mono','Menlo','Courier New',monospace; touch-action: manipulation; cursor: pointer; }
   #sunMix { position: absolute; left: 112px; bottom: 228px; z-index: 5; width: 130px; height: 22px; margin: 0; accent-color: #f4b400; touch-action: none; }
   /* what picking a light does to the docked globe: re-centre on it, or spin it to the top */
@@ -2015,7 +2016,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
     border: 0; border-radius: 50%; background: rgba(29,22,16,0.55); color: var(--cream); font-size: 12px; line-height: 26px;
     text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   #app.toggles-hidden #togglesBtn { background: rgba(29,22,16,0.12); color: rgba(74,58,34,0.45); }
-  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #route3dBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #edgeBtn, #app.toggles-hidden #dullBtn, #app.toggles-hidden #bucketBtn, #app.toggles-hidden #recentBtn, #app.toggles-hidden #consoleBtn, #app.toggles-hidden #sunBtn, #app.toggles-hidden #sunMix,
+  #app.toggles-hidden #routeStyleBtn, #app.toggles-hidden #route3dBtn, #app.toggles-hidden #mockRateBtn, #app.toggles-hidden #spotsBtn, #app.toggles-hidden #cardSizeBtn, #app.toggles-hidden #pickModeBtn, #app.toggles-hidden #mockKindBtn, #app.toggles-hidden #edgeBtn, #app.toggles-hidden #dullBtn, #app.toggles-hidden #bucketBtn, #app.toggles-hidden #recentBtn, #app.toggles-hidden #consoleBtn, #app.toggles-hidden #sunBtn, #app.toggles-hidden #sunMix, #app.toggles-hidden #ceilBtn,
   #app.toggles-hidden #spotsPanel, #app.toggles-hidden #layerToggles { display: none !important; }
 
   /* CARD TAPS: the card's text boxes, credit, settings tab and thumbnails don't catch touches themselves — touches
@@ -6868,7 +6869,7 @@ function initTerrainMap() {
     // zoom range and latitude limits it did are done here too)
     transformConstrain: DEBUG_DISABLE_ZOOM_FLOOR ? null : (lngLat, zoom) => {
       const lat = Math.max(-85.05, Math.min(85.05, lngLat.lat));
-      const z = Math.min(22, Math.max(zoom ?? 0, computeZoomFloor(lat)));
+      const z = Math.min(22, Math.max(zoom ?? 0, ceilLive ? computeZoomFloor(lat) : (lastAppliedZoomFloor ?? 0))); // (ceilLive off: the old way — only the floor last set by updateZoomFloor; for testing which feels smoother)
       return { center: lat === lngLat.lat ? lngLat : new maplibregl.LngLat(lngLat.lng, lat), zoom: z };
     },
   });
@@ -9052,6 +9053,15 @@ function photoTitle(ev) {
     fitImgBox(); label(); wake();
     if (selectedKey && cardEl.classList.contains('open')) { lastCardPos = ''; if (cardAnchor) cardAnchor.side = null; positionCard(); startReveal(); }
   });
+  label(); document.querySelector('main').appendChild(btn);
+})();
+// TEMPORARY dev aid: the 3D ceiling held frame by frame (live) or the old way (set a few times a second) — to tell
+// whether the frame-by-frame hold is what makes zooming out jittery
+let ceilLive = (() => { try { return localStorage.getItem('ceilLive.v1') !== '0'; } catch (e) { return true; } })();
+(function () {
+  const btn = document.createElement('button'); btn.id = 'ceilBtn';
+  const label = () => { btn.textContent = 'ceiling: ' + (ceilLive ? 'live' : 'old') + ' ▸'; };
+  btn.addEventListener('click', (e) => { e.stopPropagation(); ceilLive = !ceilLive; try { localStorage.setItem('ceilLive.v1', ceilLive ? '1' : '0'); } catch (er) {} label(); });
   label(); document.querySelector('main').appendChild(btn);
 })();
 // TEMPORARY dev aid: the light-mode sun — the old one (wider halo, softer see-through edge) against the current

@@ -8080,7 +8080,7 @@ function onTerrainMapClick(e) {
   const byKey = (k) => events.find(ev => evKey(ev) === k);
   const MARK_R = 18, LINE_R = 6;
   let best = null, bestD = Infinity;
-  for (const f of map.queryRenderedFeatures([[x - MARK_R, y - MARK_R], [x + MARK_R, y + MARK_R]], { layers: ['lights-markers'] })) {
+  for (const f of map.queryRenderedFeatures([[x - MARK_R, y - MARK_R], [x + MARK_R, y + MARK_R]], { layers: ['lights-markers', 'lights-markers-selected'].filter(id => map.getLayer(id)) })) { // (the selected light's own markers are drawn on a layer of their own: tapping them was missed)
     const part = f.properties.part === 'received' ? 'received' : 'sent';
     const ev = byKey(f.properties.key); if (!ev) continue;
     const pt = screenPointFor3D(ev, part); if (!pt) continue;
@@ -8542,7 +8542,8 @@ function positionCard() {
       try { const m = terrainMapInstance, cw = m.getContainer().clientWidth, ch = m.getContainer().clientHeight, p3 = screenPointFor3D(ev, cardAnchor.part);
         if (p3 && p3[0] > -10 && p3[0] < cw + 10 && p3[1] > -10 && p3[1] < ch + 10) {
           const R0 = 16, fs = m.queryRenderedFeatures([[p3[0] - R0, p3[1] - R0], [p3[0] + R0, p3[1] + R0]], { layers: ['lights-markers', 'lights-markers-selected'].filter(id => m.getLayer(id)) });
-          vis = fs.some(f => f.properties && f.properties.key === selectedKey);
+          const gk = groupKeyOf(ev); // (a sender's circle is ONE marker for all its lights, keyed to just one of them — so for the sent end it's matched by sender, not by this light's own key: else a grouped card from a circle tap counted its icon as gone and hid at once)
+          vis = fs.some(f => f.properties && (f.properties.key === selectedKey || (cardAnchor.part !== 'received' && f.properties.group === gk)));
         }
         // PANNING ALONG ITS ROUTE: the icon gone, the card takes to the route — at the point on it nearest the upper middle of
         // the screen — and rides it as you pan, like a card opened from the route. Back to the icon when it returns

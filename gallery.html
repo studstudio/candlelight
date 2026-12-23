@@ -1981,6 +1981,7 @@ async function pvGifFrames(g, idx) { // GIF frames → centre 4:3 pictures on wh
   #tripMini { position: absolute; left: 14px; top: 14px; width: 36px; height: 36px; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 0.4s ease; }
   #tripMini.on { opacity: 0.85; }
   #backBtn.tripHide .sunDisc { opacity: 0; }
+  #backBtn.tripHide { pointer-events: none; } /* (disabled during a trip: the little globe sits in its place) */
   #transitHud .thBar { display: none !important; }
   /* strip MapLibre's own attribution/logo chrome down to something minimal
      and on-theme rather than its default styling */
@@ -7529,7 +7530,7 @@ function exit3D() {
   draw();
 }
 const backBtn = document.getElementById('backBtn');
-backBtn.onclick = exit3D;
+backBtn.onclick = () => { if (backBtn.classList.contains('tripHide')) return; exit3D(); }; // (not while a trip's little globe has its place)
 
 // ============================================================
 // LIGHTS IN 3D: the same sent circles / received squares / routes as the

@@ -11649,7 +11649,11 @@ function tripStripDrawer(cv, a, b, W = 220, H = 30, round = false) {
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
     if (round) { c.save(); c.beginPath(); c.arc(W / 2, H / 2, W / 2 - 2.5, 0, 6.283); c.clip(); } // (a little round window)
     if (!round) { c.fillStyle = ocean; c.fillRect(0, 0, W, H); } // (the little globe: no sea, see-through)
-    if (land) { c.beginPath(); pth(land); c.fillStyle = round ? 'rgba(255, 255, 255, 0.28)' : landC; c.fill(); } // (the little globe: faint see-through land)
+    if (land) { c.beginPath(); pth(land);
+      if (round) { // (the little globe: the continents as outlines only, in the trip readout's own text colour — lime by day)
+        let col = '#b5fb00'; try { const t = document.querySelector('#transitHud .th1'); if (t) col = getComputedStyle(t).color; } catch (e) {}
+        c.strokeStyle = col; c.lineWidth = 0.7; c.globalAlpha = 0.85; c.stroke(); c.globalAlpha = 1; }
+      else { c.fillStyle = landC; c.fill(); } }
     if (!round) { c.beginPath(); pth(route); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},0.55)`; c.lineWidth = 1; c.stroke();
     c.beginPath(); pth({ type: 'LineString', coordinates: d3.range(0, e + 1e-6, Math.max(e / 24, 1e-3)).map(gi).concat([here]) }); c.strokeStyle = `rgba(${LIGHT_GREEN_RGB},1)`; c.lineWidth = 1.6; c.stroke(); } // (the little globe: no line — just the white dot heading for the red one)
     const end = pj(b); if (end) { c.beginPath(); c.arc(end[0], end[1], round ? 1.4 : 2.2, 0, 6.283); c.fillStyle = `rgba(${SAGE_RGB},1)`; c.fill(); }

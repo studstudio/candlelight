@@ -4811,7 +4811,7 @@ function checkPolarSatellite() {
   if (!terrainMapInstance || !in3D) return;
   const la = Math.abs(terrainMapInstance.getCenter().lat), was = satPolarHere;
   satPolarHere = was ? la > 59 : la > 61; // (a degree of give either way, so it doesn't flicker at the line)
-  if (satPolarHere !== was) applySatEffective();
+  if (satPolarHere !== was) { applySatEffective(); try { updateSatAuto(); } catch (e) {} }
 }
 toggleSatelliteBtn.onclick = () => {
   satUserOn = !satUserOn;
@@ -5051,6 +5051,16 @@ function updateSatAuto() {
   const start = satNativeHere - 0.5 + SAT_FADE_SHIFT, end = start + SAT_FADE_SPAN;
   let satVisible = false, streetsVisible = false, baseVisible = false, fadedOut = false, inFade = false;
   if (streetsOn) { streetsVisible = true; }
+  else if (maptilerSatelliteOn && satPolarHere) {
+    // POLAR: the satellite stays, all the way in — never fading into the relief (whose far-north height data has
+    // stepped, rectangular seams that the shading shows up on the white). The satellite's tiles exist at every zoom
+    // (past its real detail they're just enlarged), so there are no holes — only, briefly, the plain dark under a tile
+    // still on its way. (The relief is drawn ABOVE the satellite, so it's kept off here)
+    satVisible = true; baseVisible = false;
+    const key = 'polar';
+    if (key !== satFadeKey) { satFadeKey = key; map.setPaintProperty('maptiler-satellite', 'raster-opacity', 1);
+      if (map.getLayer('sat-underlay')) map.setPaintProperty('sat-underlay', 'raster-opacity', 1); }
+  }
   else if (maptilerSatelliteOn) {
     satVisible = z < end + 0.1;
     baseVisible = z > start - 0.3; // base relief underneath, ready before the fade begins

@@ -5059,7 +5059,9 @@ function updateSatAuto() {
     satVisible = true; baseVisible = false;
     const key = 'polar';
     if (key !== satFadeKey) { satFadeKey = key; map.setPaintProperty('maptiler-satellite', 'raster-opacity', 1);
-      if (map.getLayer('sat-underlay')) map.setPaintProperty('sat-underlay', 'raster-opacity', 1); }
+      // (…except over the open polar sea, where the satellite has NO tiles past a low zoom — those showed as black.
+      // The plain ground under the satellite turns sea-blue up here, so where there's no picture it reads as sea)
+      if (map.getLayer('tile-underlay')) map.setPaintProperty('tile-underlay', 'background-color', document.documentElement.classList.contains('dark') ? '#0d3a52' : '#18BFFF'); }
   }
   else if (maptilerSatelliteOn) {
     satVisible = z < end + 0.1;
@@ -5068,6 +5070,7 @@ function updateSatAuto() {
     fadedOut = z >= (start + end) / 2;
     const key = start + '|' + end;
     if (key !== satFadeKey) {
+      if (satFadeKey === 'polar' && map.getLayer('tile-underlay')) map.setPaintProperty('tile-underlay', 'background-color', '#17130f'); // (back to plain dark)
       satFadeKey = key;
       const curve = ['interpolate', ['linear'], ['zoom'], start, 1, end, 0];
       map.setPaintProperty('maptiler-satellite', 'raster-opacity', curve);
@@ -7083,7 +7086,7 @@ function initTerrainMap() {
     const failed = {};
     terrainMapInstance.on('error', (e) => {
       const id = e && (e.sourceId || (e.source && e.source.id)); if (!id) return;
-      const msg = String((e.error && (e.error.name + ' ' + e.error.message)) || ''); if (/abort/i.test(msg)) return;
+      const msg = String((e.error && (e.error.name + ' ' + e.error.message)) || ''), st = e.error && e.error.status; if (/abort/i.test(msg) || st === 404 || st === 204 || st === 403) return; // (cancelled, or a tile that simply doesn't exist — asking again won't help)
       const c = e.tile && e.tile.tileID && e.tile.tileID.canonical; (failed[id] = failed[id] || []); if (c) failed[id].push({ x: c.x, y: c.y, z: c.z });
       if (pend[id]) return;
       pend[id] = setTimeout(() => {

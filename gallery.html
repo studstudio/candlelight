@@ -7179,6 +7179,12 @@ function syncFlatMapToMapLibre() {
   // then the flat map is drawn there and its own limit for THIS view read (how much sea is showing sets it); if
   // that left it inside the zoom-in range near the limit, it's set back out to a real step short of it
   try { draw(); blueShareAt = 0; const lim = handoffK() / HANDOFF_REARM; if (k > lim) { k = Math.max(0.25, lim); apply(); } } catch (e) {}
+  // NEVER A BLANK MAP: if no light at all is in view there (out over an empty ocean, say), it zooms out about the
+  // same spot, step by step, until at least one is — so leaving 3D never leaves you staring at plain blue
+  try {
+    const anyLight = () => events.some(ev => ['sent', 'received'].some(part => { const g = lightGeo(ev, part), p2 = g && screenPointFor(g); return p2 && p2[0] > 12 && p2[0] < rect.width - 12 && p2[1] > 12 && p2[1] < rect.height - 70; }));
+    let n = 0; while (!anyLight() && k > 0.5 && n++ < 14) { k = Math.max(0.5, k / 1.6); apply(); }
+  } catch (e) {}
 }
 
 // EXIT_ZOOM used to be a fixed threshold here (4.5) — removed. The exit

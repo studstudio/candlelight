@@ -5280,23 +5280,12 @@ function isSnowPixel(r, g, b) {
   return snowClassifyLUT[((r >> (8 - BITS)) << (2 * BITS)) | ((g >> (8 - BITS)) << BITS) | (b >> (8 - BITS))] === 1;
 }
 
-// TILE FETCHES THAT CAN'T HANG: the map only runs so many tile downloads at once. A download that never answers —
-// common right after the phone switches networks or the tab comes back from the background — kept its place in
-// that line forever, and the tiles queued behind it (the satellite's included) stayed black however long you panned.
-// So every tile this page fetches for the map itself gives up after 12 s (and the map's own cancel still works),
-// freeing the place so the tile can be asked for again
-function fetchTile(url, abortController, ms = 12000) {
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
-  const outer = abortController && abortController.signal;
-  if (outer) { if (outer.aborted) ctl.abort(); else outer.addEventListener('abort', () => ctl.abort(), { once: true }); }
-  return fetch(url, { signal: ctl.signal }).finally(() => clearTimeout(t));
-}
-async function weatherProtocolHandler(params, abortController) {
+async function weatherProtocolHandler(params) {
   // params.url looks like "weatherprecip://{z}/{x}/{y}" with the
   // placeholders already resolved by MapLibre's own tile URL templating
   const [z, x, y] = params.url.replace(`${WEATHER_PROTOCOL}://`, '').split('/');
   const url = weatherTileUrl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
-  const res = await fetchTile(url, abortController);
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`weather tile ${res.status}`);
   const bitmap = await createImageBitmap(await res.blob());
   const w = bitmap.width, h = bitmap.height;
@@ -5427,7 +5416,7 @@ function installPaintEarth() {
   maplibregl.addProtocol('paint-earth', async (params, abortController) => {
     const key = params.url; if (painted.has(key)) { const v = painted.get(key); painted.delete(key); painted.set(key, v); return { data: v.slice(0) }; }
     const [z, x, y] = params.url.replace('paint-earth://', '').split('/').map(Number);
-    const res = await fetchTile(`https://api.maptiler.com/tiles/satellite-v2/${z}/${x}/${y}.jpg?key=${MAPTILER_API_KEY}`, abortController);
+    const res = await fetch(`https://api.maptiler.com/tiles/satellite-v2/${z}/${x}/${y}.jpg?key=${MAPTILER_API_KEY}`, { signal: abortController && abortController.signal });
     if (!res.ok) throw new Error('paint-earth tile ' + res.status);
     const bitmap = await createImageBitmap(await res.blob());
     if (abortController && abortController.signal && abortController.signal.aborted) { if (bitmap.close) bitmap.close(); throw new Error('aborted'); } // (flown past already: don't paint it)
@@ -5472,7 +5461,7 @@ function installEnvironmentalProtocols() {
     const x = Math.floor(x0 / scale);
     const y = Math.floor(y0 / scale);
     const url = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MERRA2_Incident_Shortwave_Over_Land_Monthly/default/${ENVIRONMENT_RADIATION_TIME}/GoogleMapsCompatible_Level${ENVIRONMENT_RADIATION_Z}/${z}/${y}/${x}.png`;
-    const res = await fetchTile(url, abortController);
+    const res = await fetch(url, { signal: abortController && abortController.signal });
     if (!res.ok) throw new Error(`NASA radiation tile ${res.status}`);
     const bitmap = await createImageBitmap(await res.blob());
     const size = bitmap.width;
@@ -5515,7 +5504,7 @@ function installEnvironmentalProtocols() {
     const x = Math.floor(x0 / scale);
     const y = Math.floor(y0 / scale);
     const url = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MERRA2_Precipitation_Bias_Corrected_Monthly/default/${ENVIRONMENT_CLIMATE_TIME}/GoogleMapsCompatible_Level${ENVIRONMENT_CLIMATE_Z}/${z}/${y}/${x}.png`;
-    const res = await fetchTile(url, abortController);
+    const res = await fetch(url, { signal: abortController && abortController.signal });
     if (!res.ok) throw new Error(`NASA precipitation tile ${res.status}`);
     const bitmap = await createImageBitmap(await res.blob());
     const size = bitmap.width;
@@ -5548,7 +5537,7 @@ function installEnvironmentalProtocols() {
     const [z, x, y] = params.url.replace('snow-terrain://', '').split('/').map(Number);
     const size = 512;
     const sourceUrl = `https://tiles.mapterhorn.com/${z}/${x}/${y}.webp`;
-    const response = await fetchTile(sourceUrl, abortController);
+    const response = await fetch(sourceUrl, { signal: abortController && abortController.signal });
     if (!response.ok) {
       const blank = new OffscreenCanvas(size, size);
       const blob = await blank.convertToBlob({ type: 'image/png' });
@@ -5623,7 +5612,7 @@ function installNightLightsProtocol() {
     const scale = Math.pow(2, z - safeZ);
     const safeX = Math.floor(x / scale), safeY = Math.floor(y / scale);
     const url = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Night_Lights/default/default/GoogleMapsCompatible_Level8/${safeZ}/${safeY}/${safeX}.png`;
-    const res = await fetchTile(url, abortController);
+    const res = await fetch(url, { signal: abortController && abortController.signal });
     if (!res.ok) throw new Error(`NASA VIIRS night-light tile ${res.status}`);
     const bitmap = await createImageBitmap(await res.blob());
     const size = bitmap.width;
@@ -6609,7 +6598,7 @@ function installAntarcticTerrainProtocol() {
     const z = parts[0], x = parts[1], y = parts[2];
     const size = 512;
     const sourceUrl = `https://tiles.mapterhorn.com/${z}/${x}/${y}.webp`;
-    const response = await fetchTile(sourceUrl, abortController);
+    const response = await fetch(sourceUrl, { signal: abortController && abortController.signal });
     if (!response.ok) {
       // Mapterhorn's coverage has real gaps (their own docs note it
       // started with a European-DEM focus, not full global coverage) —
@@ -6688,10 +6677,6 @@ function installAntarcticTerrainProtocol() {
 
 function initTerrainMap() {
   if (terrainMapInstance) return terrainMapInstance;
-  try { maplibregl.setMaxParallelImageRequests(24); } catch (e) {} // (more tiles in flight at once: one slow answer holds up less)
-  // (the satellite's own tiles through the same give-up-after-12-s fetch: they're the ones that stayed black)
-  if (!window.__satTileProto) { window.__satTileProto = true;
-    try { maplibregl.addProtocol('sattile', async (params, ac) => { const res = await fetchTile(params.url.replace('sattile://', 'https://'), ac); if (!res.ok) { const er = new Error('satellite tile ' + res.status); er.status = res.status; throw er; } return { data: await res.arrayBuffer() }; }); } catch (e) {} }
   terrainMapInstance = new maplibregl.Map({
     doubleClickZoom: false, // (a double tap zooms OUT here, as on the flat map — see below)
     container: 'terrainMap',
@@ -6707,7 +6692,7 @@ function initTerrainMap() {
         // raster is painted over it.
         maptilerSatellite: {
           type: 'raster',
-          tiles: [`sattile://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=${MAPTILER_API_KEY}`],
+          tiles: [`https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=${MAPTILER_API_KEY}`],
           tileSize: 256,
           minzoom: 0,
           maxzoom: 22,
@@ -6909,7 +6894,6 @@ function initTerrainMap() {
     // held to the ceiling curve as it's set, so a glide toward a pole carries on and the camera simply rides down along
     // the curve (no overshoot into the white, no snap, no stopped glide). (Replaces MapLibre's own limit check: the
     // zoom range and latitude limits it did are done here too)
-    centerClampedToGround: !centerSteady, // (see the pivot dev aid: 'steady' keeps the pivot height from jumping about as terrain tiles swap)
     transformConstrain: DEBUG_DISABLE_ZOOM_FLOOR ? null : (lngLat, zoom) => {
       const lat = Math.max(-85.05, Math.min(85.05, lngLat.lat));
       const z = Math.min(22, Math.max(zoom ?? 0, computeZoomFloor(lat)));
@@ -7081,75 +7065,6 @@ function initTerrainMap() {
       lastTap = { t: now, x, y };
     }, { passive: true });
   }
-  // BOOKMARK "nudge fix": these nudges are a workaround. The likely real cause: MapLibre cancels tile requests under
-  // way when the zoom changes (cancelPendingTileRequestsWhileZooming, on by default) and after a programmatic move
-  // sometimes doesn't ask again. Plan: turn that off, keep the failed-tile retry, then try without the nudges
-  // TILES AFTER A FLIGHT: after a long programmatic move the map sometimes stops asking for the tiles where it
-  // landed until the camera is touched again. So once a move ends, if tiles are still missing, the camera is
-  // nudged by a hair (the same thing a touch does) a few times while they come in
-  // (not 'only if tiles are missing': when the map has stopped asking, nothing is pending, so it reports every tile
-  // loaded. Every move the page makes itself gets the nudges; a move you make with a finger doesn't need them)
-  // STUCK TILES: a tile that failed (a dropped connection, a busy server) is never asked for again, and stays a dark
-  // hole until the page is reloaded. So when a tile fails, that source is refreshed a moment later (at most every
-  // 6 s), which asks again for whatever is missing
-  { const lastRefresh = {}, pend = {};
-    // (ONLY THE TILE THAT FAILED, and never for a request the map called off itself: refreshing the WHOLE source on
-    // any error — a cancelled tile while zooming, a weather tile the server didn't have — threw away and re-fetched
-    // every tile on screen every few seconds while moving about, which is what made loading feel so unreliable)
-    // BACK TO THE PAGE: while the tab was in the background Safari dropped the downloads under way, and those tiles
-    // failed quietly — never asked for again, so the view stayed black however long you panned. So on coming back,
-    // in 3D, the sources are asked once to fetch whatever they're missing
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) return;
-      setTimeout(() => { const m = terrainMapInstance; if (!m || !in3D || document.hidden) return;
-        for (const id of ['maptilerSatellite', 'terrainSource', 'hillshadeSource', 'classicTerrainSource', 'classicHillshadeSource', 'bathymetryDem'])
-          try { if (m.getSource(id) && typeof m.refreshTiles === 'function') m.refreshTiles(id); } catch (e) {}
-        try { m.triggerRepaint(); } catch (e) {} }, 600);
-    });
-    const failed = {};
-    terrainMapInstance.on('error', (e) => {
-      const id = e && (e.sourceId || (e.source && e.source.id)); if (!id) return;
-      const msg = String((e.error && (e.error.name + ' ' + e.error.message)) || ''), st = e.error && e.error.status; if (/abort/i.test(msg) || st === 404 || st === 204 || st === 403) return; // (cancelled, or a tile that simply doesn't exist — asking again won't help)
-      const c = e.tile && e.tile.tileID && e.tile.tileID.canonical; (failed[id] = failed[id] || []); if (c) failed[id].push({ x: c.x, y: c.y, z: c.z });
-      if (pend[id]) return;
-      pend[id] = setTimeout(() => {
-        pend[id] = 0; const m = terrainMapInstance, list = failed[id] || []; failed[id] = [];
-        if (!m || performance.now() - (lastRefresh[id] || 0) < 4000) return; lastRefresh[id] = performance.now();
-        try { if (typeof m.refreshTiles === 'function' && list.length) m.refreshTiles(id, list.slice(0, 24)); } catch (er) {}
-      }, 1500);
-    });
-  }
-  // (NEVER after a finger: a pinch ends in a glide whose end carries no finger event, and the nudges after it — each
-  // one stops whatever the map is doing, the hand-tracking included — cut off the next pan before it could start, so
-  // a pan right after a zoom took a second to take hold. So no nudges within a few seconds of any touch, nor while a
-  // finger is down)
-  // (…but only skipping moves a finger started — tracked from their start, so the glide a pinch ends in counts too —
-  // and never while a finger is down. A move the PAGE makes still gets its nudges even if a tap set it off: skipping
-  // those, for any move soon after any touch, left tiles AND the lights unloaded after a tap into 3D)
-  let fingersOn = 0, userMove = false;
-  { const cc = terrainMapInstance.getCanvasContainer(), tch = (e) => { fingersOn = e.touches.length; };
-    for (const ev of ['touchstart', 'touchend', 'touchcancel']) cc.addEventListener(ev, tch, { passive: true, capture: true }); }
-  terrainMapInstance.on('movestart', (e) => { userMove = !!(e && e.originalEvent); });
-  // THE STEADY PIVOT: with the camera's pivot not glued to the ground every frame, it's set here — once a move has
-  // settled, eased over half a second to the ground's height under the middle of the view — so it's right for the
-  // next turn or tilt, but never jumps mid-gesture as finer or coarser terrain tiles come and go
-  { let pv = null;
-    terrainMapInstance.on('moveend', () => { if (!centerSteady || !in3D) return; const m = terrainMapInstance;
-      let to = null; try { to = m.queryTerrainElevation(m.getCenter()); } catch (e) {} if (to == null || !isFinite(to)) return;
-      let from = 0; try { from = m.getCenterElevation(); } catch (e) { return; }
-      if (Math.abs(to - from) < 2) return;
-      cancelAnimationFrame(pv); const t0 = performance.now();
-      const step = () => { if (m.isMoving()) return; const u = Math.min(1, (performance.now() - t0) / 500), e = u * u * (3 - 2 * u);
-        try { m.setCenterElevation(from + (to - from) * e); } catch (er) { return; } if (u < 1) pv = requestAnimationFrame(step); };
-      pv = requestAnimationFrame(step); }); }
-  terrainMapInstance.on('moveend', (e) => {
-    const m = terrainMapInstance; if (!in3D || (e && (e.kickTiles || e.originalEvent))) return;
-    if (userMove) { userMove = false; return; }
-    for (const ms of [60, 450, 1200, 2500]) setTimeout(() => {
-      if (!in3D || m.isMoving() || fingersOn) return;
-      m.jumpTo({ center: m.getCenter(), zoom: m.getZoom() + 1e-6 }, { kickTiles: true }); m.triggerRepaint();
-    }, ms);
-  });
   // TWO FINGERS ON (OR PARTLY ON) THE CARD: the card would swallow them, so the twist / pinch is done here instead —
   // the map turns and zooms about the card's light, just as it does with fingers on the map
   {
@@ -9156,17 +9071,6 @@ function photoTitle(ev) {
     fitImgBox(); label(); wake();
     if (selectedKey && cardEl.classList.contains('open')) { lastCardPos = ''; if (cardAnchor) cardAnchor.side = null; positionCard(); startReveal(); }
   });
-  label(); document.querySelector('main').appendChild(btn);
-})();
-// TEMPORARY dev aid: how the 3D camera's pivot height is kept — 'steady' (the fix being tried: set only between moves,
-// eased) or 'ground' (MapLibre's default: re-read from the terrain every frame — when zooming out the terrain swaps to
-// coarser tiles and that height jumps about, which may be the zoom-out jitter)
-let centerSteady = (() => { try { return localStorage.getItem('centerSteady.v2') === '1'; } catch (e) { return false; } })(); // (back to 'ground' by default: 'steady' made zooming in on a light veer off sideways — with the pivot off the ground, zooming toward a point on the terrain drifts)
-(function () {
-  const btn = document.createElement('button'); btn.id = 'ceilBtn';
-  const label = () => { btn.textContent = 'pivot: ' + (centerSteady ? 'steady' : 'ground') + ' ▸'; };
-  btn.addEventListener('click', (e) => { e.stopPropagation(); centerSteady = !centerSteady; try { localStorage.setItem('centerSteady.v2', centerSteady ? '1' : '0'); } catch (er) {}
-    try { if (terrainMapInstance) terrainMapInstance.setCenterClampedToGround(!centerSteady); } catch (er) {} label(); });
   label(); document.querySelector('main').appendChild(btn);
 })();
 // TEMPORARY dev aid: the polar regions as the satellite (kept on there, the default) or as white relief (the painted

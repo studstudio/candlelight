@@ -7083,6 +7083,16 @@ function initTerrainMap() {
     // (ONLY THE TILE THAT FAILED, and never for a request the map called off itself: refreshing the WHOLE source on
     // any error — a cancelled tile while zooming, a weather tile the server didn't have — threw away and re-fetched
     // every tile on screen every few seconds while moving about, which is what made loading feel so unreliable)
+    // BACK TO THE PAGE: while the tab was in the background Safari dropped the downloads under way, and those tiles
+    // failed quietly — never asked for again, so the view stayed black however long you panned. So on coming back,
+    // in 3D, the sources are asked once to fetch whatever they're missing
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      setTimeout(() => { const m = terrainMapInstance; if (!m || !in3D || document.hidden) return;
+        for (const id of ['maptilerSatellite', 'terrainSource', 'hillshadeSource', 'classicTerrainSource', 'classicHillshadeSource', 'bathymetryDem'])
+          try { if (m.getSource(id) && typeof m.refreshTiles === 'function') m.refreshTiles(id); } catch (e) {}
+        try { m.triggerRepaint(); } catch (e) {} }, 600);
+    });
     const failed = {};
     terrainMapInstance.on('error', (e) => {
       const id = e && (e.sourceId || (e.source && e.source.id)); if (!id) return;

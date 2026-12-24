@@ -4554,6 +4554,10 @@ function enter3DCluster(mem) {
       const only = []; for (const it of mem) { const id = it.id || '';
         if (id.startsWith('r|')) { const ev = events.find(e => evKey(e) === id.slice(2)); if (ev) only.push({ ev, part: 'received' }); }
         else if (id.startsWith('s|')) { const ev = events.find(e => groupKeyOf(e) === id.slice(2)); if (ev) only.push({ ev, part: 'sent' }); } }
+      // (one thumbnail per picture: a light whose sent and received ends both sit in the row shows its picture once —
+      // at its received end — not twice)
+      { only.sort((p1, p2) => (p1.part === 'received' ? 0 : 1) - (p2.part === 'received' ? 0 : 1)); const seen = new Set();
+        const kept = []; for (const o of only) { const u = evImageUrl(o.ev) || evKey(o.ev); if (seen.has(u)) continue; seen.add(u); kept.push(o); } only.length = 0; only.push(...kept); }
       if (only.length) setTimeout(() => { if (in3D && !cardEl.classList.contains('open')) peekOpen(true, { only }); }, 3150);
     } catch (e) { transitioning = false; }
   }, dive + 30);

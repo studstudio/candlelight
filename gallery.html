@@ -4798,14 +4798,27 @@ toggleNightBtn.onclick = () => {
   if (terrainMapInstance && terrainMapInstance.isStyleLoaded()) apply();
   else if (terrainMapInstance) terrainMapInstance.once('idle', apply);
 };
+// POLAR SATELLITE: past the polar line (~60°) the satellite is always shown, whatever the button says — its real
+// snow, ice and tundra read far better up there than relief coloured by height. The button keeps your own choice
+// (satUserOn) and it comes back as you leave the polar regions; maptilerSatelliteOn is what's actually showing
+let satUserOn = maptilerSatelliteOn, satPolarHere = false;
+const applySatEffective = () => {
+  const eff = satUserOn || (satPolarHere && !streetsOn);
+  if (eff === maptilerSatelliteOn) return;
+  maptilerSatelliteOn = eff; applyLayerToggles(); requestSatProbe(); applyBuildingPalette();
+};
+function checkPolarSatellite() {
+  if (!terrainMapInstance || !in3D) return;
+  const la = Math.abs(terrainMapInstance.getCenter().lat), was = satPolarHere;
+  satPolarHere = was ? la > 59 : la > 61; // (a degree of give either way, so it doesn't flicker at the line)
+  if (satPolarHere !== was) applySatEffective();
+}
 toggleSatelliteBtn.onclick = () => {
-  maptilerSatelliteOn = !maptilerSatelliteOn;
-  if (maptilerSatelliteOn && streetsOn) { streetsOn = false; toggleStreetsBtn.classList.remove('active'); toggleStreetsBtn.setAttribute('aria-pressed', 'false'); }
-  toggleSatelliteBtn.classList.toggle('active', maptilerSatelliteOn);
-  toggleSatelliteBtn.setAttribute('aria-pressed', String(maptilerSatelliteOn));
-  applyLayerToggles();
-  requestSatProbe();
-  applyBuildingPalette();
+  satUserOn = !satUserOn;
+  if (satUserOn && streetsOn) { streetsOn = false; toggleStreetsBtn.classList.remove('active'); toggleStreetsBtn.setAttribute('aria-pressed', 'false'); }
+  toggleSatelliteBtn.classList.toggle('active', satUserOn);
+  toggleSatelliteBtn.setAttribute('aria-pressed', String(satUserOn));
+  maptilerSatelliteOn = !(satUserOn || (satPolarHere && !streetsOn)); applySatEffective(); // (forces the refresh even if it was already showing)
 };
 toggleBuildingsBtn.onclick = () => {
   buildingsAutoOn = false; // the user's choice from here on
@@ -5077,7 +5090,7 @@ function updateSatAuto() {
 
 toggleStreetsBtn.onclick = () => {
   streetsOn = !streetsOn;
-  if (streetsOn && maptilerSatelliteOn) { maptilerSatelliteOn = false; toggleSatelliteBtn.classList.remove('active'); toggleSatelliteBtn.setAttribute('aria-pressed', 'false'); }
+  if (streetsOn && maptilerSatelliteOn) { maptilerSatelliteOn = false; satUserOn = false; toggleSatelliteBtn.classList.remove('active'); toggleSatelliteBtn.setAttribute('aria-pressed', 'false'); }
   toggleStreetsBtn.classList.toggle('active', streetsOn);
   toggleStreetsBtn.setAttribute('aria-pressed', String(streetsOn));
   applyLayerToggles();
@@ -7170,6 +7183,7 @@ function initTerrainMap() {
   const readouts = [safe(updateLocationReadout), safe(updateZoomElevReadout)];
   terrainMapInstance.on('move', () => { for (const f of readouts) f(); });
   terrainMapInstance.on('move', safe(() => updateZoomFloor(false)));
+  terrainMapInstance.on('moveend', safe(checkPolarSatellite)); // (satellite always on past the polar line)
   setInterval(() => { if (in3D && !document.hidden) { for (const f of readouts) f(); if (cardEl.classList.contains('open')) { try { positionCard(); } catch (e) {} } } }, 400); // (and the card's on-screen check, so it comes back without waiting for a move)
   return terrainMapInstance;
 }

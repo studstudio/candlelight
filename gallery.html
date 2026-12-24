@@ -6658,7 +6658,8 @@ function initTerrainMap() {
   terrainMapInstance = new maplibregl.Map({
     doubleClickZoom: false, // (a double tap zooms OUT here, as on the flat map — see below)
     container: 'terrainMap',
-    maxTileCacheSize: 140, // (memory: fewer old tiles held while flying about — the phone tab has a hard limit. 60 was too few with satellite, terrain and shading all at once: tiles just left were thrown away and re-fetched on the way back)
+    // (tile cache: the map's own amount — it sizes it to the screen. A cap of 60, set to save memory, threw away tiles
+    // just left and re-fetched them on the way back. If the phone tab ever runs out of memory again, cap it here)
     pixelRatio: RENDER_DPR(), // (the 3D map too: 2x, not the phone's 3x — far less GPU work per frame, so less heat)
     renderWorldCopies: true,
     style: {

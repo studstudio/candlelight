@@ -5278,12 +5278,23 @@ function isSnowPixel(r, g, b) {
   return snowClassifyLUT[((r >> (8 - BITS)) << (2 * BITS)) | ((g >> (8 - BITS)) << BITS) | (b >> (8 - BITS))] === 1;
 }
 
-async function weatherProtocolHandler(params) {
+// TILE FETCHES THAT CAN'T HANG: the map only runs so many tile downloads at once. A download that never answers —
+// common right after the phone switches networks or the tab comes back from the background — kept its place in
+// that line forever, and the tiles queued behind it (the satellite's included) stayed black however long you panned.
+// So every tile this page fetches for the map itself gives up after 12 s (and the map's own cancel still works),
+// freeing the place so the tile can be asked for again
+function fetchTile(url, abortController, ms = 12000) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  const outer = abortController && abortController.signal;
+  if (outer) { if (outer.aborted) ctl.abort(); else outer.addEventListener('abort', () => ctl.abort(), { once: true }); }
+  return fetch(url, { signal: ctl.signal }).finally(() => clearTimeout(t));
+}
+async function weatherProtocolHandler(params, abortController) {
   // params.url looks like "weatherprecip://{z}/{x}/{y}" with the
   // placeholders already resolved by MapLibre's own tile URL templating
   const [z, x, y] = params.url.replace(`${WEATHER_PROTOCOL}://`, '').split('/');
   const url = weatherTileUrl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
-  const res = await fetch(url);
+  const res = await fetchTile(url, abortController);
   if (!res.ok) throw new Error(`weather tile ${res.status}`);
   const bitmap = await createImageBitmap(await res.blob());
   const w = bitmap.width, h = bitmap.height;
@@ -5414,7 +5425,7 @@ function installPaintEarth() {
   maplibregl.addProtocol('paint-earth', async (params, abortController) => {
     const key = params.url; if (painted.has(key)) { const v = painted.get(key); painted.delete(key); painted.set(key, v); return { data: v.slice(0) }; }
     const [z, x, y] = params.url.replace('paint-earth://', '').split('/').map(Number);
-    const res = await fetch(`https://api.maptiler.com/tiles/satellite-v2/${z}/${x}/${y}.jpg?key=${MAPTILER_API_KEY}`, { signal: abortController && abortController.signal });
+    const res = await fetchTile(`https://api.maptiler.com/tiles/satellite-v2/${z}/${x}/${y}.jpg?key=${MAPTILER_API_KEY}`, abortController);
     if (!res.ok) throw new Error('paint-earth tile ' + res.status);
     const bitmap = await createImageBitmap(await res.blob());
     if (abortController && abortController.signal && abortController.signal.aborted) { if (bitmap.close) bitmap.close(); throw new Error('aborted'); } // (flown past already: don't paint it)
@@ -5459,7 +5470,7 @@ function installEnvironmentalProtocols() {
     const x = Math.floor(x0 / scale);
     const y = Math.floor(y0 / scale);
     const url = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MERRA2_Incident_Shortwave_Over_Land_Monthly/default/${ENVIRONMENT_RADIATION_TIME}/GoogleMapsCompatible_Level${ENVIRONMENT_RADIATION_Z}/${z}/${y}/${x}.png`;
-    const res = await fetch(url, { signal: abortController && abortController.signal });
+    const res = await fetchTile(url, abortController);
     if (!res.ok) throw new Error(`NASA radiation tile ${res.status}`);
     const bitmap = await createImageBitmap(await res.blob());
     const size = bitmap.width;
@@ -5502,7 +5513,7 @@ function installEnvironmentalProtocols() {
     const x = Math.floor(x0 / scale);
     const y = Math.floor(y0 / scale);
     const url = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MERRA2_Precipitation_Bias_Corrected_Monthly/default/${ENVIRONMENT_CLIMATE_TIME}/GoogleMapsCompatible_Level${ENVIRONMENT_CLIMATE_Z}/${z}/${y}/${x}.png`;
-    const res = await fetch(url, { signal: abortController && abortController.signal });
+    const res = await fetchTile(url, abortController);
     if (!res.ok) throw new Error(`NASA precipitation tile ${res.status}`);
     const bitmap = await createImageBitmap(await res.blob());
     const size = bitmap.width;
@@ -5535,7 +5546,7 @@ function installEnvironmentalProtocols() {
     const [z, x, y] = params.url.replace('snow-terrain://', '').split('/').map(Number);
     const size = 512;
     const sourceUrl = `https://tiles.mapterhorn.com/${z}/${x}/${y}.webp`;
-    const response = await fetch(sourceUrl, { signal: abortController && abortController.signal });
+    const response = await fetchTile(sourceUrl, abortController);
     if (!response.ok) {
       const blank = new OffscreenCanvas(size, size);
       const blob = await blank.convertToBlob({ type: 'image/png' });
@@ -5610,7 +5621,7 @@ function installNightLightsProtocol() {
     const scale = Math.pow(2, z - safeZ);
     const safeX = Math.floor(x / scale), safeY = Math.floor(y / scale);
     const url = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Night_Lights/default/default/GoogleMapsCompatible_Level8/${safeZ}/${safeY}/${safeX}.png`;
-    const res = await fetch(url, { signal: abortController && abortController.signal });
+    const res = await fetchTile(url, abortController);
     if (!res.ok) throw new Error(`NASA VIIRS night-light tile ${res.status}`);
     const bitmap = await createImageBitmap(await res.blob());
     const size = bitmap.width;
@@ -6596,7 +6607,7 @@ function installAntarcticTerrainProtocol() {
     const z = parts[0], x = parts[1], y = parts[2];
     const size = 512;
     const sourceUrl = `https://tiles.mapterhorn.com/${z}/${x}/${y}.webp`;
-    const response = await fetch(sourceUrl, { signal: abortController && abortController.signal });
+    const response = await fetchTile(sourceUrl, abortController);
     if (!response.ok) {
       // Mapterhorn's coverage has real gaps (their own docs note it
       // started with a European-DEM focus, not full global coverage) —
@@ -6675,6 +6686,10 @@ function installAntarcticTerrainProtocol() {
 
 function initTerrainMap() {
   if (terrainMapInstance) return terrainMapInstance;
+  try { maplibregl.setMaxParallelImageRequests(24); } catch (e) {} // (more tiles in flight at once: one slow answer holds up less)
+  // (the satellite's own tiles through the same give-up-after-12-s fetch: they're the ones that stayed black)
+  if (!window.__satTileProto) { window.__satTileProto = true;
+    try { maplibregl.addProtocol('sattile', async (params, ac) => { const res = await fetchTile(params.url.replace('sattile://', 'https://'), ac); if (!res.ok) { const er = new Error('satellite tile ' + res.status); er.status = res.status; throw er; } return { data: await res.arrayBuffer() }; }); } catch (e) {} }
   terrainMapInstance = new maplibregl.Map({
     doubleClickZoom: false, // (a double tap zooms OUT here, as on the flat map — see below)
     container: 'terrainMap',
@@ -6690,7 +6705,7 @@ function initTerrainMap() {
         // raster is painted over it.
         maptilerSatellite: {
           type: 'raster',
-          tiles: [`https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=${MAPTILER_API_KEY}`],
+          tiles: [`sattile://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=${MAPTILER_API_KEY}`],
           tileSize: 256,
           minzoom: 0,
           maxzoom: 22,

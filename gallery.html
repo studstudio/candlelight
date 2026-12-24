@@ -6658,7 +6658,7 @@ function initTerrainMap() {
   terrainMapInstance = new maplibregl.Map({
     doubleClickZoom: false, // (a double tap zooms OUT here, as on the flat map — see below)
     container: 'terrainMap',
-    maxTileCacheSize: 60, // (memory: far fewer old tiles held while flying about — the phone tab has a hard limit)
+    maxTileCacheSize: 140, // (memory: fewer old tiles held while flying about — the phone tab has a hard limit. 60 was too few with satellite, terrain and shading all at once: tiles just left were thrown away and re-fetched on the way back)
     pixelRatio: RENDER_DPR(), // (the 3D map too: 2x, not the phone's 3x — far less GPU work per frame, so less heat)
     renderWorldCopies: true,
     style: {
@@ -7046,11 +7046,19 @@ function initTerrainMap() {
   // hole until the page is reloaded. So when a tile fails, that source is refreshed a moment later (at most every
   // 6 s), which asks again for whatever is missing
   { const lastRefresh = {}, pend = {};
+    // (ONLY THE TILE THAT FAILED, and never for a request the map called off itself: refreshing the WHOLE source on
+    // any error — a cancelled tile while zooming, a weather tile the server didn't have — threw away and re-fetched
+    // every tile on screen every few seconds while moving about, which is what made loading feel so unreliable)
+    const failed = {};
     terrainMapInstance.on('error', (e) => {
-      const id = e && (e.sourceId || (e.source && e.source.id)); if (!id || pend[id]) return;
+      const id = e && (e.sourceId || (e.source && e.source.id)); if (!id) return;
+      const msg = String((e.error && (e.error.name + ' ' + e.error.message)) || ''); if (/abort/i.test(msg)) return;
+      const c = e.tile && e.tile.tileID && e.tile.tileID.canonical; (failed[id] = failed[id] || []); if (c) failed[id].push({ x: c.x, y: c.y, z: c.z });
+      if (pend[id]) return;
       pend[id] = setTimeout(() => {
-        pend[id] = 0; const m = terrainMapInstance; if (!m || performance.now() - (lastRefresh[id] || 0) < 6000) return; lastRefresh[id] = performance.now();
-        try { if (typeof m.refreshTiles === 'function') m.refreshTiles(id); else { const src = m.getSource(id); if (src && src.setTiles && src.tiles) src.setTiles(src.tiles.slice()); } } catch (er) {}
+        pend[id] = 0; const m = terrainMapInstance, list = failed[id] || []; failed[id] = [];
+        if (!m || performance.now() - (lastRefresh[id] || 0) < 4000) return; lastRefresh[id] = performance.now();
+        try { if (typeof m.refreshTiles === 'function' && list.length) m.refreshTiles(id, list.slice(0, 24)); } catch (er) {}
       }, 1500);
     });
   }

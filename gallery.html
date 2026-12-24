@@ -8554,7 +8554,7 @@ function positionCard() {
           // on screen), the card takes to the route — at the point on it nearest the upper middle of the screen, so it hangs
           // down in view whichever way the camera faces — and rides it as you pan. Back to the icon when it returns
           if (!cardAnchor.follow && !onScr && cardAnchor.lastVis && !ev.egg && !isSelfSend(ev)) { cardAnchor.follow = { x: cw / 2, y: ch * 0.36 }; cardAnchor.ft = null; }
-          if (cardAnchor.follow && cardAnchor.ft != null) { const rp = routeScreenPoint(ev, cardAnchor.ft); vis = !!rp && rp[0] > 0 && rp[0] < cw && rp[1] > 0 && rp[1] < ch; }
+          if (cardAnchor.follow && cardAnchor.ft != null) { const rp = routeScreenPoint(ev, cardAnchor.ft); vis = !!rp && rp[0] > cw * 0.08 && rp[0] < cw * 0.92 && rp[1] > ch * 0.14 && rp[1] < ch * 0.86; } // (the route point it rides must be well inside the screen: when the route only clips an edge — leading away off screen — the card goes, instead of creeping off with it)
           else if (cardAnchor.follow) vis = true; // (first moment of riding: its route point is worked out next)
         }
       } catch (e) { vis = true; }

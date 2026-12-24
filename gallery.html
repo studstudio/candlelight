@@ -6894,8 +6894,8 @@ function initTerrainMap() {
     for (const f of land.features || [land]) { const g = f.geometry || f; if (!g) continue;
       const list = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
       for (const pc of list) { const ring = pc[0]; if (!ring || ring.length < 4) continue;
-        let sl = 0, sLon = 0; for (const q of ring) { sl += q[1]; sLon += q[0]; } const mLat = sl / ring.length, mLon = sLon / ring.length;
-        if (!(mLat > 64 || mLat < -60)) continue;
+        let sl = 0, sLon = 0, hi = -90, lo = 90; for (const q of ring) { sl += q[1]; sLon += q[0]; if (q[1] > hi) hi = q[1]; if (q[1] < lo) lo = q[1]; } const mLat = sl / ring.length, mLon = sLon / ring.length;
+        if (!(hi > 61.5 || lo < -60)) continue; // (any land reaching into the polar band: on the relief map it's whitened from ~62° on, by latitude)
         const greenland = mLat > 64 && mLat < 84 && mLon > -60 && mLon < -20 && ring.length > 200;
         // THE WHITE BAND: a landmass cut at the date line (Chukotka's tip, Wrangel Island) keeps an edge that jumps from
         // 180° to −180° — read flat, that edge runs the whole way round the world, and the 'island' became a thin white
@@ -6909,6 +6909,9 @@ function initTerrainMap() {
     // itself fails: Antarctica, Greenland's ice sheet, and the far-north islands past ~79° — elsewhere its own pictures
     // are good and are left showing
     const broad = () => true, narrow = (f) => f.mLat < -60 || f.mLat > 79 || f.greenland;
+    // (relief map: ALL land past the polar line is white — mainland included — fading in from 62° to 66° north so
+    // there's no hard edge; the relief colours by height alone, and green and tan look wrong up there. An off-white,
+    // a touch cool, under the relief's shading so ridges and valleys still read)
     try {
       // PAINTED, NOT TRIANGULATED: as map polygons the ice came out patchy — straight-edged holes where the map's own
       // cutting of the (very detailed, slightly self-crossing) coastlines into tiles and triangles failed, varying tile
@@ -6922,16 +6925,20 @@ function initTerrainMap() {
         { id: 'sw', lon: [-180, 0], lat: [-85, -60], W: 2048 }, { id: 'se', lon: [0, 180], lat: [-85, -60], W: 2048 },
       ];
       const EMPTY = (() => { const c = document.createElement('canvas'); c.width = c.height = 1; return c.toDataURL(); })();
-      const paint = (rg, keep) => {
+      const paint = (rg, keep, fadeN) => {
         const x0 = rg.lon[0], x1 = rg.lon[1], y0 = my(rg.lat[1]), y1 = my(rg.lat[0]), W = rg.W;
         const H = Math.max(64, Math.round(W * (y0 - y1) / ((x1 - x0) * Math.PI / 180)));
-        const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g2 = cv.getContext('2d'); g2.fillStyle = '#f2f5f7';
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g2 = cv.getContext('2d'); g2.fillStyle = fadeN ? '#eef2f4' : '#f2f5f7';
         let any = false;
         for (const f of polys) { if (!keep(f)) continue;
           for (const shift of [0, -360, 360]) {
             g2.beginPath(); let hit = false;
             for (const r of f.rings) r.forEach((q, k) => { const x = (q[0] + shift - x0) / (x1 - x0) * W, y = (y0 - my(q[1])) / (y0 - y1) * H; if (x > -W && x < 2 * W && y > -H && y < 2 * H) hit = true; k ? g2.lineTo(x, y) : g2.moveTo(x, y); });
             if (hit) { g2.fill('evenodd'); any = true; } } }
+        if (any && fadeN && rg.lat[0] > 0 && rg.lat[0] < 66) { // (the fade in by latitude, 62° → 66°)
+          const yAt = la => (y0 - my(la)) / (y0 - y1) * H, gr = g2.createLinearGradient(0, yAt(62), 0, yAt(66));
+          gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)');
+          g2.globalCompositeOperation = 'destination-in'; g2.fillStyle = gr; g2.fillRect(0, 0, W, H); g2.globalCompositeOperation = 'source-over'; }
         return any ? cv.toDataURL('image/png') : EMPTY;
       };
       const coordsOf = (rg) => [[rg.lon[0], rg.lat[1]], [rg.lon[1], rg.lat[1]], [rg.lon[1], rg.lat[0]], [rg.lon[0], rg.lat[0]]];
@@ -6943,13 +6950,13 @@ function initTerrainMap() {
       let mode = isClassic();
       for (const rg of REG) {
         const sid = 'polar-ice-' + rg.id;
-        m.addSource(sid, { type: 'image', url: paint(rg, mode ? broad : narrow), coordinates: coordsOf(rg) });
-        m.addLayer({ id: sid, type: 'raster', source: sid, paint: icePaint }, beforeFor(mode));
+        m.addSource(sid, { type: 'image', url: paint(rg, mode ? broad : narrow, mode), coordinates: coordsOf(rg) });
+        m.addLayer({ id: sid, type: 'raster', source: sid, paint: { ...icePaint, 'raster-opacity': mode ? 1 : 0.94 } }, beforeFor(mode));
       }
       const syncIce = () => { try {
         const now = isClassic(); if (now === mode) return; mode = now;
         for (const rg of REG) { const sid = 'polar-ice-' + rg.id; const src = m.getSource(sid); if (!src) continue;
-          src.updateImage({ url: paint(rg, mode ? broad : narrow), coordinates: coordsOf(rg) });
+          src.updateImage({ url: paint(rg, mode ? broad : narrow, mode), coordinates: coordsOf(rg) }); try { m.setPaintProperty(sid, 'raster-opacity', mode ? 1 : 0.94); } catch (e) {}
           const b = beforeFor(mode); try { if (b) m.moveLayer(sid, b); } catch (e) {} }
       } catch (e) {} };
       window.__syncIce = syncIce; syncIce(); m.on('styledata', syncIce);
